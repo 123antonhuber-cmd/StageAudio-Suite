@@ -1,0 +1,35 @@
+# Build & CMake Artefakte
+build/
+dist/
+StageAudio_Releases/
+cmake-build-*/
+.tools/
+*.obj
+*.exe
+*.dll
+*.lib
+*.pdb
+*.ilk
+*.exp
+
+# IDE & Editor
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.sln
+*.vcxproj*
+
+# Logs, Dumps & Backups
+backups/
+*.log
+*.tmp
+*.dmp
+*.bak.json
+PROJECT_CONTEXT.md
+
+# OS
+.DS_Store
+Thumbs.db
+Desktop.ini

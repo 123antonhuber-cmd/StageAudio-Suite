@@ -1,0 +1,1103 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>StageLight v1.0.0 — Referenz-Handbuch | StageAudio Suite</title>
+<style>
+:root {
+  --bg: #0b0f17;
+  --surface: #131a26;
+  --surface-2: #1a2333;
+  --surface-3: #202c40;
+  --border: #253248;
+  --text: #e2e8f0;
+  --muted: #94a3b8;
+  --heading: #f8fafc;
+  --accent: #38bdf8;
+  --accent-soft: rgba(56, 189, 248, 0.14);
+  --accent-2: #a78bfa;
+  --accent-2-soft: rgba(167, 139, 250, 0.14);
+  --ok: #10b981;
+  --ok-soft: rgba(16, 185, 129, 0.14);
+  --warn: #f59e0b;
+  --warn-soft: rgba(245, 158, 11, 0.14);
+  --err: #ef4444;
+  --err-soft: rgba(239, 68, 68, 0.14);
+  --code-bg: #080c13;
+  --shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+  --sidebar-w: 290px;
+  --toolbar-h: 58px;
+}
+
+html[data-theme="light"] {
+  --bg: #f4f7fb;
+  --surface: #ffffff;
+  --surface-2: #eef3f9;
+  --surface-3: #e2e8f0;
+  --border: #cbd5e1;
+  --text: #1e293b;
+  --muted: #475569;
+  --heading: #0f172a;
+  --accent: #0284c7;
+  --accent-soft: rgba(2, 132, 199, 0.12);
+  --accent-2: #7c3aed;
+  --accent-2-soft: rgba(124, 58, 237, 0.12);
+  --ok: #059669;
+  --ok-soft: rgba(5, 150, 105, 0.12);
+  --warn: #d97706;
+  --warn-soft: rgba(217, 119, 6, 0.12);
+  --err: #dc2626;
+  --err-soft: rgba(220, 38, 38, 0.12);
+  --code-bg: #f1f5f9;
+  --shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: calc(var(--toolbar-h) + 18px); }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-size: 15px;
+  line-height: 1.62;
+}
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  height: var(--toolbar-h);
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 18px;
+  box-shadow: var(--shadow);
+}
+.brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.brand-suite {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--warn);
+  background: var(--warn-soft);
+  border: 1px solid var(--warn);
+  border-radius: 999px;
+  padding: 2px 9px;
+  white-space: nowrap;
+}
+.brand-title {
+  font-weight: 700;
+  font-size: 16px;
+  color: var(--heading);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.brand-ver {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+.toolbar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: border-color 0.15s, background 0.15s;
+}
+.btn:hover { border-color: var(--accent); background: var(--surface-3); }
+.btn-accent { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.menu-btn { display: none; }
+
+.layout { display: flex; align-items: flex-start; min-height: calc(100vh - var(--toolbar-h)); }
+.sidebar {
+  position: sticky;
+  top: var(--toolbar-h);
+  width: var(--sidebar-w);
+  flex: 0 0 var(--sidebar-w);
+  height: calc(100vh - var(--toolbar-h));
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  padding: 14px;
+  overflow-y: auto;
+}
+.search-box { position: relative; margin-bottom: 10px; }
+.search-input {
+  width: 100%;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 34px 8px 11px;
+  font-size: 13.5px;
+  outline: none;
+}
+.search-input:focus { border-color: var(--accent); }
+.search-clear {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 15px;
+  display: none;
+  padding: 2px 6px;
+}
+.search-clear.visible { display: block; }
+.search-meta { font-size: 12px; color: var(--muted); margin: 0 2px 10px; min-height: 18px; }
+.toc-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 3px; }
+.toc-link {
+  display: block;
+  text-decoration: none;
+  color: var(--muted);
+  font-size: 13.5px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  border-left: 3px solid transparent;
+  transition: background 0.12s, color 0.12s, border-color 0.12s;
+}
+.toc-link:hover { background: var(--surface-2); color: var(--text); }
+.toc-link.active {
+  background: var(--accent-soft);
+  color: var(--heading);
+  border-left-color: var(--accent);
+  font-weight: 600;
+}
+.toc-link.dimmed { opacity: 0.35; }
+.toc-link.match { color: var(--accent-2); font-weight: 600; }
+
+.content-wrap { flex: 1; min-width: 0; padding: 28px 32px 64px; }
+.content { max-width: 980px; margin: 0 auto; }
+.hero {
+  background: linear-gradient(135deg, var(--surface) 0%, var(--surface-2) 100%);
+  border: 1px solid var(--border);
+  border-top: 4px solid var(--accent);
+  border-radius: 14px;
+  padding: 24px 26px;
+  margin-bottom: 28px;
+  box-shadow: var(--shadow);
+}
+.hero h1 { margin: 0 0 8px; font-size: 28px; color: var(--heading); line-height: 1.25; }
+.hero p { margin: 0 0 14px; color: var(--muted); }
+.meta-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+}
+.pill-cyan { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.pill-purple { background: var(--accent-2-soft); border-color: var(--accent-2); color: var(--accent-2); }
+.pill-green { background: var(--ok-soft); border-color: var(--ok); color: var(--ok); }
+.pill-amber { background: var(--warn-soft); border-color: var(--warn); color: var(--warn); }
+.pill-red { background: var(--err-soft); border-color: var(--err); color: var(--err); }
+
+section.chapter {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 24px 26px;
+  margin-bottom: 24px;
+  box-shadow: var(--shadow);
+}
+section.chapter.search-hit { border-color: var(--accent-2); box-shadow: 0 0 0 2px var(--accent-2-soft), var(--shadow); }
+section.chapter.search-hidden { display: none; }
+
+h2 {
+  margin: 0 0 14px;
+  font-size: 21px;
+  color: var(--heading);
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.chap-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 7px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+}
+h3 { margin: 22px 0 8px; font-size: 16.5px; color: var(--accent); }
+h4 { margin: 16px 0 6px; font-size: 14.5px; color: var(--heading); }
+p { margin: 0 0 12px; }
+ul, ol { margin: 0 0 14px; padding-left: 22px; }
+li { margin-bottom: 5px; }
+
+code {
+  font-family: "Cascadia Code", "Consolas", monospace;
+  font-size: 0.9em;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  padding: 1px 6px;
+  border-radius: 5px;
+  color: var(--accent);
+}
+.code-wrap { position: relative; margin: 12px 0 16px; }
+pre {
+  margin: 0;
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px 16px;
+  overflow-x: auto;
+  font-family: "Cascadia Code", "Consolas", monospace;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text);
+}
+pre code { background: none; border: none; padding: 0; color: inherit; font-size: inherit; }
+.copy-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  border-radius: 6px;
+  padding: 3px 9px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.copy-btn:hover { border-color: var(--accent); }
+.copy-btn.copied { border-color: var(--ok); color: var(--ok); }
+
+kbd {
+  font-family: "Cascadia Code", "Consolas", monospace;
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--surface-3);
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  padding: 1px 6px;
+  color: var(--heading);
+  white-space: nowrap;
+}
+
+.table-wrap { overflow-x: auto; margin: 12px 0 16px; border: 1px solid var(--border); border-radius: 10px; }
+table { width: 100%; border-collapse: collapse; font-size: 13.8px; }
+th, td { padding: 9px 12px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: top; }
+th { background: var(--surface-2); color: var(--heading); font-weight: 700; white-space: nowrap; }
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: rgba(148, 163, 184, 0.05); }
+
+.callout {
+  border-radius: 10px;
+  padding: 13px 16px;
+  margin: 14px 0 16px;
+  border: 1px solid var(--border);
+  border-left-width: 4px;
+  background: var(--surface-2);
+  break-inside: avoid;
+}
+.callout-title { font-weight: 700; font-size: 14px; margin-bottom: 4px; color: var(--heading); }
+.callout-info { border-left-color: var(--accent); background: var(--accent-soft); }
+.callout-tip { border-left-color: var(--ok); background: var(--ok-soft); }
+.callout-warn { border-left-color: var(--warn); background: var(--warn-soft); }
+.callout-danger { border-left-color: var(--err); background: var(--err-soft); }
+
+.diagram-card {
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+  margin: 14px 0 18px;
+  break-inside: avoid;
+}
+.diagram-card svg { width: 100%; height: auto; display: block; }
+.diagram-caption { font-size: 12.5px; color: var(--muted); margin-top: 8px; text-align: center; }
+
+details {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+  padding: 10px 14px;
+  margin: 12px 0 16px;
+}
+summary { cursor: pointer; font-weight: 700; color: var(--heading); user-select: none; }
+details[open] summary { margin-bottom: 10px; color: var(--accent); }
+
+.checklist-card {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px 16px;
+  margin: 12px 0 18px;
+  break-inside: avoid;
+}
+.checklist-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.checklist-title { font-weight: 700; color: var(--heading); }
+.checklist { list-style: none; padding: 0; margin: 0; }
+.checklist li { display: flex; align-items: flex-start; gap: 10px; padding: 6px 4px; border-bottom: 1px dashed var(--border); }
+.checklist li:last-child { border-bottom: none; }
+.checklist input[type="checkbox"] { margin-top: 4px; width: 16px; height: 16px; accent-color: var(--ok); cursor: pointer; flex-shrink: 0; }
+.checklist label { cursor: pointer; flex: 1; }
+.checklist input:checked + label { text-decoration: line-through; color: var(--muted); }
+
+.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; margin: 12px 0 16px; }
+.mini-card { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 13px 15px; break-inside: avoid; }
+.mini-card h4 { margin-top: 0; color: var(--accent-2); }
+
+.suite-footer {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 18px 22px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+.suite-links { display: flex; flex-wrap: wrap; gap: 10px; }
+.suite-links a {
+  color: var(--accent);
+  text-decoration: none;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  padding: 5px 11px;
+  border-radius: 8px;
+}
+.suite-links a:hover { border-color: var(--accent); }
+
+mark.hl { background: var(--warn); color: #0b0f17; padding: 0 2px; border-radius: 3px; }
+
+@media (max-width: 960px) {
+  .menu-btn { display: inline-flex; }
+  .sidebar { position: fixed; left: -310px; top: var(--toolbar-h); z-index: 55; transition: left 0.2s ease; box-shadow: var(--shadow); }
+  .sidebar.open { left: 0; }
+  .content-wrap { padding: 20px 16px 48px; }
+}
+
+@media print {
+  @page { size: A4; margin: 14mm 14mm 16mm 14mm; }
+  html, body { background: #ffffff !important; color: #0f172a !important; font-size: 10.5pt; line-height: 1.48; }
+  :root, html[data-theme="light"] {
+    --bg: #ffffff; --surface: #ffffff; --surface-2: #f8fafc; --surface-3: #e2e8f0;
+    --border: #cbd5e1; --text: #0f172a; --muted: #334155; --heading: #020617;
+    --accent: #0369a1; --accent-2: #6d28d9; --code-bg: #f8fafc;
+  }
+  .topbar, .sidebar, .copy-btn, .reset-checklist-btn { display: none !important; }
+  .layout { display: block; }
+  .content-wrap { padding: 0; }
+  .content { max-width: 100%; }
+  section.chapter, .hero, .suite-footer { box-shadow: none !important; border-color: #cbd5e1 !important; margin-bottom: 14px; padding: 14px 16px; }
+  section.chapter.search-hidden { display: block !important; }
+  h2, h3, h4 { break-after: avoid; }
+  .callout, .diagram-card, .mini-card, .checklist-card, tr { break-inside: avoid; }
+  .table-wrap { overflow: visible !important; }
+  table { table-layout: auto; width: 100%; font-size: 9.2pt; }
+  th, td { white-space: normal !important; overflow-wrap: anywhere; word-break: break-word; padding: 6px 8px; }
+  code { overflow-wrap: anywhere; word-break: break-word; }
+  pre { white-space: pre-wrap; word-break: break-word; }
+}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <button class="btn menu-btn" id="menuBtn" type="button" aria-label="Inhaltsverzeichnis öffnen">☰ Inhalt</button>
+    <span class="brand-suite">StageAudio Suite</span>
+    <span class="brand-title">StageLight — Handbuch</span>
+    <span class="brand-ver">v1.0.0</span>
+  </div>
+  <div class="toolbar-actions">
+    <button class="btn" id="toggleDetailsBtn" type="button">Alle Details öffnen</button>
+    <button class="btn" id="themeBtn" type="button">☀ Hell / Dunkel</button>
+    <button class="btn btn-accent" id="printBtn" type="button">🖨 Drucken / PDF</button>
+  </div>
+</header>
+
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <div class="search-box">
+      <input class="search-input" id="searchInput" type="search" placeholder="Suchen... (Strg+K oder /)" autocomplete="off">
+      <button class="search-clear" id="searchClear" type="button" title="Suche leeren (Esc)">×</button>
+    </div>
+    <div class="search-meta" id="searchMeta">9 Kapitel · Offline-Referenz</div>
+    <ul class="toc-list" id="tocList">
+      <li><a class="toc-link" href="#kap1">1. Überblick &amp; Licht-Architektur</a></li>
+      <li><a class="toc-link" href="#kap2">2. Installation, System-Tray &amp; CLI</a></li>
+      <li><a class="toc-link" href="#kap3">3. FX5 USB-DMX &amp; Unser Band-Rig</a></li>
+      <li><a class="toc-link" href="#kap4">4. Web-Oberfläche im Detail (:8090)</a></li>
+      <li><a class="toc-link" href="#kap5">5. Szenen-Bibliothek &amp; 20 Ordner</a></li>
+      <li><a class="toc-link" href="#kap6">6. Render-Prioritäten &amp; Player-Bridge</a></li>
+      <li><a class="toc-link" href="#kap7">7. Hardware MIDI-In (Akustik-Fallback)</a></li>
+      <li><a class="toc-link" href="#kap8">8. Configs, Backups, API &amp; Readiness</a></li>
+      <li><a class="toc-link" href="#kap9">9. Bühnen-Checkliste &amp; Fehlerbehebung</a></li>
+    </ul>
+  </aside>
+
+  <main class="content-wrap">
+    <div class="content">
+      <div class="hero">
+        <h1>StageLight v1.0.0 — Band- &amp; Techniker-Handbuch</h1>
+        <p>Vollständige Referenz für unseren nativen C++20 DMX-Lichtcontroller auf Windows: FX5 USB-DMX (40 Hz), 2-Ebenen-Bühnenrig (2× Octagon Front + 8× Tri Flat PAR Backlight), 161 Szenen, Live-Web-UI &amp; StagePlayer-Pro-Bridge auf Port <code>8090</code>.</p>
+        <div class="meta-pills">
+          <span class="pill pill-cyan">StageLight v1.0.0</span>
+          <span class="pill pill-green">FX5 USB-DMX (HID · 40 Hz · 512 Ch)</span>
+          <span class="pill pill-purple">HTTP / WS Port 8090</span>
+          <span class="pill pill-amber">20 Ordner · 161 Szenen</span>
+          <span class="pill pill-cyan">WinMM MIDI-In Fallback</span>
+        </div>
+      </div>
+
+      <!-- Kapitel 1 -->
+      <section class="chapter" id="kap1">
+        <h2><span class="chap-num">1</span> Überblick &amp; Licht-Architektur</h2>
+        <p><strong>StageLight</strong> (<code>StageLight.exe</code>, Hersteller <code>StageAudio</code>) ist eine schlanke, native C++20 Win32-Anwendung ohne externe Laufzeitabhängigkeiten. Sie läuft unauffällig im Windows-Infobereich (System-Tray), hält den Windows-Standby während der Show aktiv (<code>ES_SYSTEM_REQUIRED</code>), verhindert per Single-Instance-Mutex versehentliche Doppelstarts und liefert über USB-HID exakt getaktetes 40-Hz-DMX an unser <strong>FX5 USB-DMX</strong>-Interface.</p>
+
+        <div class="diagram-card">
+          <svg viewBox="0 0 920 270" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="StageLight Signal-Architektur">
+            <!-- Inputs -->
+            <rect x="18" y="22" width="215" height="62" rx="8" fill="#1a2333" stroke="#f59e0b" stroke-width="1.6"/>
+            <text x="125" y="47" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">StagePlayer Pro (Bridge)</text>
+            <text x="125" y="67" text-anchor="middle" fill="#f59e0b" font-size="11">ws://127.0.0.1:8090/ws/stageplayer</text>
+
+            <rect x="18" y="102" width="215" height="62" rx="8" fill="#1a2333" stroke="#38bdf8" stroke-width="1.6"/>
+            <text x="125" y="127" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">Web-UI (PC / Tablet / Handy)</text>
+            <text x="125" y="147" text-anchor="middle" fill="#38bdf8" font-size="11">http://&lt;IP&gt;:8090 + /ws/ui (25 Hz)</text>
+
+            <rect x="18" y="182" width="215" height="62" rx="8" fill="#1a2333" stroke="#a78bfa" stroke-width="1.6"/>
+            <text x="125" y="207" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">Hardware MIDI-In (WinMM)</text>
+            <text x="125" y="227" text-anchor="middle" fill="#a78bfa" font-size="11">PC → Szene · CC 64 Tap · CC 65 Beat 1</text>
+
+            <!-- Core -->
+            <rect x="305" y="28" width="290" height="214" rx="12" fill="#131a26" stroke="#38bdf8" stroke-width="2.2"/>
+            <text x="450" y="56" text-anchor="middle" fill="#38bdf8" font-size="16" font-weight="800">STAGELIGHT ENGINE</text>
+            <text x="450" y="75" text-anchor="middle" fill="#94a3b8" font-size="11">40 Hz Render-Loop · BeatClock (2,5 s Freilauf)</text>
+
+            <rect x="325" y="92" width="250" height="38" rx="6" fill="#1a2333" stroke="#253248"/>
+            <text x="450" y="115" text-anchor="middle" fill="#e2e8f0" font-size="11.5">SceneEngine (Hot-Reload 0,5 s) + LayerController</text>
+
+            <rect x="325" y="140" width="250" height="38" rx="6" fill="#1a2333" stroke="#253248"/>
+            <text x="450" y="163" text-anchor="middle" fill="#e2e8f0" font-size="11.5">PatchModel (Front / Back) + Gamma LUT 2,2</text>
+
+            <rect x="325" y="188" width="250" height="38" rx="6" fill="#1a2333" stroke="#ef4444"/>
+            <text x="450" y="211" text-anchor="middle" fill="#ef4444" font-size="11.5" font-weight="700">Raw-Overrides → Tray Hard-Blackout</text>
+
+            <!-- Output -->
+            <rect x="666" y="44" width="234" height="86" rx="10" fill="#1a2333" stroke="#10b981" stroke-width="1.8"/>
+            <text x="783" y="71" text-anchor="middle" fill="#10b981" font-size="14" font-weight="800">FX5 USB-DMX (HID)</text>
+            <text x="783" y="92" text-anchor="middle" fill="#e2e8f0" font-size="11.5">VID 0x16C0 / PID 0x088B · Modus 2</text>
+            <text x="783" y="111" text-anchor="middle" fill="#94a3b8" font-size="11">16×32-Byte Blöcke · 512 DMX-Kanäle</text>
+
+            <rect x="666" y="150" width="234" height="82" rx="10" fill="#1a2333" stroke="#253248" stroke-width="1.5"/>
+            <text x="783" y="176" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">Unser 2-Ebenen-Bühnenrig</text>
+            <text x="783" y="196" text-anchor="middle" fill="#f59e0b" font-size="11">Ebene A: 2× Octagon CW/WW (Ch 49–56)</text>
+            <text x="783" y="214" text-anchor="middle" fill="#38bdf8" font-size="11">Ebene B: 8× Tri Flat PAR (Ch 1–40)</text>
+
+            <line x1="233" y1="53" x2="305" y2="95" stroke="#f59e0b" stroke-width="2"/>
+            <line x1="233" y1="133" x2="305" y2="133" stroke="#38bdf8" stroke-width="2"/>
+            <line x1="233" y1="213" x2="305" y2="180" stroke="#a78bfa" stroke-width="2"/>
+            <line x1="595" y1="100" x2="666" y2="87" stroke="#10b981" stroke-width="2"/>
+            <line x1="783" y1="130" x2="783" y2="150" stroke="#10b981" stroke-width="2"/>
+          </svg>
+          <div class="diagram-caption">Abbildung 1: Eingangssteuerungen, interne Render-Module und DMX-Ausgabe von StageLight v1.0.0.</div>
+        </div>
+      </section>
+
+      <!-- Kapitel 2 -->
+      <section class="chapter" id="kap2">
+        <h2><span class="chap-num">2</span> Installation, System-Tray &amp; CLI-Optionen</h2>
+
+        <h3>Installation &amp; Update-Schutz</h3>
+        <ul>
+          <li><strong>Windows-Installer:</strong> <code>StageLight_Setup_v1.0.0.exe</code> ausführen (x64, Standardpfad <code>%LOCALAPPDATA%\Programs\StageAudio\StageLight</code> bzw. <code>C:\Program Files\StageAudio\StageLight</code>).</li>
+          <li><strong>Schutz deiner Show-Daten bei Updates:</strong> Die Dateien <code>config\app_config.json</code>, <code>config\patch.json</code> und <code>config\scenes.json</code> sind im Installer mit <code>onlyifdoesntexist uninsneveruninstall</code> geschützt — spätere Updates überschreiben deine Szenen oder Kalibrierung niemals!</li>
+          <li><strong>Portable-Version:</strong> <code>StageLight_v1.0.0_Windows_Portable.zip</code> komplett inkl. <code>web/</code> und <code>config/</code> entpacken und <code>StageLight.exe</code> starten.</li>
+          <li><strong>Nach der Installation:</strong> Der Installer startet StageLight automatisch mit <code>--no-open</code> still im Infobereich.</li>
+        </ul>
+
+        <h3>System-Tray-Symbol &amp; Kontextmenü</h3>
+        <p>Der Tooltip über dem Tray-Icon aktualisiert sich alle 2 Sekunden und zeigt: <code>StageLight v1.0.0 | FX5: OK (oder Sim) | Player: OK (oder --) [| BLACKOUT] | :8090</code>. Ein <strong>Linksklick/Doppelklick</strong> öffnet das kompakte App-Fenster via Edge/Chrome (<code>--app=http://127.0.0.1:8090</code>).</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Nr.</th><th>Kontextmenü-Eintrag (Rechtsklick)</th><th>Funktion</th></tr></thead>
+            <tbody>
+              <tr><td>1</td><td><strong>StageLight öffnen (App-Fenster)</strong></td><td>Öffnet die Vollansicht im eigenen App-Fenster (Edge/Chrome oder Standardbrowser)</td></tr>
+              <tr><td>2</td><td><strong>Kleine Live-Ansicht (Extra-Fenster)</strong></td><td>Öffnet <code>/?view=compact</code> im schmalen Fenster (<code>1200 × 380 px</code>)</td></tr>
+              <tr><td>3</td><td><strong>Im Standard-Browser öffnen</strong></td><td>Öffnet <code>http://127.0.0.1:8090</code> im System-Standardbrowser</td></tr>
+              <tr><td>4</td><td><strong>Handbuch öffnen</strong></td><td>Öffnet dieses HTML-Handbuch direkt über <code>http://127.0.0.1:8090/docs/StageLight_Handbuch.html</code></td></tr>
+              <tr><td>5</td><td><strong>WLAN-URL kopieren (http://&lt;LAN-IP&gt;:8090)</strong></td><td>Kopiert die primäre LAN-Adresse für Tablet/Handy in die Zwischenablage</td></tr>
+              <tr><td>6–7</td><td><em>FX5 DMX-Interface: Verbunden / Sim-Modus</em> &amp; <em>StagePlayer Bridge: Verbunden / Getrennt</em></td><td>Reine Statuszeilen zur schnellen Sichtprüfung direkt im Menü</td></tr>
+              <tr><td>8</td><td><strong>Autostart mit Windows</strong></td><td>Setzt/entfernt <code>HKCU\Software\Microsoft\Windows\CurrentVersion\Run\StageLight</code> mit <code>--no-open</code></td></tr>
+              <tr><td>9</td><td><strong>Szenen neu laden</strong></td><td>Lädt <code>config/scenes.json</code> sofort neu</td></tr>
+              <tr><td>10</td><td><strong>Backup jetzt erstellen</strong></td><td>Erzeugt Voll-Backup (<code>Tray-Backup</code>) in <code>backups/</code> inkl. Windows-Benachrichtigung</td></tr>
+              <tr><td>11</td><td><strong>Backup-Ordner öffnen</strong></td><td>Öffnet <code>backups\</code> im Windows Explorer</td></tr>
+              <tr><td>12</td><td><strong>Blackout (Not-Aus)</strong></td><td>Harter sofortiger Global-Blackout (zwingt alle 512 DMX-Kanäle auf <code>0</code>)</td></tr>
+              <tr><td>13</td><td><strong>Beenden</strong></td><td>Sendet finalen All-Zero-Blackout an DMX und beendet StageLight sauber</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Kommandozeilen-Optionen (CLI)</h3>
+        <div class="code-wrap">
+          <pre><code>StageLight.exe --check                     # Prüft Config, Patch-Überlappungen, Szenen, MIDI &amp; FX5 (Exit 0 = OK)
+StageLight.exe --no-open                   # Startet still im System-Tray ohne Browserfenster
+StageLight.exe --console                   # Konsolenmodus mit LAN-URL-Ausgabe (Strg+C zum Beenden)
+StageLight.exe --port 8095                 # Überschreibt HTTP/WS-Port temporär
+StageLight.exe --backup [Zielpfad.json]    # Erstellt Voll-Backup (Standard: backups/stagelight_backup_*.json)
+StageLight.exe --restore &lt;Quelle.json&gt;     # Stellt Backup oder scenes.json wieder her (mit Pre-Restore-Kopie)
+StageLight.exe --import-dmxc3 &lt;Pfad&gt;       # Importiert DMXControl-3 .xml/.zip in config/scenes.json</code></pre>
+        </div>
+      </section>
+
+      <!-- Kapitel 3 -->
+      <section class="chapter" id="kap3">
+        <h2><span class="chap-num">3</span> FX5 USB-DMX &amp; Unser Band-Rig (<code>patch.json</code>)</h2>
+
+        <h3>FX5 USB-DMX Hardware-Verhalten</h3>
+        <ul>
+          <li><strong>Treiberloses Windows HID:</strong> Erkennt das FX5 automatisch an <code>VID 0x16C0 / PID 0x088B</code> über native Windows-HID-APIs — es ist kein zusätzlicher USB-Treiber nötig.</li>
+          <li><strong>Protokoll &amp; Effizienz:</strong> Arbeitet im FX5-Modus <code>2</code> (<em>PC Out → DMX Out</em>) auf vollen 512 Kanälen (16 Blöcke à 32 Kanäle) mit <strong>40 Hz</strong> Render-Rate. Nach dem initialen Voll-Push sendet StageLight nur noch geänderte 32-Kanal-Blöcke über USB.</li>
+          <li><strong>Gamma 2,2 &amp; Sim-Modus:</strong> Die Gamma-2,2-Kurve glättet Farb- und Dimmer-Fades (Strobe/Macro/Speed bleiben linear 0–255). Fehlt das FX5, schaltet StageLight nahtlos in den <strong>Sim-Modus</strong> und sucht jede Sekunde (<code>1000 ms</code>) im Hintergrund nach dem Interface — wird es angesteckt, übernimmt der DMX-Ausgang sofort automatisch.</li>
+        </ul>
+
+        <h3>Strikte 2-Ebenen-Architektur unseres Rigs</h3>
+        <p>Unser Band-Patch (<code>config/patch.json</code>, 10 Lampen, Kanäle 1–40 und 49–56; Kanäle 41–48 frei) trennt konsequent zwischen <strong>Ebene A (Frontlicht)</strong> und <strong>Ebene B (Backlight)</strong>. Bewegliche Scheinwerfer (Moving Heads) gibt es in diesem Setup nicht. Da alle 10 Fixtures im <code>5ch</code>- bzw. <code>4ch</code>-Modus über einen eigenen Hardware-Dimmer-Kanal verfügen, bleiben die Farbwerte voll aufgelöst, während der Layer-Master exakt den Hardware-Dimmer skaliert.</p>
+
+        <div class="diagram-card">
+          <svg viewBox="0 0 920 250" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="2-Ebenen-Bühnenrig und DMX-Adressen">
+            <!-- Ebene B -->
+            <rect x="18" y="16" width="884" height="106" rx="10" fill="#131a26" stroke="#38bdf8" stroke-width="1.6"/>
+            <text x="32" y="39" fill="#38bdf8" font-size="13.5" font-weight="800">EBENE B — BACKLIGHT (8× Stairville Tri Flat PAR Profile 18x3W · Modus 5ch: R, G, B, Dim, Strobe)</text>
+            <g font-size="11" text-anchor="middle">
+              <rect x="32" y="54" width="96" height="54" rx="6" fill="#1a2333" stroke="#38bdf8"/><text x="80" y="77" fill="#f8fafc" font-weight="700">PAR 1</text><text x="80" y="96" fill="#38bdf8">DMX 1–5</text>
+              <rect x="140" y="54" width="96" height="54" rx="6" fill="#1a2333" stroke="#38bdf8"/><text x="188" y="77" fill="#f8fafc" font-weight="700">PAR 2</text><text x="188" y="96" fill="#38bdf8">DMX 6–10</text>
+              <rect x="248" y="54" width="96" height="54" rx="6" fill="#1a2333" stroke="#38bdf8"/><text x="296" y="77" fill="#f8fafc" font-weight="700">PAR 3</text><text x="296" y="96" fill="#38bdf8">DMX 11–15</text>
+              <rect x="356" y="54" width="96" height="54" rx="6" fill="#1a2333" stroke="#38bdf8"/><text x="404" y="77" fill="#f8fafc" font-weight="700">PAR 4</text><text x="404" y="96" fill="#38bdf8">DMX 16–20</text>
+              <rect x="464" y="54" width="96" height="54" rx="6" fill="#1a2333" stroke="#38bdf8"/><text x="512" y="77" fill="#f8fafc" font-weight="700">PAR 5</text><text x="512" y="96" fill="#38bdf8">DMX 21–25</text>
+              <rect x="572" y="54" width="96" height="54" rx="6" fill="#1a2333" stroke="#38bdf8"/><text x="620" y="77" fill="#f8fafc" font-weight="700">PAR 6</text><text x="620" y="96" fill="#38bdf8">DMX 26–30</text>
+              <rect x="680" y="54" width="96" height="54" rx="6" fill="#1a2333" stroke="#38bdf8"/><text x="728" y="77" fill="#f8fafc" font-weight="700">PAR 7</text><text x="728" y="96" fill="#38bdf8">DMX 31–35</text>
+              <rect x="788" y="54" width="96" height="54" rx="6" fill="#1a2333" stroke="#38bdf8"/><text x="836" y="77" fill="#f8fafc" font-weight="700">PAR 8</text><text x="836" y="96" fill="#38bdf8">DMX 36–40</text>
+            </g>
+
+            <!-- Ebene A + Reserve -->
+            <rect x="18" y="138" width="600" height="94" rx="10" fill="#131a26" stroke="#f59e0b" stroke-width="1.6"/>
+            <text x="32" y="161" fill="#f59e0b" font-size="13.5" font-weight="800">EBENE A — FRONTLICHT (2× Stairville Octagon Theater CW/WW · Modus 4ch: CW, WW, Amber, Dim)</text>
+            <rect x="32" y="174" width="268" height="44" rx="6" fill="#1a2333" stroke="#f59e0b"/>
+            <text x="166" y="194" text-anchor="middle" fill="#f8fafc" font-size="12" font-weight="700">Frontlicht Links (front_1)</text>
+            <text x="166" y="210" text-anchor="middle" fill="#f59e0b" font-size="11">DMX 49–52</text>
+            <rect x="316" y="174" width="286" height="44" rx="6" fill="#1a2333" stroke="#f59e0b"/>
+            <text x="459" y="194" text-anchor="middle" fill="#f8fafc" font-size="12" font-weight="700">Frontlicht Rechts (front_2)</text>
+            <text x="459" y="210" text-anchor="middle" fill="#f59e0b" font-size="11">DMX 53–56</text>
+
+            <rect x="634" y="138" width="268" height="94" rx="10" fill="#131a26" stroke="#64748b" stroke-dasharray="5,4"/>
+            <text x="768" y="176" text-anchor="middle" fill="#94a3b8" font-size="12.5" font-weight="700">Freie DMX-Reserve</text>
+            <text x="768" y="198" text-anchor="middle" fill="#cbd5e1" font-size="11.5">Kanäle 41–48 &amp; 57–512</text>
+          </svg>
+          <div class="diagram-caption">Abbildung 2: Vollständiger DMX-Patch unseres Band-Rigs (config/patch.json).</div>
+        </div>
+
+        <div class="callout callout-info">
+          <div class="callout-title">Hinweis zur Patch-Bearbeitung</div>
+          Die LED-Kalibrierung (Farbskalen &amp; Max-Dimmer) passt du direkt in der Web-UI unter Tab 3 an und speicherst sie in <code>patch.json</code>. Startadressen, Geräte-Profile oder neue Lampen werden direkt in <code>config/patch.json</code> gepflegt und per <code>StageLight.exe --check</code> sofort auf Kanalüberlappungen geprüft.
+        </div>
+      </section>
+
+      <!-- Kapitel 4 -->
+      <section class="chapter" id="kap4">
+        <h2><span class="chap-num">4</span> Web-Oberfläche im Detail (Port <code>8090</code>)</h2>
+        <p>Die Bedienoberfläche erreichst du lokal über <code>http://127.0.0.1:8090</code> oder von jedem Tablet/Smartphone im Bühnen-WLAN über die LAN-IP (per Klick auf <code>QR / WLAN</code> als QR-Code abrufbar). Alle Regler und Lampen-Vorschauen synchronisieren sich per WebSocket (<code>/ws/ui</code>) mit <strong>25 Hz</strong>.</p>
+
+        <h3>Header, Virtuelle Lichtleiste &amp; Kompaktansicht</h3>
+        <ul>
+          <li><strong>Status-Pills:</strong> <code>FX5 M2</code> (grün) / <code>FX5 Sim</code> (gelb), <code>Sync: Player · ▶ &lt;Song&gt;</code> bzw. <code>Stand-alone</code> / <code>Tap</code> / <code>Freilauf</code>, <code>BPM</code> + 4 Beat-LEDs (Beat 1 orange, Beats 2–4 blau), <code>WS</code> und <code>FPS: 40.0</code>.</li>
+          <li><strong>Tastaturkürzel in der Web-UI (wenn kein Eingabefeld aktiv ist):</strong> <kbd>T</kbd> = <strong>TAP</strong> (Tap-Tempo) · <kbd>B</kbd> = <strong>Beat 1</strong> (sofortiger Phase-Reset auf Taktanfang).</li>
+          <li><strong><code>Kleine Ansicht</code> / <code>Extra-Fenster</code> (<code>/?view=compact</code>):</strong> Reduziert das Fenster auf Header, Szenen-Schnellwahl mit <code>Ordner:</code>-Dropdown und <code>Front-Lock</code> — perfekt als kompakte Bühnenleiste neben StagePlayer Pro.</li>
+          <li><strong><code>Handbuch</code>:</strong> Öffnet dieses Handbuch in einem neuen Tab (auch über <code>/docs/StageLight_Handbuch.html</code> oder <code>/handbuch</code> vom Tablet im Bühnen-WLAN aufrufbar).</li>
+          <li><strong>Virtuelle Lichtleiste:</strong> Zeigt live die berechneten RGB/WW-Farben aller 8 PARs (links) und 2 Frontlichter (rechts) inkl. <code>TX</code>-Paketzähler und USB-<code>Reconnects</code>.</li>
+        </ul>
+
+        <h3>Die 4 Tabs der Web-UI</h3>
+        <div class="grid-2">
+          <div class="mini-card">
+            <h4>Tab 1: <code>Live-Bühne</code></h4>
+            <ul>
+              <li><strong>Live-Trigger (ausklappbar):</strong> Kompakte Leiste ganz oben (standardmäßig eingeklappt; Status-Badges für aktive Trigger bleiben sichtbar). Enthält <code>Ansage</code>, <code>Blinder (Halten)</code>, <code>Backlight Aus</code>, <code>Soft-Blackout</code> und <code>Not-Aus (Blackout)</code>. Über <code>⚙ Trigger bearbeiten</code> lassen sich Farben, Dimmer und Rampen live anpassen und dauerhaft in <code>config/app_config.json</code> speichern.</li>
+              <li><strong>Szenen-Schnellwahl:</strong> Ordner-Filter, Farbkacheln, <code>Front-Lock: AUS/AN</code> und Sprung <code>Im Tuner bearbeiten</code>.</li>
+              <li><strong>Getrennte Master-Dimmer:</strong> <code>Master Ebene A — Frontlicht</code> und <code>Master Ebene B — Backlight</code> (0–100 %).</li>
+              <li><strong>Manuelles Frontlicht:</strong> Wahl <code>Beide Front</code> / <code>Front 1 (49)</code> / <code>Front 2 (53)</code>, Presets (<code>Warm Ansage</code>, <code>Show Neutral</code>, <code>Kaltweiß</code>, <code>Max Licht</code>, <code>Aus</code>) &amp; CW/WW/Amber/Dimmer-Fader (aktiviert <code>frontManualOverride</code>).</li>
+              <li><strong>Manuelles Backlight:</strong> Wahl <code>Alle PARs</code> / <code>PAR 1..8</code>, Farb-Presets &amp; R/G/B/Dimmer/Strobe-Fader (schaltet laufende Backlight-Szene ab).</li>
+            </ul>
+          </div>
+          <div class="mini-card">
+            <h4>Tab 2: <code>Szenen &amp; Tuner</code></h4>
+            <ul>
+              <li><strong>Szenen-Bibliothek:</strong> Ordner verwalten (<code>+ Neu</code>, <code>Umbenennen</code>, <code>Kopieren</code>, <code>Löschen</code>, <code>In Schnellauswahl: AN/AUS</code>) und Szenen speichern, duplizieren, umbenennen, verschieben oder löschen.</li>
+              <li><strong>Live-Tuner (wirkt sofort mit 40 Hz):</strong> 6 Wellenfunktionen (<code>Statisch</code>, <code>Welle</code>, <code>Bounce</code>, <code>Lauflicht</code>, <code>Atmen</code>, <code>Funkeln</code>), 6 Gruppierungen (<code>Einzeln</code>, <code>Abwechselnd</code>, <code>Paare</code>, <code>Hälften</code>, <code>Symmetrisch</code>, <code>Alle</code>), 7 Tempo-Teiler (<code>1/32</code>..<code>2x</code>) + <code>Vorschau-BPM</code> (60–180).</li>
+              <li><strong>Farben &amp; Dynamik:</strong> 1–4 Farben (<code>+ Farbe</code>/<code>- Farbe</code>), Intensität, Effekt-Tiefe, Crossfade (0–4000 ms), Sättigung (0–150 %), Wärme (-100..+100 %), Strobe Ch 5 + optionales <strong>Szenen-Frontlicht</strong>.</li>
+            </ul>
+          </div>
+          <div class="mini-card">
+            <h4>Tab 3: <code>Kalibrierung &amp; Setup</code></h4>
+            <ul>
+              <li><strong>LED-Kalibrierung:</strong> Feintuning von CW/WW/Amber + Max-Dimmer (Front) und R/G/B + Max-Dimmer (PAR), speicherbar in <code>patch.json</code>.</li>
+              <li><strong>Global:</strong> <code>Gamma 2,2: AN/AUS</code>, <code>Auto-Start Grundlicht laden</code>, <code>Soft-Blackout Rampe</code> (0,3–5,0 s).</li>
+              <li><strong>Hardware MIDI-In &amp; Bridge:</strong> MIDI-Port-Auswahl, Kanal, PC/CC/Note-Zuordnung (inkl. <code>In app_config.json speichern</code>); StagePlayer-Bridge-Status + <code>Auto-Pausenlicht bei Stop (pause_warm): AN/AUS</code>.</li>
+              <li><strong>DMX-Patch-Übersicht:</strong> Read-Only-Tabelle aller 10 Fixtures inkl. Ebene, Profil, Start-/Endadresse und Kanalbelegung.</li>
+              <li><strong>Backup &amp; Restore:</strong> Lokale Backups erstellen, als Datei herunterladen/hochladen und selektiv (<code>scenes.json</code>, <code>patch.json</code>, <code>app_config.json</code>) wiederherstellen.</li>
+            </ul>
+          </div>
+          <div class="mini-card">
+            <h4>Tab 4: <code>DMX-Monitor</code></h4>
+            <ul>
+              <li><strong>Live-Kanalmonitor:</strong> Alle Werte (<code>0–255</code>) für DMX 1–40 (PAR 1–8) und 49–56 (Front 1–2, gold umrandet) in Echtzeit.</li>
+              <li><strong>Raw-Test:</strong> Direkter Kanaltest für jeden beliebigen DMX-Kanal <code>1–512</code> per Eingabefeld + Fader (0–255) und Button <code>Overrides löschen</code>.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="callout callout-warn">
+          <div class="callout-title">Wichtige Abgrenzung: Blackout, Live-Trigger &amp; Patch</div>
+          <ul>
+            <li><strong>Live-Trigger &amp; Not-Aus:</strong> In Tab 1 steht über die ausklappbare <strong>Live-Trigger</strong>-Leiste jederzeit direkter Zugriff auf <code>Ansage</code>, <code>Blinder (Halten)</code>, <code>Backlight Aus</code>, <code>Soft-Blackout</code> und <code>Not-Aus (Blackout)</code> bereit (zusätzlich auch über das System-Tray-Menü).</li>
+            <li>Statt eines separaten „Freeze“- oder „Bridge-Lock“-Schalters nutzt die Web-UI <strong><code>Front-Lock</code></strong> (schützt Ebene A vor Szenenwechseln) sowie automatischen Wechsel in den manuellen Modus beim Bewegen der Fader.</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- Kapitel 5 -->
+      <section class="chapter" id="kap5">
+        <h2><span class="chap-num">5</span> Szenen-Bibliothek &amp; unsere 20 Ordner (<code>scenes.json</code>)</h2>
+        <p>Unsere <code>config/scenes.json</code> umfasst aktuell <strong>20 Ordner mit 161 Szenen</strong>. Die 15 Farbwelt-Ordner (<code>fw_*</code>) folgen einer einheitlichen <strong>5-Stufen-Dynamik-Leiter</strong> von <code>01 Ballade/Intro</code> (<code>breathe 1/16</code>, langer Fade ~1,5 s) über <code>02 Vers</code>, <code>03 Pre-Chorus/Build</code>, <code>04 Refrain</code> bis <code>05 Solo/Peak</code> (schnelles <code>sparkle/chase/bounce</code>, Fade ~150 ms). In allen Farbwelten und Song-Szenen ist <code>front.enabled: false</code> — dein Frontlicht bleibt beim Szenenwechsel immer sauber stehen!</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Ordner-ID</th><th>Anzeigename</th><th>Anzahl</th><th>Typische Szenen / Inhalt</th></tr></thead>
+            <tbody>
+              <tr><td><code>base_pause</code></td><td>Basis / Pause</td><td>4</td><td><code>auto_start_warm</code>, <code>pause_warm</code>, Frontlicht Dim 100 / 30</td></tr>
+              <tr><td><code>fw_warm_gold</code></td><td>Warm Gold / Amber</td><td>5</td><td><code>gold_01_ballad</code> … <code>gold_05_solo</code></td></tr>
+              <tr><td><code>fw_deep_blue</code></td><td>Deep Blue / Cyan</td><td>5</td><td><code>blue_01_ballad</code> … <code>blue_05_solo</code></td></tr>
+              <tr><td><code>fw_fire_red</code></td><td>Fire Red / Orange</td><td>5</td><td><code>red_01_ballad</code> … <code>red_05_solo</code></td></tr>
+              <tr><td><code>fw_purple_magenta</code></td><td>Purple / Magenta</td><td>5</td><td><code>purple_01_ballad</code> … <code>purple_05_solo</code></td></tr>
+              <tr><td><code>fw_emerald_teal</code></td><td>Emerald / Teal</td><td>5</td><td><code>teal_01_ballad</code> … <code>teal_05_solo</code></td></tr>
+              <tr><td><code>fw_sunset_coral</code></td><td>Sunset / Coral</td><td>5</td><td><code>sunset_01_ballad</code> … <code>sunset_05_solo</code></td></tr>
+              <tr><td><code>fw_ice_silver</code></td><td>Ice / Cool White</td><td>8</td><td>5× Ice + <em>Blinder</em>, <em>Whiteout Bounce</em> &amp; <em>Bounce double</em></td></tr>
+              <tr><td><code>fw_pink_green</code></td><td>Pink / Green</td><td>5</td><td><code>pinkgreen_01_ballad</code> … <code>pinkgreen_05_solo</code></td></tr>
+              <tr><td><code>fw_blue_purple</code></td><td>Blue / Purple</td><td>5</td><td><code>bluepurple_01_ballad</code> … <code>bluepurple_05_solo</code></td></tr>
+              <tr><td><code>fw_red_white</code></td><td>Red / White</td><td>6</td><td>5× Red/White + <em>Red Bounce double</em></td></tr>
+              <tr><td><code>fw_blue_gold</code></td><td>Blue / Gold</td><td>5</td><td><code>bluegold_01_intro</code> … <code>05</code></td></tr>
+              <tr><td><code>fw_red_blue</code></td><td>Red / Blue</td><td>5</td><td><code>redblue_01_intro</code> … <code>05</code></td></tr>
+              <tr><td><code>fw_cyan_magenta</code></td><td>Cyan / Magenta</td><td>5</td><td><code>cyanmag_01_intro</code> … <code>05</code></td></tr>
+              <tr><td><code>fw_purple_gold</code></td><td>Purple / Gold</td><td>5</td><td><code>purpgold_01_intro</code> … <code>05</code></td></tr>
+              <tr><td><code>fw_green_amber</code></td><td>Green / Amber</td><td>5</td><td><code>greenamb_01_intro</code> … <code>05</code></td></tr>
+              <tr><td><code>fw_party_neon</code></td><td>Party / Festival</td><td>11</td><td><em>Rainbow Wave</em>, <em>Center Bounce</em>, <em>Festival Pairs Chase</em>, <em>Confetti</em> u. a.</td></tr>
+              <tr><td><code>fw_specials</code></td><td>Specials / Effekte</td><td>1</td><td><code>special_white_strobe</code> (<code>strobe: 0.87</code>)</td></tr>
+              <tr><td><code>dmxc3_song</code></td><td>DMXC3 Songs</td><td>21</td><td><code>dmxc3_01_song_pause</code> … <code>dmxc3_21_song_setstart</code> (für MIDI→Licht Import)</td></tr>
+              <tr><td><code>dmxc3</code></td><td>DMXC3 Effekte</td><td>45</td><td>Importierte DMXC3-Effekte (<em>Chase # Blau Gelb</em>, <em>Matrix Feuer/Wasser</em>, <em>Blaulicht</em> …)</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p><strong>0,5-s-Hot-Reload &amp; DMXC3-Import:</strong> Bearbeitest du <code>config/scenes.json</code> extern (oder per <code>--import-dmxc3</code>), lädt StageLight die Datei innerhalb von 0,5 Sekunden neu und pusht die aktualisierte Szenenbibliothek automatisch an StagePlayer Pro.</p>
+      </section>
+
+      <!-- Kapitel 6 -->
+      <section class="chapter" id="kap6">
+        <h2><span class="chap-num">6</span> Render-Prioritäten &amp; StagePlayer-Pro-Bridge</h2>
+        <p>StagePlayer Pro verbindet sich über <code>ws://&lt;host&gt;:8090/ws/stageplayer</code>. Nach dem <code>hello</code>-Handshake sendet StageLight sofort seine <code>scene_library</code> und reagiert im 50-ms-Poll-Takt auf <code>transport_state</code>, <code>beat_sync</code>, <code>trigger_scene</code> und <code>request_library</code>.</p>
+
+        <div class="diagram-card">
+          <svg viewBox="0 0 920 150" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Render-Prioritäts-Pipeline">
+            <rect x="14" y="28" width="165" height="92" rx="8" fill="#1a2333" stroke="#38bdf8" stroke-width="1.6"/>
+            <text x="96" y="54" text-anchor="middle" fill="#38bdf8" font-size="12" font-weight="700">1. SceneEngine</text>
+            <text x="96" y="75" text-anchor="middle" fill="#e2e8f0" font-size="10.5">Last-Writer-Wins</text>
+            <text x="96" y="92" text-anchor="middle" fill="#94a3b8" font-size="10">Kosinus-Crossfade</text>
+            <text x="96" y="108" text-anchor="middle" fill="#f59e0b" font-size="10">Front-Lock schützt A</text>
+
+            <rect x="197" y="28" width="165" height="92" rx="8" fill="#1a2333" stroke="#a78bfa" stroke-width="1.6"/>
+            <text x="279" y="54" text-anchor="middle" fill="#a78bfa" font-size="12" font-weight="700">2. LayerController</text>
+            <text x="279" y="75" text-anchor="middle" fill="#e2e8f0" font-size="10.5">Ansage-Boost (A)</text>
+            <text x="279" y="92" text-anchor="middle" fill="#e2e8f0" font-size="10.5">Blinder (B) · Auto-Start</text>
+            <text x="279" y="108" text-anchor="middle" fill="#94a3b8" font-size="10">Soft-Blackout-Gain</text>
+
+            <rect x="380" y="28" width="165" height="92" rx="8" fill="#1a2333" stroke="#10b981" stroke-width="1.6"/>
+            <text x="462" y="54" text-anchor="middle" fill="#10b981" font-size="12" font-weight="700">3. PatchModel</text>
+            <text x="462" y="75" text-anchor="middle" fill="#e2e8f0" font-size="10.5">Profil-Kalibrierung</text>
+            <text x="462" y="92" text-anchor="middle" fill="#e2e8f0" font-size="10.5">Master A / B Dimmer</text>
+            <text x="462" y="108" text-anchor="middle" fill="#94a3b8" font-size="10">Gamma-LUT (2,2)</text>
+
+            <rect x="563" y="28" width="160" height="92" rx="8" fill="#1a2333" stroke="#f59e0b" stroke-width="1.6"/>
+            <text x="643" y="54" text-anchor="middle" fill="#f59e0b" font-size="12" font-weight="700">4. Raw-Overrides</text>
+            <text x="643" y="77" text-anchor="middle" fill="#e2e8f0" font-size="10.5">Direkte DMX-Kanäle</text>
+            <text x="643" y="96" text-anchor="middle" fill="#94a3b8" font-size="10">aus Tab 4 / API</text>
+
+            <rect x="741" y="28" width="165" height="92" rx="8" fill="#2c1115" stroke="#ef4444" stroke-width="2"/>
+            <text x="823" y="54" text-anchor="middle" fill="#ef4444" font-size="12" font-weight="800">5. Hard-Blackout</text>
+            <text x="823" y="77" text-anchor="middle" fill="#f8fafc" font-size="10.5">Höchste Priorität</text>
+            <text x="823" y="96" text-anchor="middle" fill="#ef4444" font-size="10">Alle 512 Ch = 0</text>
+
+            <text x="188" y="78" text-anchor="middle" fill="#94a3b8" font-size="16">→</text>
+            <text x="371" y="78" text-anchor="middle" fill="#94a3b8" font-size="16">→</text>
+            <text x="554" y="78" text-anchor="middle" fill="#94a3b8" font-size="16">→</text>
+            <text x="732" y="78" text-anchor="middle" fill="#94a3b8" font-size="16">→</text>
+          </svg>
+          <div class="diagram-caption">Abbildung 3: Render-Reihenfolge je 40-Hz-DMX-Frame (rechts überschreibt links).</div>
+        </div>
+
+        <ul>
+          <li><strong>Auto-Pausenlicht bei Stop:</strong> Stoppt StagePlayer Pro einen Song, aktiviert StageLight (sofern in Tab 3 / <code>app_config.json</code> aktiviert) automatisch <code>pause_warm</code> mit <code>900 ms</code> Fade.</li>
+          <li><strong>Beat-Sync &amp; 2,5-s-Freilauf:</strong> Jeder <code>beat_sync</code>-Impuls richtet die interne Beat-Clock hart auf den Taktanfang aus (inkl. Beat 1). Setzt der Click im Song länger als <strong>2,5 Sekunden</strong> aus, wechselt die Clock nahtlos in den <strong>Freilauf</strong> mit dem letzten Tempo — laufende Wellen oder Lauflichter ruckeln niemals.</li>
+        </ul>
+      </section>
+
+      <!-- Kapitel 7 -->
+      <section class="chapter" id="kap7">
+        <h2><span class="chap-num">7</span> Hardware MIDI-In (Fallback für Akustik-Sets)</h2>
+        <p>Spielen wir ohne StagePlayer Pro (z. B. Akustik-Set), steuerst du StageLight direkt über ein Hardware-MIDI-Interface oder Fußpedal via WinMM (Tab 3 → <code>Hardware MIDI-In</code>):</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>MIDI-Nachricht</th><th>Standard-Einstellung</th><th>Aktion in StageLight</th></tr></thead>
+            <tbody>
+              <tr><td><strong>Program Change</strong> (<code>0xC0</code>)</td><td>Aktiv (Kanal: <code>Alle/Omni</code> oder <code>1..16</code>)</td><td>Aktiviert direkt die Szene an Listen-Position <code>#0..N</code> in <code>scenes.json</code></td></tr>
+              <tr><td><strong>Control Change Tap</strong> (<code>0xB0</code>)</td><td><code>Tap CC = 64</code> (Wert &ge; 64)</td><td><strong>Tap-Tempo</strong> (mittelt die letzten 5 Taps im Bereich 30–260 BPM)</td></tr>
+              <tr><td><strong>Control Change Beat 1</strong> (<code>0xB0</code>)</td><td><code>Beat-1 CC = 65</code> (Wert &ge; 64)</td><td><strong>Beat-1 Phase-Reset</strong> auf Taktanfang</td></tr>
+              <tr><td><strong>Note On Tap</strong> (<code>0x90</code>)</td><td><code>Tap Note = -1</code> (Aus, wählbar <code>0..127</code>)</td><td>Löst bei Velocity &gt; 0 ebenfalls <strong>Tap-Tempo</strong> aus</td></tr>
+              <tr><td><strong>MIDI Clock Start</strong> (<code>0xFA</code>)</td><td>Immer aktiv (kanalunabhängig)</td><td>Setzt Beat-Phase hart auf Beat 1 zurück</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Änderungen im Tab 3 wirken sofort für die laufende Sitzung; dauerhafte Start-Vorgaben (z. B. fester <code>deviceName</code> zum automatischen Öffnen beim Start) stehen im Abschnitt <code>"midi"</code> der <code>config/app_config.json</code>.</p>
+      </section>
+
+      <!-- Kapitel 8 -->
+      <section class="chapter" id="kap8">
+        <h2><span class="chap-num">8</span> Konfigurationsdateien, Backups, API &amp; Stage-Readiness</h2>
+
+        <h3>Dateien &amp; atomare Datensicherheit</h3>
+        <ul>
+          <li><code>config/app_config.json</code>: Server-Port (<code>8090</code>), DMX-FPS (<code>40</code>), Gamma (<code>2.2</code>), FX5-VID/PID/Modus/Reconnect, <code>stagePlayer</code> (<code>latencyLeadMs: 15</code>, <code>autoPauseLightOnStop</code>, <code>pauseSceneId</code>), <code>autoStartLook</code> &amp; <code>midi</code>.</li>
+          <li><code>config/patch.json</code>: Fixture-Profile, Startadressen und LED-Kalibrierung.</li>
+          <li><code>config/scenes.json</code>: Ordner + 161 Szenen (<code>config/scenes.bak.json</code> als manuelle Altsicherung).</li>
+          <li><code>backups/</code>: Einheitliches Format <code>stagelight_backup</code> (<code>manual</code>, <code>auto</code>, <code>pre_restore</code>). StageLight schreibt jede Datei atomar über <code>*.tmp</code> + Win32 <code>MoveFileExW(..., MOVEFILE_WRITE_THROUGH)</code>, legt beim Start bei Änderungen selbst ein Auto-Backup an (max. 10 aufbewahrt) und sichert vor jedem Restore eine <code>stagelight_pre_restore_*.json</code> (max. 20).</li>
+        </ul>
+
+        <h3>Bühnen-Readiness-Skript (<code>scripts\Check-StageReadiness.ps1</code>)</h3>
+        <div class="code-wrap">
+          <pre><code># Normale Vorab-Prüfung (Energieplan, USB-Suspend, FX5-HID, StageLight --check, StagePlayerPro, Port 8090):
+powershell -ExecutionPolicy Bypass -File scripts\Check-StageReadiness.ps1
+
+# Einmalig als Administrator zum Deaktivieren des selektiven Windows-USB-Energiesparens:
+powershell -ExecutionPolicy Bypass -File scripts\Check-StageReadiness.ps1 -DisableUsbSuspend</code></pre>
+        </div>
+
+        <details>
+          <summary>HTTP- &amp; WebSocket-API-Kurzreferenz (Port 8090)</summary>
+          <div class="code-wrap">
+            <pre><code>WebSockets:
+  ws://&lt;host&gt;:8090/ws/ui           (Web-UI: Snapshot, 25 Hz Live-Update, Befehle)
+  ws://&lt;host&gt;:8090/ws/stageplayer  (StagePlayer Pro Bridge: transport_state, beat_sync, trigger_scene)
+
+GET Endpoints:
+  /api/status · /api/scenes · /api/midi · /api/backups · /api/backup/export · /api/network · /api/qr.svg
+
+POST Endpoints (Body-Limit 16 MB):
+  /api/fixture · /api/raw · /api/settings · /api/trigger · /api/calibration
+  /api/scene · /api/clock · /api/midi · /api/import/dmxc3 · /api/backup/create · /api/backup/restore · /api/backup/delete</code></pre>
+          </div>
+        </details>
+      </section>
+
+      <!-- Kapitel 9 -->
+      <section class="chapter" id="kap9">
+        <h2><span class="chap-num">9</span> Interaktive Bühnen-Checkliste &amp; Fehlerbehebung</h2>
+
+        <div class="checklist-card" data-checklist="sl_pre_show">
+          <div class="checklist-header">
+            <span class="checklist-title">Checkliste: Bühne &amp; Soundcheck (StageLight)</span>
+            <button class="btn reset-checklist-btn" type="button">Checkliste zurücksetzen</button>
+          </div>
+          <ul class="checklist">
+            <li><input type="checkbox" id="c_sl_1"><label for="c_sl_1"><strong>FX5 USB-DMX</strong> einstecken (ideal direkt am USB-Port ohne passiven Hub); Tray-Tooltip &amp; Web-UI zeigen grünes <code>FX5 M2</code>.</label></li>
+            <li><input type="checkbox" id="c_sl_2"><label for="c_sl_2"><strong>Windows USB-Energiesparen</strong> per <code>Check-StageReadiness.ps1</code> prüfen (keine USB-Abschaltung im laufenden Gig).</label></li>
+            <li><input type="checkbox" id="c_sl_3"><label for="c_sl_3"><strong>Frontlicht einrichten:</strong> In Tab 1 <code>Frontlicht</code> gewünschte Ansage-/Show-Helligkeit einstellen und ggf. <code>Front-Lock: AN</code> aktivieren.</label></li>
+            <li><input type="checkbox" id="c_sl_4"><label for="c_sl_4"><strong>StagePlayer-Bridge prüfen:</strong> Header zeigt <code>Sync: Player</code>; ein Song-Stopp schaltet sauber auf <code>pause_warm</code> (wenn aktiviert).</label></li>
+            <li><input type="checkbox" id="c_sl_5"><label for="c_sl_5"><strong>Backup erstellen:</strong> Vor größeren Szenen-Umbauten im Tray auf <code>Backup jetzt erstellen</code> klicken.</label></li>
+          </ul>
+        </div>
+
+        <h3>Schnelle Fehlerbehebung</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Symptom</th><th>Ursache</th><th>Lösung</th></tr></thead>
+            <tbody>
+              <tr><td>Status zeigt <code>FX5 Sim</code> statt <code>FX5 M2</code></td><td>FX5 nicht eingesteckt, USB-Kabel locker oder Windows USB-Suspend.</td><td>USB-Stecker prüfen (StageLight erkennt automatisch innerhalb von 1 s wieder); mit <code>StageLight.exe --check</code> testen.</td></tr>
+              <tr><td>Frontlicht bleibt bei Szenenwechsel unverändert</td><td>Beabsichtigt: Farbwelten haben <code>front.enabled: false</code> oder <code>Front-Lock</code> / manuelles Front-Override ist aktiv.</td><td>Gewünschtes Verhalten bei Band-Szenen; falls Szene Frontlicht steuern soll, in Tab 2 Checkbox setzen und <code>Front-Lock</code> lösen.</td></tr>
+              <tr><td>Lampen bleiben trotz Regler dunkel</td><td><code>Blackout (Not-Aus)</code> im Tray aktiv oder Master-Dimmer Ebene A/B auf 0 %.</td><td>Rechtsklick auf Tray-Icon → Haken bei <code>Blackout (Not-Aus)</code> entfernen bzw. Master-Dimmer in Tab 1 hochziehen.</td></tr>
+              <tr><td>Handy/Tablet erreicht <code>:8090</code> nicht</td><td>Windows-Firewall auf „Öffentliches Netzwerk“ oder anderes WLAN.</td><td>Gleiches WLAN prüfen, Netzwerkprofil auf <em>Privates Netzwerk</em> stellen und URL über <code>QR / WLAN</code> neu scannen.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <footer class="suite-footer">
+        <div><strong>StageAudio Suite</strong> · Band- &amp; Techniker-Dokumentation (Stand v1.0.0)</div>
+        <div class="suite-links">
+          <a href="../../StagePlayerPro/docs/StagePlayerPro_Handbuch.html">→ StagePlayer Pro Handbuch</a>
+          <a href="../../StageSync/docs/StageSync_Handbuch.html">→ StageSync Handbuch</a>
+        </div>
+      </footer>
+    </div>
+  </main>
+</div>
+
+<script>
+(function () {
+  const STORAGE_THEME = 'stageaudio_manual_theme';
+  const STORAGE_CHECK = 'stagelight_manual_checks_v1';
+
+  const savedTheme = localStorage.getItem(STORAGE_THEME);
+  if (savedTheme === 'light') document.documentElement.setAttribute('data-theme', 'light');
+  document.getElementById('themeBtn').addEventListener('click', function () {
+    const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+    if (isLight) {
+      document.documentElement.removeAttribute('data-theme');
+      localStorage.setItem(STORAGE_THEME, 'dark');
+    } else {
+      document.documentElement.setAttribute('data-theme', 'light');
+      localStorage.setItem(STORAGE_THEME, 'light');
+    }
+  });
+
+  const sidebar = document.getElementById('sidebar');
+  document.getElementById('menuBtn').addEventListener('click', () => sidebar.classList.toggle('open'));
+  document.querySelectorAll('.toc-link').forEach((link) => {
+    link.addEventListener('click', () => sidebar.classList.remove('open'));
+  });
+
+  const allDetails = () => Array.from(document.querySelectorAll('details'));
+  const toggleBtn = document.getElementById('toggleDetailsBtn');
+  let detailsExpanded = false;
+  toggleBtn.addEventListener('click', () => {
+    detailsExpanded = !detailsExpanded;
+    allDetails().forEach((d) => { d.open = detailsExpanded; });
+    toggleBtn.textContent = detailsExpanded ? 'Alle Details zuklappen' : 'Alle Details öffnen';
+  });
+
+  let printRestoreState = [];
+  window.addEventListener('beforeprint', () => {
+    printRestoreState = allDetails().map((d) => d.open);
+    allDetails().forEach((d) => { d.open = true; });
+  });
+  window.addEventListener('afterprint', () => {
+    allDetails().forEach((d, idx) => {
+      if (typeof printRestoreState[idx] === 'boolean') d.open = printRestoreState[idx];
+    });
+  });
+  document.getElementById('printBtn').addEventListener('click', () => window.print());
+
+  function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
+    }
+    return fallbackCopy(text);
+  }
+  function fallbackCopy(text) {
+    return new Promise((resolve, reject) => {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      try { document.execCommand('copy'); resolve(); }
+      catch (err) { reject(err); }
+      finally { document.body.removeChild(ta); }
+    });
+  }
+  document.querySelectorAll('pre').forEach((pre) => {
+    if (!pre.parentElement.classList.contains('code-wrap')) {
+      const wrap = document.createElement('div');
+      wrap.className = 'code-wrap';
+      pre.parentNode.insertBefore(wrap, pre);
+      wrap.appendChild(pre);
+    }
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'copy-btn';
+    btn.textContent = 'Kopieren';
+    btn.addEventListener('click', async () => {
+      try {
+        await copyText(pre.innerText);
+        btn.textContent = 'Kopiert ✓';
+        btn.classList.add('copied');
+        setTimeout(() => { btn.textContent = 'Kopieren'; btn.classList.remove('copied'); }, 1600);
+      } catch (e) { btn.textContent = 'Fehler'; }
+    });
+    pre.parentElement.appendChild(btn);
+  });
+
+  function loadChecks() {
+    try { return JSON.parse(localStorage.getItem(STORAGE_CHECK) || '{}'); } catch (e) { return {}; }
+  }
+  function saveChecks(map) {
+    try { localStorage.setItem(STORAGE_CHECK, JSON.stringify(map)); } catch (e) {}
+  }
+  const checkState = loadChecks();
+  document.querySelectorAll('.checklist input[type="checkbox"]').forEach((cb) => {
+    if (checkState[cb.id]) cb.checked = true;
+    cb.addEventListener('change', () => { checkState[cb.id] = cb.checked; saveChecks(checkState); });
+  });
+  document.querySelectorAll('.reset-checklist-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const card = btn.closest('.checklist-card');
+      card.querySelectorAll('input[type="checkbox"]').forEach((cb) => { cb.checked = false; delete checkState[cb.id]; });
+      saveChecks(checkState);
+    });
+  });
+
+  const searchInput = document.getElementById('searchInput');
+  const searchClear = document.getElementById('searchClear');
+  const searchMeta = document.getElementById('searchMeta');
+  const chapters = Array.from(document.querySelectorAll('section.chapter'));
+  const tocLinks = Array.from(document.querySelectorAll('.toc-link'));
+
+  function clearHighlights(root) {
+    root.querySelectorAll('mark.hl').forEach((m) => {
+      const parent = m.parentNode;
+      parent.replaceChild(document.createTextNode(m.textContent), m);
+      parent.normalize();
+    });
+  }
+  function highlightMatches(root, q) {
+    if (!q) return;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode(node) {
+        if (!node.nodeValue || !node.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
+        const tag = node.parentElement ? node.parentElement.tagName : '';
+        if (['SCRIPT', 'STYLE', 'SVG', 'TEXT', 'CODE', 'PRE', 'BUTTON', 'INPUT'].includes(tag)) return NodeFilter.FILTER_REJECT;
+        if (node.parentElement && node.parentElement.closest('svg')) return NodeFilter.FILTER_REJECT;
+        return NodeFilter.FILTER_ACCEPT;
+      }
+    });
+    const nodes = [];
+    let n;
+    while ((n = walker.nextNode())) nodes.push(n);
+    const lq = q.toLowerCase();
+    nodes.forEach((textNode) => {
+      const val = textNode.nodeValue;
+      const idx = val.toLowerCase().indexOf(lq);
+      if (idx === -1) return;
+      const frag = document.createDocumentFragment();
+      let pos = 0;
+      let cur = idx;
+      while (cur !== -1) {
+        if (cur > pos) frag.appendChild(document.createTextNode(val.slice(pos, cur)));
+        const mark = document.createElement('mark');
+        mark.className = 'hl';
+        mark.textContent = val.slice(cur, cur + q.length);
+        frag.appendChild(mark);
+        pos = cur + q.length;
+        cur = val.toLowerCase().indexOf(lq, pos);
+      }
+      if (pos < val.length) frag.appendChild(document.createTextNode(val.slice(pos)));
+      textNode.parentNode.replaceChild(frag, textNode);
+    });
+  }
+
+  function applySearch() {
+    const q = searchInput.value.trim();
+    searchClear.classList.toggle('visible', q.length > 0);
+    let hits = 0;
+    chapters.forEach((sec, i) => {
+      clearHighlights(sec);
+      if (!q) {
+        sec.classList.remove('search-hit', 'search-hidden');
+        tocLinks[i].classList.remove('dimmed', 'match');
+        return;
+      }
+      const matched = sec.textContent.toLowerCase().includes(q.toLowerCase());
+      if (matched) {
+        hits++;
+        sec.classList.add('search-hit');
+        sec.classList.remove('search-hidden');
+        tocLinks[i].classList.add('match');
+        tocLinks[i].classList.remove('dimmed');
+        highlightMatches(sec, q);
+      } else {
+        sec.classList.remove('search-hit');
+        sec.classList.add('search-hidden');
+        tocLinks[i].classList.remove('match');
+        tocLinks[i].classList.add('dimmed');
+      }
+    });
+    searchMeta.textContent = q
+      ? (hits === 0 ? 'Keine Treffer gefunden' : `${hits} von ${chapters.length} Kapiteln passend`)
+      : `${chapters.length} Kapitel · Offline-Referenz`;
+  }
+
+  searchInput.addEventListener('input', applySearch);
+  searchClear.addEventListener('click', () => { searchInput.value = ''; applySearch(); searchInput.focus(); });
+  document.addEventListener('keydown', (e) => {
+    const activeTag = document.activeElement ? document.activeElement.tagName : '';
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault(); searchInput.focus(); searchInput.select();
+    } else if (e.key === '/' && !['INPUT', 'TEXTAREA'].includes(activeTag)) {
+      e.preventDefault(); searchInput.focus();
+    } else if (e.key === 'Escape' && document.activeElement === searchInput) {
+      searchInput.value = ''; applySearch(); searchInput.blur();
+    }
+  });
+
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      if (entry.isIntersecting) {
+        const id = '#' + entry.target.id;
+        tocLinks.forEach((l) => l.classList.toggle('active', l.getAttribute('href') === id));
+      }
+    });
+  }, { rootMargin: '-18% 0px -70% 0px' });
+  chapters.forEach((sec) => observer.observe(sec));
+})();
+</script>
+</body>
+</html>

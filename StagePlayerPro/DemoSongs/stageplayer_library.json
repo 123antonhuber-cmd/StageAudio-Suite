@@ -1,0 +1,131 @@
+{
+  "version": 4,
+  "type": "portable_show_library",
+  "savedAt": "2026-12-05T11:34:44.867+01:00",
+  "audioTrackDefs": [
+    {
+      "id": "click",
+      "displayName": "Click/Cue",
+      "description": "Click & Cue (Stereo)",
+      "isStereo": true,
+      "defaultFirstOutputCh": 0,
+      "isBuiltIn": true,
+      "matchStems": [
+        "click_cue",
+        "clickcue",
+        "klick_cue",
+        "klickcue",
+        "click",
+        "klick",
+        "cue",
+        "cues"
+      ]
+    },
+    {
+      "id": "bass",
+      "displayName": "Bass",
+      "description": "Bass-Spur (Stereo)",
+      "isStereo": true,
+      "defaultFirstOutputCh": 2,
+      "isBuiltIn": true,
+      "matchStems": [
+        "bass"
+      ]
+    },
+    {
+      "id": "backing",
+      "displayName": "Backing",
+      "description": "Backing-Tracks (Stereo)",
+      "isStereo": true,
+      "defaultFirstOutputCh": 4,
+      "isBuiltIn": true,
+      "matchStems": [
+        "backing"
+      ]
+    },
+    {
+      "id": "havarie",
+      "displayName": "Havarie",
+      "description": "Havarie / Playback (Stereo)",
+      "isStereo": true,
+      "defaultFirstOutputCh": 6,
+      "isBuiltIn": true,
+      "matchStems": [
+        "havarie",
+        "playback"
+      ]
+    }
+  ],
+  "midiTrackDefs": [
+    {
+      "id": "tempo",
+      "displayName": "Tempo",
+      "description": "Tap-Tempo (Delay & Licht)",
+      "isBuiltIn": true,
+      "matchStems": [
+        "tempo"
+      ]
+    },
+    {
+      "id": "fx",
+      "displayName": "FX",
+      "description": "Effekt-Schaltung (FX / X32)",
+      "isBuiltIn": true,
+      "matchStems": [
+        "fx",
+        "x32"
+      ]
+    },
+    {
+      "id": "light",
+      "displayName": "Licht",
+      "description": "Lichtszenen (Light / Licht)",
+      "isBuiltIn": true,
+      "matchStems": [
+        "light",
+        "licht"
+      ]
+    }
+  ],
+  "activePlaylistIndex": -1,
+  "playlistViewActive": false,
+  "playlists": [],
+  "songSettings": {
+  },
+  "defaultPlaybackSwitchMode": 0,
+  "midiRemoteShow": {
+    "toggleTrigger": {
+      "type": 0,
+      "channel": 0,
+      "number": 0,
+      "exactValue": -1,
+      "bankValue": -1
+    },
+    "havarieMuteTrigger": {
+      "type": 0,
+      "channel": 0,
+      "number": 0,
+      "exactValue": -1,
+      "bankValue": -1
+    },
+    "nextSongTrigger": {
+      "type": 0,
+      "channel": 0,
+      "number": 0,
+      "exactValue": -1,
+      "bankValue": -1
+    },
+    "prevSongTrigger": {
+      "type": 0,
+      "channel": 0,
+      "number": 0,
+      "exactValue": -1,
+      "bankValue": -1
+    },
+    "songSelectMode": 1,
+    "songSelectChannel": 0,
+    "bankSelectCcNumber": 32,
+    "songSelectCcNumber": 20,
+    "songSelectTargetsActivePlaylist": false
+  }
+}

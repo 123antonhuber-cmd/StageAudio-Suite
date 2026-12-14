@@ -1,0 +1,1036 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>StageSync v1.0.0 — Referenz-Handbuch | StageAudio Suite</title>
+<style>
+:root {
+  --bg: #0b0f17;
+  --surface: #131a26;
+  --surface-2: #1a2333;
+  --surface-3: #202c40;
+  --border: #253248;
+  --text: #e2e8f0;
+  --muted: #94a3b8;
+  --heading: #f8fafc;
+  --accent: #10b981;
+  --accent-soft: rgba(16, 185, 129, 0.14);
+  --accent-2: #38bdf8;
+  --accent-2-soft: rgba(56, 189, 248, 0.14);
+  --ok: #10b981;
+  --ok-soft: rgba(16, 185, 129, 0.14);
+  --warn: #f59e0b;
+  --warn-soft: rgba(245, 158, 11, 0.14);
+  --err: #ef4444;
+  --err-soft: rgba(239, 68, 68, 0.14);
+  --code-bg: #080c13;
+  --shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+  --sidebar-w: 290px;
+  --toolbar-h: 58px;
+}
+
+html[data-theme="light"] {
+  --bg: #f4f7fb;
+  --surface: #ffffff;
+  --surface-2: #eef3f9;
+  --surface-3: #e2e8f0;
+  --border: #cbd5e1;
+  --text: #1e293b;
+  --muted: #475569;
+  --heading: #0f172a;
+  --accent: #059669;
+  --accent-soft: rgba(5, 150, 105, 0.12);
+  --accent-2: #0284c7;
+  --accent-2-soft: rgba(2, 132, 199, 0.12);
+  --ok: #059669;
+  --ok-soft: rgba(5, 150, 105, 0.12);
+  --warn: #d97706;
+  --warn-soft: rgba(217, 119, 6, 0.12);
+  --err: #dc2626;
+  --err-soft: rgba(220, 38, 38, 0.12);
+  --code-bg: #f1f5f9;
+  --shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: calc(var(--toolbar-h) + 18px); }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-size: 15px;
+  line-height: 1.62;
+}
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  height: var(--toolbar-h);
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 18px;
+  box-shadow: var(--shadow);
+}
+.brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.brand-suite {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent-2);
+  background: var(--accent-2-soft);
+  border: 1px solid var(--accent-2);
+  border-radius: 999px;
+  padding: 2px 9px;
+  white-space: nowrap;
+}
+.brand-title {
+  font-weight: 700;
+  font-size: 16px;
+  color: var(--heading);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.brand-ver {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+.toolbar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: border-color 0.15s, background 0.15s;
+}
+.btn:hover { border-color: var(--accent); background: var(--surface-3); }
+.btn-accent { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.menu-btn { display: none; }
+
+.layout { display: flex; align-items: flex-start; min-height: calc(100vh - var(--toolbar-h)); }
+.sidebar {
+  position: sticky;
+  top: var(--toolbar-h);
+  width: var(--sidebar-w);
+  flex: 0 0 var(--sidebar-w);
+  height: calc(100vh - var(--toolbar-h));
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  padding: 14px;
+  overflow-y: auto;
+}
+.search-box { position: relative; margin-bottom: 10px; }
+.search-input {
+  width: 100%;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 34px 8px 11px;
+  font-size: 13.5px;
+  outline: none;
+}
+.search-input:focus { border-color: var(--accent); }
+.search-clear {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 15px;
+  display: none;
+  padding: 2px 6px;
+}
+.search-clear.visible { display: block; }
+.search-meta { font-size: 12px; color: var(--muted); margin: 0 2px 10px; min-height: 18px; }
+.toc-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 3px; }
+.toc-link {
+  display: block;
+  text-decoration: none;
+  color: var(--muted);
+  font-size: 13.5px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  border-left: 3px solid transparent;
+  transition: background 0.12s, color 0.12s, border-color 0.12s;
+}
+.toc-link:hover { background: var(--surface-2); color: var(--text); }
+.toc-link.active {
+  background: var(--accent-soft);
+  color: var(--heading);
+  border-left-color: var(--accent);
+  font-weight: 600;
+}
+.toc-link.dimmed { opacity: 0.35; }
+.toc-link.match { color: var(--accent-2); font-weight: 600; }
+
+.content-wrap { flex: 1; min-width: 0; padding: 28px 32px 64px; }
+.content { max-width: 980px; margin: 0 auto; }
+.hero {
+  background: linear-gradient(135deg, var(--surface) 0%, var(--surface-2) 100%);
+  border: 1px solid var(--border);
+  border-top: 4px solid var(--accent);
+  border-radius: 14px;
+  padding: 24px 26px;
+  margin-bottom: 28px;
+  box-shadow: var(--shadow);
+}
+.hero h1 { margin: 0 0 8px; font-size: 28px; color: var(--heading); line-height: 1.25; }
+.hero p { margin: 0 0 14px; color: var(--muted); }
+.meta-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+}
+.pill-green { background: var(--ok-soft); border-color: var(--ok); color: var(--ok); }
+.pill-cyan { background: var(--accent-2-soft); border-color: var(--accent-2); color: var(--accent-2); }
+.pill-amber { background: var(--warn-soft); border-color: var(--warn); color: var(--warn); }
+.pill-red { background: var(--err-soft); border-color: var(--err); color: var(--err); }
+.pill-gray { opacity: 0.8; }
+
+section.chapter {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 24px 26px;
+  margin-bottom: 24px;
+  box-shadow: var(--shadow);
+}
+section.chapter.search-hit { border-color: var(--accent-2); box-shadow: 0 0 0 2px var(--accent-2-soft), var(--shadow); }
+section.chapter.search-hidden { display: none; }
+
+h2 {
+  margin: 0 0 14px;
+  font-size: 21px;
+  color: var(--heading);
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.chap-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 7px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+}
+h3 { margin: 22px 0 8px; font-size: 16.5px; color: var(--accent-2); }
+h4 { margin: 16px 0 6px; font-size: 14.5px; color: var(--heading); }
+p { margin: 0 0 12px; }
+ul, ol { margin: 0 0 14px; padding-left: 22px; }
+li { margin-bottom: 5px; }
+
+code {
+  font-family: "Cascadia Code", "Consolas", monospace;
+  font-size: 0.9em;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  padding: 1px 6px;
+  border-radius: 5px;
+  color: var(--accent-2);
+}
+.code-wrap { position: relative; margin: 12px 0 16px; }
+pre {
+  margin: 0;
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px 16px;
+  overflow-x: auto;
+  font-family: "Cascadia Code", "Consolas", monospace;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text);
+}
+pre code { background: none; border: none; padding: 0; color: inherit; font-size: inherit; }
+.copy-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  border-radius: 6px;
+  padding: 3px 9px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.copy-btn:hover { border-color: var(--accent); }
+.copy-btn.copied { border-color: var(--ok); color: var(--ok); }
+
+kbd {
+  font-family: "Cascadia Code", "Consolas", monospace;
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--surface-3);
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  padding: 1px 6px;
+  color: var(--heading);
+  white-space: nowrap;
+}
+
+.table-wrap { overflow-x: auto; margin: 12px 0 16px; border: 1px solid var(--border); border-radius: 10px; }
+table { width: 100%; border-collapse: collapse; font-size: 13.8px; }
+th, td { padding: 9px 12px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: top; }
+th { background: var(--surface-2); color: var(--heading); font-weight: 700; white-space: nowrap; }
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: rgba(148, 163, 184, 0.05); }
+
+.callout {
+  border-radius: 10px;
+  padding: 13px 16px;
+  margin: 14px 0 16px;
+  border: 1px solid var(--border);
+  border-left-width: 4px;
+  background: var(--surface-2);
+  break-inside: avoid;
+}
+.callout-title { font-weight: 700; font-size: 14px; margin-bottom: 4px; color: var(--heading); }
+.callout-info { border-left-color: var(--accent-2); background: var(--accent-2-soft); }
+.callout-tip { border-left-color: var(--ok); background: var(--ok-soft); }
+.callout-warn { border-left-color: var(--warn); background: var(--warn-soft); }
+.callout-danger { border-left-color: var(--err); background: var(--err-soft); }
+
+.diagram-card {
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+  margin: 14px 0 18px;
+  break-inside: avoid;
+}
+.diagram-card svg { width: 100%; height: auto; display: block; }
+.diagram-caption { font-size: 12.5px; color: var(--muted); margin-top: 8px; text-align: center; }
+
+details {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+  padding: 10px 14px;
+  margin: 12px 0 16px;
+}
+summary { cursor: pointer; font-weight: 700; color: var(--heading); user-select: none; }
+details[open] summary { margin-bottom: 10px; color: var(--accent); }
+
+.checklist-card {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px 16px;
+  margin: 12px 0 18px;
+  break-inside: avoid;
+}
+.checklist-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.checklist-title { font-weight: 700; color: var(--heading); }
+.checklist { list-style: none; padding: 0; margin: 0; }
+.checklist li { display: flex; align-items: flex-start; gap: 10px; padding: 6px 4px; border-bottom: 1px dashed var(--border); }
+.checklist li:last-child { border-bottom: none; }
+.checklist input[type="checkbox"] { margin-top: 4px; width: 16px; height: 16px; accent-color: var(--ok); cursor: pointer; flex-shrink: 0; }
+.checklist label { cursor: pointer; flex: 1; }
+.checklist input:checked + label { text-decoration: line-through; color: var(--muted); }
+
+.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; margin: 12px 0 16px; }
+.mini-card { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 13px 15px; break-inside: avoid; }
+.mini-card h4 { margin-top: 0; color: var(--accent); }
+
+.suite-footer {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 18px 22px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+.suite-links { display: flex; flex-wrap: wrap; gap: 10px; }
+.suite-links a {
+  color: var(--accent-2);
+  text-decoration: none;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  padding: 5px 11px;
+  border-radius: 8px;
+}
+.suite-links a:hover { border-color: var(--accent-2); }
+
+mark.hl { background: var(--warn); color: #0b0f17; padding: 0 2px; border-radius: 3px; }
+
+@media (max-width: 960px) {
+  .menu-btn { display: inline-flex; }
+  .sidebar { position: fixed; left: -310px; top: var(--toolbar-h); z-index: 55; transition: left 0.2s ease; box-shadow: var(--shadow); }
+  .sidebar.open { left: 0; }
+  .content-wrap { padding: 20px 16px 48px; }
+}
+
+@media print {
+  @page { size: A4; margin: 14mm 14mm 16mm 14mm; }
+  html, body { background: #ffffff !important; color: #0f172a !important; font-size: 10.5pt; line-height: 1.48; }
+  :root, html[data-theme="light"] {
+    --bg: #ffffff; --surface: #ffffff; --surface-2: #f8fafc; --surface-3: #e2e8f0;
+    --border: #cbd5e1; --text: #0f172a; --muted: #334155; --heading: #020617;
+    --accent: #047857; --accent-2: #0369a1; --code-bg: #f8fafc;
+  }
+  .topbar, .sidebar, .copy-btn, .reset-checklist-btn { display: none !important; }
+  .layout { display: block; }
+  .content-wrap { padding: 0; }
+  .content { max-width: 100%; }
+  section.chapter, .hero, .suite-footer { box-shadow: none !important; border-color: #cbd5e1 !important; margin-bottom: 14px; padding: 14px 16px; }
+  section.chapter.search-hidden { display: block !important; }
+  h2, h3, h4 { break-after: avoid; }
+  .callout, .diagram-card, .mini-card, .checklist-card, tr { break-inside: avoid; }
+  .table-wrap { overflow: visible !important; }
+  table { table-layout: auto; width: 100%; font-size: 9.2pt; }
+  th, td { white-space: normal !important; overflow-wrap: anywhere; word-break: break-word; padding: 6px 8px; }
+  code { overflow-wrap: anywhere; word-break: break-word; }
+  pre { white-space: pre-wrap; word-break: break-word; }
+}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <button class="btn menu-btn" id="menuBtn" type="button" aria-label="Inhaltsverzeichnis öffnen">☰ Inhalt</button>
+    <span class="brand-suite">StageAudio Suite</span>
+    <span class="brand-title">StageSync — Handbuch</span>
+    <span class="brand-ver">v1.0.0</span>
+  </div>
+  <div class="toolbar-actions">
+    <button class="btn" id="toggleDetailsBtn" type="button">Alle Details öffnen</button>
+    <button class="btn" id="themeBtn" type="button">☀ Hell / Dunkel</button>
+    <button class="btn btn-accent" id="printBtn" type="button">🖨 Drucken / PDF</button>
+  </div>
+</header>
+
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <div class="search-box">
+      <input class="search-input" id="searchInput" type="search" placeholder="Suchen... (Strg+K oder /)" autocomplete="off">
+      <button class="search-clear" id="searchClear" type="button" title="Suche leeren (Esc)">×</button>
+    </div>
+    <div class="search-meta" id="searchMeta">9 Kapitel · Offline-Referenz</div>
+    <ul class="toc-list" id="tocList">
+      <li><a class="toc-link" href="#kap1">1. Überblick &amp; 3-2-1-Prinzip</a></li>
+      <li><a class="toc-link" href="#kap2">2. Installation, UI &amp; Ampel-Status</a></li>
+      <li><a class="toc-link" href="#kap3">3. Quell-Datenpakete &amp; Ausschlüsse</a></li>
+      <li><a class="toc-link" href="#kap4">4. Die 3 Sync-Ziele einrichten</a></li>
+      <li><a class="toc-link" href="#kap5">5. Sync-Alltag, Diff &amp; Sicherheit</a></li>
+      <li><a class="toc-link" href="#kap6">6. Versionen &amp; Wiederherstellung</a></li>
+      <li><a class="toc-link" href="#kap7">7. SHA-256 Tiefenprüfung (Bit-Rot)</a></li>
+      <li><a class="toc-link" href="#kap8">8. Konfigurations- &amp; Metadaten-Referenz</a></li>
+      <li><a class="toc-link" href="#kap9">9. Checklisten &amp; Fehlerbehebung</a></li>
+    </ul>
+  </aside>
+
+  <main class="content-wrap">
+    <div class="content">
+      <div class="hero">
+        <h1>StageSync v1.0.0 — Band- &amp; Techniker-Handbuch</h1>
+        <p>Vollständige Bedienungs- &amp; Einrichtungsanleitung für unser 3-2-1-Bühnen-Backup-System: Synchronisation, NTFS-Hardlink-Snapshots, Versionierung, SHA-256-Integritätsprüfung und geschützte Wiederherstellung für StagePlayer Pro &amp; StageLight.</p>
+        <div class="meta-pills">
+          <span class="pill pill-green">StageSync v1.0.0</span>
+          <span class="pill pill-cyan">1. Backup-PC (LAN / SMB)</span>
+          <span class="pill pill-green">2. USB-SSD (NTFS-Hardlinks · GUID)</span>
+          <span class="pill pill-amber">3. Cloud (Current\ + History\)</span>
+          <span class="pill pill-cyan">Windows CNG SHA-256</span>
+        </div>
+      </div>
+
+      <!-- Kapitel 1 -->
+      <section class="chapter" id="kap1">
+        <h2><span class="chap-num">1</span> Überblick &amp; 3-2-1-Bühnenprinzip</h2>
+        <p><strong>StageSync</strong> (<code>StageSync.exe</code>, Hersteller <code>StageAudio</code>, C++20 / JUCE 8.0.6) sichert unser gesamtes Live-System nach dem bewährten <strong>3-2-1-Prinzip</strong>: mindestens <strong>3</strong> Kopien auf <strong>2</strong> unterschiedlichen Medientypen, davon <strong>1</strong> Kopie außer Haus (Offsite/Cloud).</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Ziel</th><th>Speicher- &amp; Versionsprinzip</th><th>Standard-Datenpakete</th><th>Besonderheit</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>1. Backup-PC</strong><br><small>(LAN / SMB)</small></td>
+                <td>1:1-Live-Spiegel + <code>_StageSync_History\&lt;Datum_Notiz&gt;\</code></td>
+                <td>Songs (inkl. <code>stageplayer_library.json</code>), Backups, StageLight\config</td>
+                <td><strong>Haupt-PC App-Config fest gesperrt</strong> (schützt Backup-Rolle &amp; lokales ASIO-Setup)</td>
+              </tr>
+              <tr>
+                <td><strong>2. Externe USB-SSD</strong><br><small>(NTFS)</small></td>
+                <td>Voll-Snapshots (<code>Snapshots\&lt;Datum_Notiz&gt;\</code>) per NTFS-Hardlinks</td>
+                <td>Alle 6 Pakete (inkl. Archiv, Song Archiv &amp; Haupt-PC App-Config)</td>
+                <td><strong>0 Byte Extra-Platz</strong> für unveränderte Audiodateien + Auto-Erkennung per GUID</td>
+              </tr>
+              <tr>
+                <td><strong>3. Cloud-Ordner</strong><br><small>(Lokal)</small></td>
+                <td><code>Current\</code> + <code>History\</code> (nur geänderte/gelöschte Vorversionen)</td>
+                <td>Alle 6 Pakete (OneDrive / Google Drive / Dropbox / Nextcloud)</td>
+                <td><strong>Bühnen-Check</strong> warnt automatisch bei laufendem Cloud-Client im Hintergrund</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="diagram-card">
+          <svg viewBox="0 0 920 250" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="StageSync 3-2-1 Architektur">
+            <rect x="20" y="34" width="230" height="182" rx="10" fill="#131a26" stroke="#38bdf8" stroke-width="2"/>
+            <text x="135" y="64" text-anchor="middle" fill="#38bdf8" font-size="15" font-weight="800">HAUPT-PC (Quellen)</text>
+            <text x="135" y="92" text-anchor="middle" fill="#e2e8f0" font-size="11.5">• Stageplayer Songs + Library</text>
+            <text x="135" y="114" text-anchor="middle" fill="#e2e8f0" font-size="11.5">• beats/lights/wing.json</text>
+            <text x="135" y="136" text-anchor="middle" fill="#e2e8f0" font-size="11.5">• StageLight\config</text>
+            <text x="135" y="158" text-anchor="middle" fill="#e2e8f0" font-size="11.5">• Archiv &amp; Song Archiv</text>
+            <text x="135" y="180" text-anchor="middle" fill="#94a3b8" font-size="11">• %APPDATA%\StagePlayerPro</text>
+            <text x="135" y="200" text-anchor="middle" fill="#10b981" font-size="10.5">+ Optional: Mixing Station, Reaper…</text>
+
+            <rect x="315" y="80" width="165" height="90" rx="10" fill="#1a2333" stroke="#10b981" stroke-width="2.2"/>
+            <text x="397" y="114" text-anchor="middle" fill="#10b981" font-size="16" font-weight="800">StageSync</text>
+            <text x="397" y="136" text-anchor="middle" fill="#e2e8f0" font-size="11">Diff-Vorschau · Atomar</text>
+            <text x="397" y="154" text-anchor="middle" fill="#94a3b8" font-size="10.5">BCrypt SHA-256</text>
+
+            <rect x="550" y="16" width="350" height="64" rx="8" fill="#1a2333" stroke="#38bdf8" stroke-width="1.6"/>
+            <text x="725" y="42" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">1. Backup-PC (LAN / SMB)</text>
+            <text x="725" y="62" text-anchor="middle" fill="#38bdf8" font-size="11">1:1 Live-Spiegel + _StageSync_History\ (ohne App-Config)</text>
+
+            <rect x="550" y="93" width="350" height="64" rx="8" fill="#1a2333" stroke="#10b981" stroke-width="1.6"/>
+            <text x="725" y="119" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">2. Externe USB-SSD (NTFS)</text>
+            <text x="725" y="139" text-anchor="middle" fill="#10b981" font-size="11">Voll-Snapshots per Hardlink + GUID-Auto-Erkennung</text>
+
+            <rect x="550" y="170" width="350" height="64" rx="8" fill="#1a2333" stroke="#f59e0b" stroke-width="1.6"/>
+            <text x="725" y="196" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">3. Cloud-Ordner (Offsite)</text>
+            <text x="725" y="216" text-anchor="middle" fill="#f59e0b" font-size="11">Current\ + History\ + Bühnen-Check gegen Cloud-Sync</text>
+
+            <line x1="250" y1="125" x2="315" y2="125" stroke="#10b981" stroke-width="2.2"/>
+            <line x1="480" y1="108" x2="550" y2="48" stroke="#38bdf8" stroke-width="2"/>
+            <line x1="480" y1="125" x2="550" y2="125" stroke="#10b981" stroke-width="2"/>
+            <line x1="480" y1="142" x2="550" y2="202" stroke="#f59e0b" stroke-width="2"/>
+          </svg>
+          <div class="diagram-caption">Abbildung 1: Das 3-2-1-Sync-Prinzip von StageSync für unsere Live-Systeme.</div>
+        </div>
+      </section>
+
+      <!-- Kapitel 2 -->
+      <section class="chapter" id="kap2">
+        <h2><span class="chap-num">2</span> Installation, Oberfläche &amp; Ampel-Status</h2>
+
+        <h3>Installation &amp; Start</h3>
+        <ul>
+          <li><strong>Windows-Installer:</strong> <code>StageSync_Setup_v1.0.0.exe</code> ausführen (x64, <code>PrivilegesRequired=lowest</code>, Standardpfad <code>%LOCALAPPDATA%\Programs\StageAudio\StageSync</code> bzw. <code>C:\Program Files\StageAudio\StageSync</code>). Legt Startmenü-Einträge in <code>StageAudio\StageSync</code> (inkl. Link auf dieses Handbuch) und optional ein Desktop-Icon an.</li>
+          <li><strong>Portable-Version:</strong> <code>StageSync_v1.0.0_Windows_Portable.zip</code> entpacken und <code>StageSync.exe</code> starten (bei SmartScreen: <em>Weitere Informationen → Trotzdem ausführen</em>).</li>
+          <li><strong>Einzelinstanz:</strong> Es läuft immer nur genau eine StageSync-Instanz (<code>1240 × 820 px</code>).</li>
+        </ul>
+
+        <h3>Aufbau des Hauptfensters</h3>
+        <ul>
+          <li><strong>Kopfzeile:</strong> Rechts findest du <code>Handbuch</code> (öffnet dieses Handbuch im Browser), <code>Quellen &amp; Ordner...</code>, <code>Alle Ziele prüfen</code> (vergleicht alle erreichbaren Ziele schreibfrei) und <code>Alle fälligen syncen...</code> (synchronisiert alle erreichbaren Ziele mit offenen Änderungen gesammelt nach Bestätigung).</li>
+          <li><strong>2 Tabs:</strong> <code>1. Übersicht &amp; Synchronisation</code> (3 gleich breite Zielkarten nebeneinander) und <code>2. Versionen &amp; Wiederherstellung</code>.</li>
+          <li><strong>Unteres Status- &amp; Log-Panel:</strong> Fortschrittsbalken mit aktuellem Dateipfad, rotem <code>Abbrechen</code>-Button (während laufendem Job aktiv) und Zeitstempel-Aktivitäts-Log <code>[HH:MM:SS] ...</code>.</li>
+          <li><strong>3-Sekunden-Live-Polling:</strong> Im Leerlauf prüft StageSync alle 3 Sekunden automatisch, ob die USB-SSD angesteckt wurde oder ob ein Cloud-Client gestartet/beendet wurde.</li>
+        </ul>
+
+        <h3>Ampel-Status auf den Zielkarten</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Ampel-Farbe</th><th>Status-Text</th><th>Bedeutung &amp; empfohlene Aktion</th></tr></thead>
+            <tbody>
+              <tr><td><span class="pill pill-green">Grün</span></td><td><code>100 % synchron</code> / <code>Aktuell</code></td><td>Alles einsatzbereit (kein Sync nötig). Zeigt Datum, Dateianzahl und Gesamtgröße.</td></tr>
+              <tr><td><span class="pill pill-amber">Gelb</span></td><td><code>Änderungen ausstehend</code> / <code>Backup veraltet</code> / <code>Noch nie synchronisiert</code></td><td>Änderungen offen oder letzter Sync älter als Schwellwert (Backup-PC: 7 Tage, USB-SSD: 14 Tage, Cloud: 7 Tage). Vorschau prüfen und synchronisieren.</td></tr>
+              <tr><td><span class="pill pill-gray">Grau</span></td><td><code>Nicht eingerichtet</code> / <code>USB-SSD nicht angesteckt</code> / <code>Ziel nicht erreichbar</code></td><td>USB-SSD anstecken bzw. Backup-PC einschalten / LAN-Freigabe prüfen.</td></tr>
+              <tr><td><span class="pill pill-red">Rot</span></td><td><code>Prüfung fehlgeschlagen</code></td><td>Prüfungs- oder Schreibfehler (z. B. fehlende SMB-Schreibrechte) — Details im Aktivitäts-Log unten prüfen.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Kapitel 3 -->
+      <section class="chapter" id="kap3">
+        <h2><span class="chap-num">3</span> Quell-Datenpakete &amp; Ausschlüsse (<code>Quellen &amp; Ordner...</code>)</h2>
+        <p>Alle 6 Standard-Pakete unseres Live-Systems sind bereits vorkonfiguriert. Über <code>Quellen &amp; Ordner...</code> kannst du ihre Quellpfade anpassen oder per Schnell-Button zusätzliche Ordner aus <code>C:\Daten\Live System</code> einbinden (<code>+ Mixing Station</code>, <code>+ DMX Control</code>, <code>+ Reaper</code>, <code>+ Beliebigen Ordner...</code> — inkl. optionalem Backup-PC-Zielpfad je Zusatzpaket).</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Datenpaket</th><th>Standard-Quellpfad</th><th>Archiv-Ordner</th><th>Backup-PC</th><th>USB-SSD &amp; Cloud</th></tr></thead>
+            <tbody>
+              <tr><td><strong>Stageplayer Songs</strong><br><small>(Audio, MIDI, beats/lights/wing.json &amp; Bibliothek)</small></td><td><code>C:\Daten\Live System\Stageplayer\Songs</code></td><td><code>Stageplayer/Songs</code></td><td><span class="pill pill-green">An</span></td><td><span class="pill pill-green">An</span></td></tr>
+              <tr><td><strong>Stageplayer Backups</strong><br><small>(Show- &amp; Komplett-Exporte)</small></td><td><code>C:\Daten\Live System\Stageplayer\Backups</code></td><td><code>Stageplayer/Backups</code></td><td><span class="pill pill-green">An</span></td><td><span class="pill pill-green">An</span></td></tr>
+              <tr><td><strong>StageLight Konfiguration &amp; Szenen</strong></td><td>Dynamisch erkannt (<code>StageLight\config</code>)</td><td><code>StageLight/config</code></td><td><span class="pill pill-green">An (eigenes Ziel)</span></td><td><span class="pill pill-green">An</span></td></tr>
+              <tr><td><strong>Archiv (Originale WAV-Dateien)</strong></td><td><code>C:\Daten\Live System\Stageplayer\Archiv</code></td><td><code>Stageplayer/Archiv</code></td><td><span class="pill pill-gray">Aus</span></td><td><span class="pill pill-green">An</span></td></tr>
+              <tr><td><strong>Song Archiv (Ausgemusterte Songs)</strong></td><td><code>C:\Daten\Live System\Stageplayer\Song Archiv</code></td><td><code>Stageplayer/Song Archiv</code></td><td><span class="pill pill-gray">Aus</span></td><td><span class="pill pill-green">An</span></td></tr>
+              <tr><td><strong>Haupt-PC StagePlayerPro App-Config</strong></td><td><code>%APPDATA%\StagePlayerPro</code></td><td><code>HauptPC_AppConfig/StagePlayerPro</code></td><td><span class="pill pill-red">Gesperrt</span></td><td><span class="pill pill-green">An (nur JSON)</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="callout callout-info">
+          <div class="callout-title">Schutz der Backup-PC-Rolle &amp; automatische Ausschlüsse</div>
+          <ul>
+            <li><strong>Permanente Sperre auf Karte 1:</strong> Das Paket <code>Haupt-PC StagePlayerPro App-Config</code> ist für den Backup-PC fest gesperrt. Dadurch bleiben die lokale Redundanz-Rolle (<em>Backup</em>) und die ASIO-/MIDI-Hardware-Treiber des Backup-Laptops unangetastet, während alle Show-Daten (Playlists, Song-IDs, Pegel-Trims, MIDI-Trigger) automatisch über <code>stageplayer_library.json</code> im <code>Songs</code>-Ordner mitgespiegelt werden.</li>
+            <li><strong>Flaches JSON-Backup (<code>flatJsonOnly</code>):</strong> Auf USB-SSD und Cloud sichert StageSync aus <code>%APPDATA%\StagePlayerPro</code> ausschließlich die direkten <code>.json</code>-Dateien der obersten Ebene (<code>config.json</code>, <code>config.bak.json</code>), aber keine Logs oder Crash-Dumps.</li>
+            <li><strong>Immer ignorierte Systemdateien:</strong> <code>desktop.ini</code>, <code>Thumbs.db</code>, <code>.DS_Store</code>, <code>*.stagesync_tmp</code>, <code>.stagesync_*</code>, <code>_StageSync_History</code> sowie laufende <code>.in_progress_*</code>-Ordner.</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- Kapitel 4 -->
+      <section class="chapter" id="kap4">
+        <h2><span class="chap-num">4</span> Die 3 Sync-Ziele einrichten</h2>
+
+        <h3>1. Backup-PC (LAN / Windows-Freigabe)</h3>
+        <ol>
+          <li>Am Backup-PC den Ordner <code>C:\Daten\Live System\Stageplayer</code> (und optional <code>StageLight\config</code>) im Windows-Netzwerk mit Schreibrechten (<em>Ändern / Vollzugriff</em>) freigeben.</li>
+          <li>In StageSync auf Karte 1 über <code>Wählen...</code> den Netzwerkpfad eintragen, z. B. <code>\\BACKUP-PC\Live System\Stageplayer</code> und optional als StageLight-Ziel <code>\\BACKUP-PC\StageLight\config</code>.</li>
+          <li>StageSync spiegelt alle aktivierten Pakete 1:1 (gelöschte Songs werden auch im Spiegel entfernt, leere Ordner aufgeräumt). Überschriebene oder gelöschte Vorversionen wandern zuvor nach <code>_StageSync_History\&lt;RunID&gt;\</code>.</li>
+        </ol>
+
+        <h3>2. Externe USB-SSD (NTFS Hardlink-Snapshots)</h3>
+        <ol>
+          <li>USB-SSD anschließen und in Karte 2 auf <code>Wählen / Init...</code> klicken, z. B. <code>E:\StageSync_Backup</code>.</li>
+          <li><strong>Automatische Laufwerkserkennung per GUID:</strong> StageSync schreibt <code>.stagesync_target.json</code> in den Backup-Ordner sowie <code>.stagesync_usb_locator.json</code> ins Laufwerks-Root. Alle 3 Sekunden prüft StageSync die Buchstaben <code>C:</code>–<code>Z:</code> — egal welchen Buchstaben Windows beim Anstecken vergibt, die SSD wird sofort erkannt.</li>
+          <li><strong>0-Byte-Hardlinks &amp; Dateisystem-Hinweis:</strong> Unveränderte Dateien werden via Win32 <code>CreateHardLinkW</code> mit dem vorigen Snapshot verknüpft und belegen <strong>0 Byte Zusatzspeicher</strong>. Dafür muss die SSD zwingend mit <strong>NTFS</strong> formatiert sein (auf exFAT/FAT32 weicht StageSync auf normales Kopieren aus und verbraucht je Snapshot vollen Platz).</li>
+          <li><strong>Sicheres Staging:</strong> Jeder Snapshot entsteht in <code>Snapshots\.in_progress_&lt;RunID&gt;\</code> und wird erst nach Abschluss atomar nach <code>Snapshots\&lt;RunID&gt;\</code> umbenannt. Bei unverändertem Datenbestand ohne Notiz wird kein leerer Doppelsnapshot angelegt; gibst du eine Versions-Notiz ein, erzeugt StageSync auch ohne Änderungen einen Hardlink-Schnappschuss.</li>
+        </ol>
+
+        <div class="diagram-card">
+          <svg viewBox="0 0 920 220" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="USB NTFS-Hardlinks vs Cloud Current und History">
+            <!-- Left: USB-SSD -->
+            <rect x="16" y="14" width="432" height="190" rx="10" fill="#131a26" stroke="#10b981" stroke-width="1.8"/>
+            <text x="232" y="40" text-anchor="middle" fill="#10b981" font-size="13.5" font-weight="800">USB-SSD (NTFS): Voll-Snapshots per Hardlink</text>
+            <rect x="34" y="56" width="178" height="128" rx="6" fill="#1a2333" stroke="#253248"/>
+            <text x="123" y="76" text-anchor="middle" fill="#f8fafc" font-size="11.5" font-weight="700">Snapshots\2026-12-10\</text>
+            <text x="46" y="100" fill="#e2e8f0" font-size="11">• Song_A\backing.wav</text>
+            <text x="46" y="120" fill="#e2e8f0" font-size="11">• Song_A\lights.json (v1)</text>
+            <text x="46" y="140" fill="#e2e8f0" font-size="11">• Song_B\click.wav</text>
+            <text x="46" y="166" fill="#94a3b8" font-size="10.5">Volle Explorer-Ansicht</text>
+
+            <rect x="252" y="56" width="178" height="128" rx="6" fill="#1a2333" stroke="#10b981"/>
+            <text x="341" y="76" text-anchor="middle" fill="#f8fafc" font-size="11.5" font-weight="700">Snapshots\2026-12-14\</text>
+            <text x="264" y="100" fill="#10b981" font-size="11">• backing.wav (Hardlink 0 B)</text>
+            <text x="264" y="120" fill="#f59e0b" font-size="11">• lights.json (NEU v2)</text>
+            <text x="264" y="140" fill="#10b981" font-size="11">• click.wav (Hardlink 0 B)</text>
+            <text x="264" y="166" fill="#94a3b8" font-size="10.5">Ebenfalls kompletter Stand!</text>
+
+            <!-- Right: Cloud -->
+            <rect x="472" y="14" width="432" height="190" rx="10" fill="#131a26" stroke="#f59e0b" stroke-width="1.8"/>
+            <text x="688" y="40" text-anchor="middle" fill="#f59e0b" font-size="13.5" font-weight="800">Cloud-Ordner: Current\ + History\</text>
+            <rect x="490" y="56" width="182" height="128" rx="6" fill="#1a2333" stroke="#38bdf8"/>
+            <text x="581" y="76" text-anchor="middle" fill="#38bdf8" font-size="11.5" font-weight="700">Current\ (Live-Stand)</text>
+            <text x="502" y="102" fill="#e2e8f0" font-size="11">• Song_A\backing.wav</text>
+            <text x="502" y="122" fill="#f59e0b" font-size="11">• Song_A\lights.json (v2)</text>
+            <text x="502" y="142" fill="#e2e8f0" font-size="11">• Song_B\click.wav</text>
+            <text x="502" y="166" fill="#94a3b8" font-size="10.5">Cloud lädt nur Delta hoch</text>
+
+            <rect x="692" y="56" width="194" height="128" rx="6" fill="#1a2333" stroke="#f59e0b"/>
+            <text x="789" y="76" text-anchor="middle" fill="#f59e0b" font-size="11.5" font-weight="700">History\2026-12-14\</text>
+            <text x="704" y="102" fill="#e2e8f0" font-size="11">• Song_A\lights.json (v1)</text>
+            <text x="704" y="122" fill="#e2e8f0" font-size="11">• manifest.json</text>
+            <text x="704" y="166" fill="#94a3b8" font-size="10.5">Nur Geändertes / Gelöschtes</text>
+          </svg>
+          <div class="diagram-caption">Abbildung 2: Platzsparende Voll-Snapshots auf NTFS-USB-SSD vs. schlankes Current\/History\-Prinzip für Cloud-Dienste.</div>
+        </div>
+
+        <h3>3. Cloud-Ordner (<code>Current\</code> + <code>History\</code>) &amp; Bühnen-Check</h3>
+        <p>Wähle in Karte 3 einen lokalen Sync-Ordner deines Cloud-Clients (z. B. <code>C:\Users\...\OneDrive\StageSync_Backup</code>). Da Cloud-Clients keine Hardlinks verstehen, trennt StageSync zwischen aktuellem Stand in <code>Current\</code> und überschriebenen/gelöschten Vorversionen in <code>History\</code>. So lädt OneDrive nach der Probe wirklich nur geänderte Dateien hoch.</p>
+        <div class="callout callout-warn">
+          <div class="callout-title">Bühnen-Regel für Cloud-Clients</div>
+          StageSync überwacht laufend die Prozesse <code>onedrive.exe</code>, <code>googledrivefs.exe</code>, <code>dropbox.exe</code> und <code>nextcloud.exe</code>. Deaktiviere den Cloud-Autostart auf dem Live-PC, synchronisiere zu Hause nach der Probe und prüfe vor der Show, ob Karte 3 grün meldet: <strong>„Bühnen-Check: Kein Cloud-Client aktiv (sicher)“</strong>.
+        </div>
+      </section>
+
+      <!-- Kapitel 5 -->
+      <section class="chapter" id="kap5">
+        <h2><span class="chap-num">5</span> Sync-Alltag, Diff-Vorschau &amp; Atomares Schreiben</h2>
+        <p><strong>StageSync schreibt niemals blind!</strong> Sowohl <code>Vorschau (Diff)</code> als auch jeder der grünen Sync-Buttons (<code>Jetzt synchronisieren...</code>, <code>Snapshot erstellen...</code>, <code>In Cloud-Ordner sichern...</code>) öffnen zuerst das Vorschau-Fenster.</p>
+
+        <div class="diagram-card">
+          <svg viewBox="0 0 920 130" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Sicherer Sync-Ablauf">
+            <rect x="14" y="24" width="160" height="82" rx="8" fill="#1a2333" stroke="#38bdf8" stroke-width="1.6"/>
+            <text x="94" y="54" text-anchor="middle" fill="#38bdf8" font-size="12" font-weight="700">1. Alle Ziele prüfen</text>
+            <text x="94" y="75" text-anchor="middle" fill="#e2e8f0" font-size="10.5">Größe + Zeit (±2 s)</text>
+            <text x="94" y="92" text-anchor="middle" fill="#94a3b8" font-size="10">ohne Schreibzugriff</text>
+
+            <rect x="196" y="24" width="166" height="82" rx="8" fill="#1a2333" stroke="#f59e0b" stroke-width="1.6"/>
+            <text x="279" y="54" text-anchor="middle" fill="#f59e0b" font-size="12" font-weight="700">2. Diff-Vorschau</text>
+            <text x="279" y="75" text-anchor="middle" fill="#e2e8f0" font-size="10.5">NEU · GEÄNDERT · GELÖSCHT</text>
+            <text x="279" y="92" text-anchor="middle" fill="#94a3b8" font-size="10">Filter &amp; Notiz optional</text>
+
+            <rect x="384" y="24" width="166" height="82" rx="8" fill="#1a2333" stroke="#10b981" stroke-width="1.6"/>
+            <text x="467" y="54" text-anchor="middle" fill="#10b981" font-size="12" font-weight="700">3. Atomares Schreiben</text>
+            <text x="467" y="75" text-anchor="middle" fill="#e2e8f0" font-size="10.5">*.stagesync_tmp →</text>
+            <text x="467" y="92" text-anchor="middle" fill="#94a3b8" font-size="10">MoveFileExW (WriteThrough)</text>
+
+            <rect x="572" y="24" width="160" height="82" rx="8" fill="#1a2333" stroke="#38bdf8" stroke-width="1.6"/>
+            <text x="652" y="54" text-anchor="middle" fill="#38bdf8" font-size="12" font-weight="700">4. Manifest &amp; Cleanup</text>
+            <text x="652" y="75" text-anchor="middle" fill="#e2e8f0" font-size="10.5">manifest.json schreiben</text>
+            <text x="652" y="92" text-anchor="middle" fill="#94a3b8" font-size="10">Max. 15 / 20 Versionen</text>
+
+            <rect x="754" y="24" width="152" height="82" rx="8" fill="#1a2333" stroke="#10b981" stroke-width="1.6"/>
+            <text x="830" y="54" text-anchor="middle" fill="#10b981" font-size="12" font-weight="700">5. SHA-256 Check</text>
+            <text x="830" y="75" text-anchor="middle" fill="#e2e8f0" font-size="10.5">Bit-für-Bit prüfen</text>
+            <text x="830" y="92" text-anchor="middle" fill="#94a3b8" font-size="10">gegen Bit-Rot</text>
+
+            <text x="185" y="70" text-anchor="middle" fill="#94a3b8" font-size="16">→</text>
+            <text x="373" y="70" text-anchor="middle" fill="#94a3b8" font-size="16">→</text>
+            <text x="561" y="70" text-anchor="middle" fill="#94a3b8" font-size="16">→</text>
+            <text x="743" y="70" text-anchor="middle" fill="#94a3b8" font-size="16">→</text>
+          </svg>
+          <div class="diagram-caption">Abbildung 3: Durchgängiger Sicherheits-Workflow vom schreibfreien Diff bis zur Bit-Rot-Verifikation.</div>
+        </div>
+
+        <ul>
+          <li><strong>Schnellvergleich:</strong> Dateien gelten als identisch bei gleicher Größe und einer Änderungszeit-Differenz von maximal <code>±2000 ms</code> (Toleranz für SMB/Dateisystem-Rundung).</li>
+          <li><strong>Diff-Vorschau &amp; Run-ID:</strong> Filterbar per Suchfeld und Aktion (<code>Alle</code>, <code>Nur NEU</code>, <code>Nur GEÄNDERT</code>, <code>Nur GELÖSCHT</code>). Eine optionale Notiz (z. B. <code>Vor Sommer-Gig</code>) wird automatisch pfadtauglich bereinigt (<code>YYYY-MM-DD_HH-MM-SS_Vor_Sommer-Gig</code>).</li>
+          <li><strong>Atomares Kopieren:</strong> Jede Datei wird zuerst nach <code>*.stagesync_tmp</code> kopiert, erhält exakte Zeitstempel per <code>SetFileTime</code> und ersetzt die Zieldatei anschließend atomar via <code>MoveFileExW(..., MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)</code>.</li>
+          <li><strong>Aufbewahrung &amp; Warnschwelle:</strong> Auf jeder Karte wählst du sowohl die Aufbewahrung (<code>5..50</code> Versionen; Standard USB-SSD <code>15</code>, Backup-PC &amp; Cloud <code>20</code>) als auch direkt unter <code>Warnung nach:</code> (<code>3 / 7 / 14 / 30 Tage / Aus</code>), ab wann ein Ziel gelb als veraltet markiert wird.</li>
+        </ul>
+      </section>
+
+      <!-- Kapitel 6 -->
+      <section class="chapter" id="kap6">
+        <h2><span class="chap-num">6</span> Versionen durchsuchen &amp; sicher wiederherstellen</h2>
+        <p>Im Tab <code>2. Versionen &amp; Wiederherstellung</code> holst du versehentlich gelöschte oder geänderte Songs, <code>lights.json</code>, <code>scenes.json</code> oder die <code>stageplayer_library.json</code> mit wenigen Klicks zurück:</p>
+        <ol>
+          <li><strong>Ziel &amp; Stand wählen:</strong> Oben links zwischen <code>Externe USB-SSD (Voll-Snapshots)</code>, <code>Cloud-Ordner (Änderungs-Historie)</code> oder <code>Backup-PC (_StageSync_History)</code> wählen und links den gewünschten Zeitpunkt anklicken.</li>
+          <li><strong>Gezielt filtern:</strong> Rechts im Suchfeld z. B. <code>Gute Laune</code>, <code>lights.json</code> oder <code>scenes.json</code> eingeben.</li>
+          <li><strong>Wiederherstellen oder Explorer öffnen:</strong> Mit <code>Ausgewählte Datei wiederherstellen</code> holst du eine einzelne Datei zurück; liegt sie in einem Unterordner (z. B. <code>Gute Laune/lights.json</code>), stellt <code>Ganzen Song-/Unterordner wiederherstellen</code> alle Dateien dieses Songs aus der gewählten Version wieder her. <code>Im Explorer öffnen</code> öffnet den Ordner direkt im Windows-Explorer.</li>
+        </ol>
+
+        <div class="callout callout-tip">
+          <div class="callout-title">Doppeltes Sicherheitsnetz (<code>RestoreSafetyBackup</code>) &amp; Snapshot-Hinweis</div>
+          <ul>
+            <li>Bevor StageSync beim Restore eine Live-Datei auf dem Haupt-PC überschreibt, legt es automatisch eine Sicherheitskopie des aktuellen Zustands unter <code>%APPDATA%\StageSync\RestoreSafetyBackup\&lt;Zeitstempel&gt;_Vor_Restore\</code> ab. Schlägt diese Sicherheitskopie fehl, bricht StageSync sofort ab, ohne Live-Daten zu berühren.</li>
+            <li><strong>USB-Snapshots vs. Cloud/Backup-PC Historie:</strong> USB-Snapshots enthalten immer <em>alle</em> Dateien eines Zeitpunkts (ideal für komplette Song-Ordner). Cloud <code>History\</code> und Backup-PC <code>_StageSync_History\</code> enthalten je Lauf nur überschriebene/gelöschte Vorversionen — der aktuelle Gesamtstand liegt direkt in <code>Current\</code> bzw. im Live-Spiegel.</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- Kapitel 7 -->
+      <section class="chapter" id="kap7">
+        <h2><span class="chap-num">7</span> SHA-256 Tiefenprüfung (Bit-Rot-Check)</h2>
+        <p>Klicke monatlich oder vor wichtigen Tour-Wochenenden auf einer Zielkarte auf <code>SHA-256 Prüfen</code>. Anders als der schnelle Größen-/Zeitvergleich liest StageSync dabei jede Datei am Quell- und Zielmedium per Windows-CNG (<code>bcrypt.dll</code>) in 256-KB-Blöcken komplett ein und berechnet echte SHA-256-Prüfsummen.</p>
+        <ul>
+          <li>Erkennt selbst stille <strong>1-Byte-Lesefehler (Bit-Rot)</strong> auf USB-SSDs oder Netzwerkfreigaben bei identischer Dateigröße und gleichem Änderungsdatum.</li>
+          <li>Kann während des Laufs jederzeit über <code>Abbrechen</code> gestoppt werden und zeigt danach einen Prüfbericht (geprüfte Dateien, fehlende Dateien, abweichende Prüfsummen).</li>
+        </ul>
+      </section>
+
+      <!-- Kapitel 8 -->
+      <section class="chapter" id="kap8">
+        <h2><span class="chap-num">8</span> Konfigurations- &amp; Metadaten-Referenz</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Pfad / Datei</th><th>Funktion</th></tr></thead>
+            <tbody>
+              <tr><td><code>%APPDATA%\StageSync\config.json</code><br><small>(+ <code>config.bak.json</code>)</small></td><td>Speichert Quellpakete, Zielpfade, USB-GUID, aktivierte Pakete, Aufbewahrungslimits und letztes Sync-Datum (atomares Schreiben mit automatischem Backup-Fallback).</td></tr>
+              <tr><td><code>%APPDATA%\StageSync\RestoreSafetyBackup\</code></td><td>Automatische Sicherung der Live-Dateien unmittelbar vor jedem Restore.</td></tr>
+              <tr><td><code>&lt;USB-Ziel&gt;\.stagesync_target.json</code><br><code>&lt;USB-Root&gt;\.stagesync_usb_locator.json</code></td><td>Eindeutige SSD-Kennung (GUID) und relativer Ordnerpfad zur laufwerksbuchstaben-unabhängigen Erkennung.</td></tr>
+              <tr><td><code>&lt;Ziel&gt;\.stagesync_state.json</code></td><td>Protokolliert letzten Sync-Zeitpunkt, Notiz, Gesamtdateien, Bytes und (bei USB) <code>latestSnapshotName</code>.</td></tr>
+              <tr><td><code>&lt;Version&gt;\manifest.json</code></td><td>Metadaten jedes Snapshots / History-Laufs inkl. Zähler, Notiz und archivierter Dateiliste.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Kapitel 9 -->
+      <section class="chapter" id="kap9">
+        <h2><span class="chap-num">9</span> Interaktive Checklisten &amp; Fehlerbehebung</h2>
+
+        <div class="checklist-card" data-checklist="ss_after_rehearsal">
+          <div class="checklist-header">
+            <span class="checklist-title">Checkliste: Nach der Probe / Vor dem Gig</span>
+            <button class="btn reset-checklist-btn" type="button">Checkliste zurücksetzen</button>
+          </div>
+          <ul class="checklist">
+            <li><input type="checkbox" id="c_ss_1"><label for="c_ss_1"><strong>Alle Ziele prüfen</strong> klicken (USB-SSD anstecken, Backup-PC im LAN einschalten).</label></li>
+            <li><input type="checkbox" id="c_ss_2"><label for="c_ss_2">Auf allen gelben Karten die <strong>Diff-Vorschau</strong> kontrollieren, sinnvolle Notiz vergeben (z. B. <code>Nach Probe</code>) und synchronisieren.</label></li>
+            <li><input type="checkbox" id="c_ss_3"><label for="c_ss_3">Zu Hause Cloud-Client kurz hochladen lassen; vor Abfahrt zum Gig Cloud-Client beenden (Karte 3 zeigt grün <em>„Kein Cloud-Client aktiv (sicher)“</em>).</label></li>
+            <li><input type="checkbox" id="c_ss_4"><label for="c_ss_4">Alle 3 Zielkarten zeigen vor dem Konzert grünen Status (100 % synchron).</label></li>
+            <li><input type="checkbox" id="c_ss_5"><label for="c_ss_5">Monatlich einmal <code>SHA-256 Prüfen</code> auf der USB-SSD ausführen.</label></li>
+          </ul>
+        </div>
+
+        <h3>Schnelle Fehlerbehebung</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Symptom</th><th>Ursache</th><th>Lösung</th></tr></thead>
+            <tbody>
+              <tr><td>Backup-PC zeigt <code>Ziel nicht erreichbar</code></td><td>Backup-PC aus, LAN getrennt oder SMB-Freigabe ohne Schreibrechte.</td><td><code>\\BACKUP-PC\...</code> im Windows-Explorer öffnen und Schreibrechte (<em>Ändern / Vollzugriff</em>) prüfen.</td></tr>
+              <tr><td>USB-SSD bleibt grau (<code>nicht angesteckt</code>)</td><td>SSD nicht verbunden oder noch nicht initialisiert.</td><td>Laufwerk neu anstecken (3 s warten) bzw. einmalig über <code>Wählen / Init...</code> die GUID-Kennung anlegen.</td></tr>
+              <tr><td>USB-Snapshots belegen plötzlich viel Platz</td><td>SSD ist mit exFAT/FAT32 statt NTFS formatiert (keine Hardlinks möglich).</td><td>Daten sichern und SSD sauber mit <strong>NTFS</strong> formatieren, danach per <code>Wählen / Init...</code> neu einbinden.</td></tr>
+              <tr><td>Gelbe Warnung in Karte 3: <code>Aktiv: OneDrive</code></td><td>Cloud-Client synchronisiert im Hintergrund.</td><td>Auf der Bühne Cloud-Client beenden und Autostart in Windows deaktivieren.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <footer class="suite-footer">
+        <div><strong>StageAudio Suite</strong> · Band- &amp; Techniker-Dokumentation (Stand v1.0.0)</div>
+        <div class="suite-links">
+          <a href="../../StagePlayerPro/docs/StagePlayerPro_Handbuch.html">→ StagePlayer Pro Handbuch</a>
+          <a href="../../StageLight/docs/StageLight_Handbuch.html">→ StageLight Handbuch</a>
+        </div>
+      </footer>
+    </div>
+  </main>
+</div>
+
+<script>
+(function () {
+  const STORAGE_THEME = 'stageaudio_manual_theme';
+  const STORAGE_CHECK = 'stagesync_manual_checks_v1';
+
+  const savedTheme = localStorage.getItem(STORAGE_THEME);
+  if (savedTheme === 'light') document.documentElement.setAttribute('data-theme', 'light');
+  document.getElementById('themeBtn').addEventListener('click', function () {
+    const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+    if (isLight) {
+      document.documentElement.removeAttribute('data-theme');
+      localStorage.setItem(STORAGE_THEME, 'dark');
+    } else {
+      document.documentElement.setAttribute('data-theme', 'light');
+      localStorage.setItem(STORAGE_THEME, 'light');
+    }
+  });
+
+  const sidebar = document.getElementById('sidebar');
+  document.getElementById('menuBtn').addEventListener('click', () => sidebar.classList.toggle('open'));
+  document.querySelectorAll('.toc-link').forEach((link) => {
+    link.addEventListener('click', () => sidebar.classList.remove('open'));
+  });
+
+  const allDetails = () => Array.from(document.querySelectorAll('details'));
+  const toggleBtn = document.getElementById('toggleDetailsBtn');
+  let detailsExpanded = false;
+  toggleBtn.addEventListener('click', () => {
+    detailsExpanded = !detailsExpanded;
+    allDetails().forEach((d) => { d.open = detailsExpanded; });
+    toggleBtn.textContent = detailsExpanded ? 'Alle Details zuklappen' : 'Alle Details öffnen';
+  });
+
+  let printRestoreState = [];
+  window.addEventListener('beforeprint', () => {
+    printRestoreState = allDetails().map((d) => d.open);
+    allDetails().forEach((d) => { d.open = true; });
+  });
+  window.addEventListener('afterprint', () => {
+    allDetails().forEach((d, idx) => {
+      if (typeof printRestoreState[idx] === 'boolean') d.open = printRestoreState[idx];
+    });
+  });
+  document.getElementById('printBtn').addEventListener('click', () => window.print());
+
+  function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
+    }
+    return fallbackCopy(text);
+  }
+  function fallbackCopy(text) {
+    return new Promise((resolve, reject) => {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      try { document.execCommand('copy'); resolve(); }
+      catch (err) { reject(err); }
+      finally { document.body.removeChild(ta); }
+    });
+  }
+  document.querySelectorAll('pre').forEach((pre) => {
+    if (!pre.parentElement.classList.contains('code-wrap')) {
+      const wrap = document.createElement('div');
+      wrap.className = 'code-wrap';
+      pre.parentNode.insertBefore(wrap, pre);
+      wrap.appendChild(pre);
+    }
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'copy-btn';
+    btn.textContent = 'Kopieren';
+    btn.addEventListener('click', async () => {
+      try {
+        await copyText(pre.innerText);
+        btn.textContent = 'Kopiert ✓';
+        btn.classList.add('copied');
+        setTimeout(() => { btn.textContent = 'Kopieren'; btn.classList.remove('copied'); }, 1600);
+      } catch (e) { btn.textContent = 'Fehler'; }
+    });
+    pre.parentElement.appendChild(btn);
+  });
+
+  function loadChecks() {
+    try { return JSON.parse(localStorage.getItem(STORAGE_CHECK) || '{}'); } catch (e) { return {}; }
+  }
+  function saveChecks(map) {
+    try { localStorage.setItem(STORAGE_CHECK, JSON.stringify(map)); } catch (e) {}
+  }
+  const checkState = loadChecks();
+  document.querySelectorAll('.checklist input[type="checkbox"]').forEach((cb) => {
+    if (checkState[cb.id]) cb.checked = true;
+    cb.addEventListener('change', () => { checkState[cb.id] = cb.checked; saveChecks(checkState); });
+  });
+  document.querySelectorAll('.reset-checklist-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const card = btn.closest('.checklist-card');
+      card.querySelectorAll('input[type="checkbox"]').forEach((cb) => { cb.checked = false; delete checkState[cb.id]; });
+      saveChecks(checkState);
+    });
+  });
+
+  const searchInput = document.getElementById('searchInput');
+  const searchClear = document.getElementById('searchClear');
+  const searchMeta = document.getElementById('searchMeta');
+  const chapters = Array.from(document.querySelectorAll('section.chapter'));
+  const tocLinks = Array.from(document.querySelectorAll('.toc-link'));
+
+  function clearHighlights(root) {
+    root.querySelectorAll('mark.hl').forEach((m) => {
+      const parent = m.parentNode;
+      parent.replaceChild(document.createTextNode(m.textContent), m);
+      parent.normalize();
+    });
+  }
+  function highlightMatches(root, q) {
+    if (!q) return;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode(node) {
+        if (!node.nodeValue || !node.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
+        const tag = node.parentElement ? node.parentElement.tagName : '';
+        if (['SCRIPT', 'STYLE', 'SVG', 'TEXT', 'CODE', 'PRE', 'BUTTON', 'INPUT'].includes(tag)) return NodeFilter.FILTER_REJECT;
+        if (node.parentElement && node.parentElement.closest('svg')) return NodeFilter.FILTER_REJECT;
+        return NodeFilter.FILTER_ACCEPT;
+      }
+    });
+    const nodes = [];
+    let n;
+    while ((n = walker.nextNode())) nodes.push(n);
+    const lq = q.toLowerCase();
+    nodes.forEach((textNode) => {
+      const val = textNode.nodeValue;
+      const idx = val.toLowerCase().indexOf(lq);
+      if (idx === -1) return;
+      const frag = document.createDocumentFragment();
+      let pos = 0;
+      let cur = idx;
+      while (cur !== -1) {
+        if (cur > pos) frag.appendChild(document.createTextNode(val.slice(pos, cur)));
+        const mark = document.createElement('mark');
+        mark.className = 'hl';
+        mark.textContent = val.slice(cur, cur + q.length);
+        frag.appendChild(mark);
+        pos = cur + q.length;
+        cur = val.toLowerCase().indexOf(lq, pos);
+      }
+      if (pos < val.length) frag.appendChild(document.createTextNode(val.slice(pos)));
+      textNode.parentNode.replaceChild(frag, textNode);
+    });
+  }
+
+  function applySearch() {
+    const q = searchInput.value.trim();
+    searchClear.classList.toggle('visible', q.length > 0);
+    let hits = 0;
+    chapters.forEach((sec, i) => {
+      clearHighlights(sec);
+      if (!q) {
+        sec.classList.remove('search-hit', 'search-hidden');
+        tocLinks[i].classList.remove('dimmed', 'match');
+        return;
+      }
+      const matched = sec.textContent.toLowerCase().includes(q.toLowerCase());
+      if (matched) {
+        hits++;
+        sec.classList.add('search-hit');
+        sec.classList.remove('search-hidden');
+        tocLinks[i].classList.add('match');
+        tocLinks[i].classList.remove('dimmed');
+        highlightMatches(sec, q);
+      } else {
+        sec.classList.remove('search-hit');
+        sec.classList.add('search-hidden');
+        tocLinks[i].classList.remove('match');
+        tocLinks[i].classList.add('dimmed');
+      }
+    });
+    searchMeta.textContent = q
+      ? (hits === 0 ? 'Keine Treffer gefunden' : `${hits} von ${chapters.length} Kapiteln passend`)
+      : `${chapters.length} Kapitel · Offline-Referenz`;
+  }
+
+  searchInput.addEventListener('input', applySearch);
+  searchClear.addEventListener('click', () => { searchInput.value = ''; applySearch(); searchInput.focus(); });
+  document.addEventListener('keydown', (e) => {
+    const activeTag = document.activeElement ? document.activeElement.tagName : '';
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault(); searchInput.focus(); searchInput.select();
+    } else if (e.key === '/' && !['INPUT', 'TEXTAREA'].includes(activeTag)) {
+      e.preventDefault(); searchInput.focus();
+    } else if (e.key === 'Escape' && document.activeElement === searchInput) {
+      searchInput.value = ''; applySearch(); searchInput.blur();
+    }
+  });
+
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      if (entry.isIntersecting) {
+        const id = '#' + entry.target.id;
+        tocLinks.forEach((l) => l.classList.toggle('active', l.getAttribute('href') === id));
+      }
+    });
+  }, { rootMargin: '-18% 0px -70% 0px' });
+  chapters.forEach((sec) => observer.observe(sec));
+})();
+</script>
+</body>
+</html>

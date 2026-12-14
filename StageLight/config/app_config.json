@@ -1,0 +1,46 @@
+{
+  "server": {
+    "bindAddress": "0.0.0.0",
+    "port": 8090,
+    "webRoot": "web"
+  },
+  "dmx": {
+    "targetFps": 40,
+    "gamma": 2.2,
+    "fx5": {
+      "vendorId": "0x16C0",
+      "productId": "0x088B",
+      "mode": 2,
+      "reconnectIntervalMs": 1000
+    }
+  },
+  "stagePlayer": {
+    "wsPath": "/ws/stageplayer",
+    "latencyLeadMs": 15,
+    "autoPauseLightOnStop": true,
+    "pauseSceneId": "pause_warm",
+    "pauseFadeMs": 900
+  },
+  "autoStartLook": {
+    "enabled": true,
+    "frontCw": 0.25,
+    "frontWw": 1.0,
+    "frontAmber": 0.35,
+    "frontDimmer": 0.35,
+    "backlightR": 1.0,
+    "backlightG": 0.47,
+    "backlightB": 0.16,
+    "backlightDimmer": 0.25,
+    "backlightSceneId": "auto_start_warm",
+    "fadeInMs": 1500
+  },
+  "midi": {
+    "enabled": true,
+    "deviceName": "",
+    "channel": 0,
+    "programChangeEnabled": true,
+    "tapCc": 64,
+    "beatOneCc": 65,
+    "tapNote": -1
+  }
+}

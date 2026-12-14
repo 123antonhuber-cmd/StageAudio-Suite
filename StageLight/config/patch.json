@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "confirmed": true,
+  "note": "Bestaetigter DMX-Patch: 8x Tri Flat PAR Profile 18x3W im 5ch-Modus (Kanaele 1-40) und 2x Octagon Theater CW/WW im 4ch-Modus (Kanaele 49-56). Falls beim ersten Hardware-Test am Octagon eine abweichende Firmware-Kanalbelegung auffaellt (z. B. Dimmer auf Kanal 1 statt 4), einfach unter 'profiles.stairville_octagon_cw_ww_36x1w.modes.4ch' anpassen.",
+  "profiles": {
+    "stairville_tri_flat_par_18x3w": {
+      "displayName": "Stairville Tri Flat PAR Profile 18x3W 25°",
+      "modes": {
+        "3ch": ["r", "g", "b"],
+        "4ch": ["r", "g", "b", "dimmer"],
+        "5ch": ["r", "g", "b", "dimmer", "strobe"],
+        "7ch": ["dimmer", "r", "g", "b", "macro", "speed", "strobe"]
+      },
+      "note": "Offizielle Stairville 5-Kanal-Belegung: 1=Rot, 2=Gruen, 3=Blau, 4=Dimmer, 5=Strobe."
+    },
+    "stairville_octagon_cw_ww_36x1w": {
+      "displayName": "Stairville Octagon Theater CW/WW 36x1W",
+      "modes": {
+        "2ch": ["cw", "ww"],
+        "4ch": ["cw", "ww", "amber", "dimmer"],
+        "5ch": ["cw", "ww", "strobe", "macro", "dimmer"]
+      },
+      "note": "Offizielle Stairville 4-Kanal-Belegung: 1=Kaltweiss (CW), 2=Warmweiss (WW), 3=Amber (oder unbelegt), 4=Master-Dimmer."
+    }
+  },
+  "fixtures": [
+    { "id": "par_1", "name": "Boden PAR 1", "layer": "backlight", "profile": "stairville_tri_flat_par_18x3w", "mode": "5ch", "startAddress": 1 },
+    { "id": "par_2", "name": "Boden PAR 2", "layer": "backlight", "profile": "stairville_tri_flat_par_18x3w", "mode": "5ch", "startAddress": 6 },
+    { "id": "par_3", "name": "Boden PAR 3", "layer": "backlight", "profile": "stairville_tri_flat_par_18x3w", "mode": "5ch", "startAddress": 11 },
+    { "id": "par_4", "name": "Boden PAR 4", "layer": "backlight", "profile": "stairville_tri_flat_par_18x3w", "mode": "5ch", "startAddress": 16 },
+    { "id": "par_5", "name": "Boden PAR 5", "layer": "backlight", "profile": "stairville_tri_flat_par_18x3w", "mode": "5ch", "startAddress": 21 },
+    { "id": "par_6", "name": "Boden PAR 6", "layer": "backlight", "profile": "stairville_tri_flat_par_18x3w", "mode": "5ch", "startAddress": 26 },
+    { "id": "par_7", "name": "Boden PAR 7", "layer": "backlight", "profile": "stairville_tri_flat_par_18x3w", "mode": "5ch", "startAddress": 31 },
+    { "id": "par_8", "name": "Boden PAR 8", "layer": "backlight", "profile": "stairville_tri_flat_par_18x3w", "mode": "5ch", "startAddress": 36 },
+    { "id": "front_1", "name": "Frontlicht Links", "layer": "front", "profile": "stairville_octagon_cw_ww_36x1w", "mode": "4ch", "startAddress": 49 },
+    { "id": "front_2", "name": "Frontlicht Rechts", "layer": "front", "profile": "stairville_octagon_cw_ww_36x1w", "mode": "4ch", "startAddress": 53 }
+  ],
+  "calibration": {
+    "stairville_tri_flat_par_18x3w": {
+      "r": 1.0,
+      "g": 1.0,
+      "b": 1.0,
+      "masterMax": 1.0
+    },
+    "stairville_octagon_cw_ww_36x1w": {
+      "cw": 1.0,
+      "ww": 1.0,
+      "amber": 1.0,
+      "masterMax": 1.0
+    }
+  }
+}

@@ -1,0 +1,10 @@
+build/
+dist/
+.vs/
+*.user
+*.log
+*.tmp
+*.bak.json
+backups/
+.DS_Store
+Thumbs.db

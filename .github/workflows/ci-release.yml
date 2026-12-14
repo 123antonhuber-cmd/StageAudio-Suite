@@ -1,0 +1,75 @@
+name: StageAudio Suite CI & Release
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-test-release:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup MSVC x64 developer environment
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Configure & Build StagePlayer Pro (zuerst wegen JUCE-Cache)
+        run: |
+          cmake -S StagePlayerPro -B StagePlayerPro/build
+          cmake --build StagePlayerPro/build --config Release --target StagePlayerPro StagePlayerProTests --parallel
+
+      - name: Run StagePlayer Pro Unit Tests
+        run: .\StagePlayerPro\build\StagePlayerProTests_artefacts\Release\StagePlayerProTests.exe
+
+      - name: Configure & Build StageLight
+        run: |
+          cmake -S StageLight -B StageLight/build -DCMAKE_BUILD_TYPE=Release
+          cmake --build StageLight/build --config Release --parallel
+
+      - name: Run StageLight Unit Tests & CLI Check
+        run: |
+          Push-Location StageLight
+          try {
+            $testExe = if (Test-Path '.\build\StageLightTests.exe') { '.\build\StageLightTests.exe' } else { '.\build\Release\StageLightTests.exe' }
+            $appExe  = if (Test-Path '.\build\StageLight.exe')      { '.\build\StageLight.exe' }      else { '.\build\Release\StageLight.exe' }
+            & $testExe
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            & $appExe --check
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          finally { Pop-Location }
+
+      - name: Configure & Build StageSync
+        run: |
+          cmake -S StageSync -B StageSync/build -DFETCHCONTENT_FULLY_DISCONNECTED=ON
+          cmake --build StageSync/build --config Release --target StageSync StageSyncTests --parallel
+
+      - name: Run StageSync Unit Tests
+        run: .\StageSync\build\StageSyncTests_artefacts\Release\StageSyncTests.exe
+
+      - name: Package Installers & Portable ZIPs (Tag Releases)
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue) -and -not (Test-Path 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe')) {
+            choco install innosetup -y
+          }
+          powershell -ExecutionPolicy Bypass -File scripts\build_release_suite.ps1 -SkipBuild -SkipTests
+
+      - name: Upload GitHub Release Assets
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            StageAudio_Releases/*.exe
+            StageAudio_Releases/*.zip
+            StageAudio_Releases/SHA256SUMS.txt
+            StageAudio_Releases/README_RELEASE.txt

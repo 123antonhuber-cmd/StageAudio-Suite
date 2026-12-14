@@ -1,0 +1,1625 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>StagePlayer Pro v2.0.0 — Referenz-Handbuch | StageAudio Suite</title>
+<style>
+:root {
+  --bg: #0b0f17;
+  --surface: #131a26;
+  --surface-2: #1a2333;
+  --surface-3: #202c40;
+  --border: #253248;
+  --text: #e2e8f0;
+  --muted: #94a3b8;
+  --heading: #f8fafc;
+  --accent: #f59e0b;
+  --accent-soft: rgba(245, 158, 11, 0.14);
+  --accent-2: #38bdf8;
+  --accent-2-soft: rgba(56, 189, 248, 0.14);
+  --ok: #10b981;
+  --ok-soft: rgba(16, 185, 129, 0.14);
+  --warn: #f59e0b;
+  --warn-soft: rgba(245, 158, 11, 0.14);
+  --err: #ef4444;
+  --err-soft: rgba(239, 68, 68, 0.14);
+  --purple: #a78bfa;
+  --code-bg: #080c13;
+  --shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+  --sidebar-w: 290px;
+  --toolbar-h: 58px;
+}
+
+html[data-theme="light"] {
+  --bg: #f4f7fb;
+  --surface: #ffffff;
+  --surface-2: #eef3f9;
+  --surface-3: #e2e8f0;
+  --border: #cbd5e1;
+  --text: #1e293b;
+  --muted: #475569;
+  --heading: #0f172a;
+  --accent: #d97706;
+  --accent-soft: rgba(217, 119, 6, 0.12);
+  --accent-2: #0284c7;
+  --accent-2-soft: rgba(2, 132, 199, 0.12);
+  --ok: #059669;
+  --ok-soft: rgba(5, 150, 105, 0.12);
+  --warn: #d97706;
+  --warn-soft: rgba(217, 119, 6, 0.12);
+  --err: #dc2626;
+  --err-soft: rgba(220, 38, 38, 0.12);
+  --purple: #7c3aed;
+  --code-bg: #f1f5f9;
+  --shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: calc(var(--toolbar-h) + 18px); }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-size: 15px;
+  line-height: 1.62;
+}
+
+/* Top Toolbar */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  height: var(--toolbar-h);
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 18px;
+  box-shadow: var(--shadow);
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.brand-suite {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent-2);
+  background: var(--accent-2-soft);
+  border: 1px solid var(--accent-2);
+  border-radius: 999px;
+  padding: 2px 9px;
+  white-space: nowrap;
+}
+.brand-title {
+  font-weight: 700;
+  font-size: 16px;
+  color: var(--heading);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.brand-ver {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+.toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: border-color 0.15s, background 0.15s;
+}
+.btn:hover { border-color: var(--accent); background: var(--surface-3); }
+.btn-accent {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.menu-btn { display: none; }
+
+/* Layout */
+.layout {
+  display: flex;
+  align-items: flex-start;
+  min-height: calc(100vh - var(--toolbar-h));
+}
+.sidebar {
+  position: sticky;
+  top: var(--toolbar-h);
+  width: var(--sidebar-w);
+  flex: 0 0 var(--sidebar-w);
+  height: calc(100vh - var(--toolbar-h));
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  padding: 14px;
+  overflow-y: auto;
+}
+.search-box {
+  position: relative;
+  margin-bottom: 10px;
+}
+.search-input {
+  width: 100%;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 34px 8px 11px;
+  font-size: 13.5px;
+  outline: none;
+}
+.search-input:focus { border-color: var(--accent); }
+.search-clear {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 15px;
+  display: none;
+  padding: 2px 6px;
+}
+.search-clear.visible { display: block; }
+.search-meta {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 0 2px 10px;
+  min-height: 18px;
+}
+.toc-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.toc-link {
+  display: block;
+  text-decoration: none;
+  color: var(--muted);
+  font-size: 13.5px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  border-left: 3px solid transparent;
+  transition: background 0.12s, color 0.12s, border-color 0.12s;
+}
+.toc-link:hover { background: var(--surface-2); color: var(--text); }
+.toc-link.active {
+  background: var(--accent-soft);
+  color: var(--heading);
+  border-left-color: var(--accent);
+  font-weight: 600;
+}
+.toc-link.dimmed { opacity: 0.35; }
+.toc-link.match { color: var(--accent-2); font-weight: 600; }
+
+/* Main Content */
+.content-wrap {
+  flex: 1;
+  min-width: 0;
+  padding: 28px 32px 64px;
+}
+.content {
+  max-width: 980px;
+  margin: 0 auto;
+}
+.hero {
+  background: linear-gradient(135deg, var(--surface) 0%, var(--surface-2) 100%);
+  border: 1px solid var(--border);
+  border-top: 4px solid var(--accent);
+  border-radius: 14px;
+  padding: 24px 26px;
+  margin-bottom: 28px;
+  box-shadow: var(--shadow);
+}
+.hero h1 {
+  margin: 0 0 8px;
+  font-size: 28px;
+  color: var(--heading);
+  line-height: 1.25;
+}
+.hero p { margin: 0 0 14px; color: var(--muted); }
+.meta-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+}
+.pill-amber { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.pill-cyan { background: var(--accent-2-soft); border-color: var(--accent-2); color: var(--accent-2); }
+.pill-green { background: var(--ok-soft); border-color: var(--ok); color: var(--ok); }
+.pill-red { background: var(--err-soft); border-color: var(--err); color: var(--err); }
+.pill-gray { opacity: 0.85; }
+
+section.chapter {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 24px 26px;
+  margin-bottom: 24px;
+  box-shadow: var(--shadow);
+}
+section.chapter.search-hit {
+  border-color: var(--accent-2);
+  box-shadow: 0 0 0 2px var(--accent-2-soft), var(--shadow);
+}
+section.chapter.search-hidden { display: none; }
+
+h2 {
+  margin: 0 0 14px;
+  font-size: 21px;
+  color: var(--heading);
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.chap-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 7px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+}
+h3 {
+  margin: 22px 0 8px;
+  font-size: 16.5px;
+  color: var(--accent-2);
+}
+h4 {
+  margin: 16px 0 6px;
+  font-size: 14.5px;
+  color: var(--heading);
+}
+p { margin: 0 0 12px; }
+ul, ol { margin: 0 0 14px; padding-left: 22px; }
+li { margin-bottom: 5px; }
+
+/* Code & Kbd */
+code {
+  font-family: "Cascadia Code", "Consolas", monospace;
+  font-size: 0.9em;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  padding: 1px 6px;
+  border-radius: 5px;
+  color: var(--accent-2);
+}
+.code-wrap {
+  position: relative;
+  margin: 12px 0 16px;
+}
+pre {
+  margin: 0;
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px 16px;
+  overflow-x: auto;
+  font-family: "Cascadia Code", "Consolas", monospace;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text);
+}
+pre code {
+  background: none;
+  border: none;
+  padding: 0;
+  color: inherit;
+  font-size: inherit;
+}
+.copy-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  border-radius: 6px;
+  padding: 3px 9px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.copy-btn:hover { border-color: var(--accent); }
+.copy-btn.copied { border-color: var(--ok); color: var(--ok); }
+
+kbd {
+  font-family: "Cascadia Code", "Consolas", monospace;
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--surface-3);
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  padding: 1px 6px;
+  color: var(--heading);
+  white-space: nowrap;
+}
+
+/* Tables */
+.table-wrap {
+  overflow-x: auto;
+  margin: 12px 0 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.8px;
+}
+th, td {
+  padding: 9px 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+th {
+  background: var(--surface-2);
+  color: var(--heading);
+  font-weight: 700;
+  white-space: nowrap;
+}
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: rgba(148, 163, 184, 0.05); }
+
+/* Callouts */
+.callout {
+  border-radius: 10px;
+  padding: 13px 16px;
+  margin: 14px 0 16px;
+  border: 1px solid var(--border);
+  border-left-width: 4px;
+  background: var(--surface-2);
+  break-inside: avoid;
+}
+.callout-title {
+  font-weight: 700;
+  font-size: 14px;
+  margin-bottom: 4px;
+  color: var(--heading);
+}
+.callout-info { border-left-color: var(--accent-2); background: var(--accent-2-soft); }
+.callout-tip { border-left-color: var(--ok); background: var(--ok-soft); }
+.callout-warn { border-left-color: var(--warn); background: var(--warn-soft); }
+.callout-danger { border-left-color: var(--err); background: var(--err-soft); }
+
+/* SVG Diagrams */
+.diagram-card {
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+  margin: 14px 0 18px;
+  break-inside: avoid;
+}
+.diagram-card svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.diagram-caption {
+  font-size: 12.5px;
+  color: var(--muted);
+  margin-top: 8px;
+  text-align: center;
+}
+
+/* Details */
+details {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+  padding: 10px 14px;
+  margin: 12px 0 16px;
+}
+summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--heading);
+  user-select: none;
+}
+details[open] summary { margin-bottom: 10px; color: var(--accent); }
+
+/* Interactive Checklists */
+.checklist-card {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px 16px;
+  margin: 12px 0 18px;
+  break-inside: avoid;
+}
+.checklist-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.checklist-title { font-weight: 700; color: var(--heading); }
+.checklist { list-style: none; padding: 0; margin: 0; }
+.checklist li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 6px 4px;
+  border-bottom: 1px dashed var(--border);
+}
+.checklist li:last-child { border-bottom: none; }
+.checklist input[type="checkbox"] {
+  margin-top: 4px;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--ok);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.checklist label { cursor: pointer; flex: 1; }
+.checklist input:checked + label {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+
+/* Grid cards */
+.grid-2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 14px;
+  margin: 12px 0 16px;
+}
+.mini-card {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 13px 15px;
+  break-inside: avoid;
+}
+.mini-card h4 { margin-top: 0; color: var(--accent); }
+
+/* Footer */
+.suite-footer {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 18px 22px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+.suite-links { display: flex; flex-wrap: wrap; gap: 10px; }
+.suite-links a {
+  color: var(--accent-2);
+  text-decoration: none;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  padding: 5px 11px;
+  border-radius: 8px;
+}
+.suite-links a:hover { border-color: var(--accent-2); }
+
+mark.hl {
+  background: var(--accent);
+  color: #0b0f17;
+  padding: 0 2px;
+  border-radius: 3px;
+}
+
+@media (max-width: 960px) {
+  .menu-btn { display: inline-flex; }
+  .sidebar {
+    position: fixed;
+    left: -310px;
+    top: var(--toolbar-h);
+    z-index: 55;
+    transition: left 0.2s ease;
+    box-shadow: var(--shadow);
+  }
+  .sidebar.open { left: 0; }
+  .content-wrap { padding: 20px 16px 48px; }
+}
+
+@media print {
+  @page { size: A4; margin: 14mm 14mm 16mm 14mm; }
+  html, body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    font-size: 10.5pt;
+    line-height: 1.48;
+  }
+  :root, html[data-theme="light"] {
+    --bg: #ffffff;
+    --surface: #ffffff;
+    --surface-2: #f8fafc;
+    --surface-3: #e2e8f0;
+    --border: #cbd5e1;
+    --text: #0f172a;
+    --muted: #334155;
+    --heading: #020617;
+    --accent: #b45309;
+    --accent-2: #0369a1;
+    --code-bg: #f8fafc;
+  }
+  .topbar, .sidebar, .copy-btn, .reset-checklist-btn { display: none !important; }
+  .layout { display: block; }
+  .content-wrap { padding: 0; }
+  .content { max-width: 100%; }
+  section.chapter, .hero, .suite-footer {
+    box-shadow: none !important;
+    border-color: #cbd5e1 !important;
+    page-break-inside: auto;
+    margin-bottom: 14px;
+    padding: 14px 16px;
+  }
+  section.chapter.search-hidden { display: block !important; }
+  h2, h3, h4 { break-after: avoid; }
+  .callout, .diagram-card, .mini-card, .checklist-card, tr { break-inside: avoid; }
+  .table-wrap { overflow: visible !important; }
+  table { table-layout: auto; width: 100%; font-size: 9.2pt; }
+  th, td { white-space: normal !important; overflow-wrap: anywhere; word-break: break-word; padding: 6px 8px; }
+  code { overflow-wrap: anywhere; word-break: break-word; }
+  pre { white-space: pre-wrap; word-break: break-word; }
+}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <button class="btn menu-btn" id="menuBtn" type="button" aria-label="Inhaltsverzeichnis öffnen">☰ Inhalt</button>
+    <span class="brand-suite">StageAudio Suite</span>
+    <span class="brand-title">StagePlayer Pro — Handbuch</span>
+    <span class="brand-ver">v2.0.0</span>
+  </div>
+  <div class="toolbar-actions">
+    <button class="btn" id="toggleDetailsBtn" type="button">Alle Details öffnen</button>
+    <button class="btn" id="themeBtn" type="button">☀ Hell / Dunkel</button>
+    <button class="btn btn-accent" id="printBtn" type="button">🖨 Drucken / PDF</button>
+  </div>
+</header>
+
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <div class="search-box">
+      <input class="search-input" id="searchInput" type="search" placeholder="Suchen... (Strg+K oder /)" autocomplete="off">
+      <button class="search-clear" id="searchClear" type="button" title="Suche leeren (Esc)">×</button>
+    </div>
+    <div class="search-meta" id="searchMeta">13 Kapitel · Offline-Referenz</div>
+    <ul class="toc-list" id="tocList">
+      <li><a class="toc-link" href="#kap1">1. Überblick &amp; Bühnen-Architektur</a></li>
+      <li><a class="toc-link" href="#kap2">2. Installation, Erststart &amp; Dateien</a></li>
+      <li><a class="toc-link" href="#kap3">3. Benutzeroberfläche &amp; Setup-Menü</a></li>
+      <li><a class="toc-link" href="#kap4">4. Audio- &amp; MIDI-Engine</a></li>
+      <li><a class="toc-link" href="#kap5">5. Bibliothek, Playlists &amp; Bühnen-Schutz</a></li>
+      <li><a class="toc-link" href="#kap6">6. MIDI-Steuerung &amp; BandHelper</a></li>
+      <li><a class="toc-link" href="#kap7">7. Timeline, Beats &amp; StageLight-Bridge</a></li>
+      <li><a class="toc-link" href="#kap8">8. Behringer WING Rack (Direct OSC)</a></li>
+      <li><a class="toc-link" href="#kap9">9. Tablet-/Handy Web-Remote (:8080)</a></li>
+      <li><a class="toc-link" href="#kap10">10. Redundanz, Life-Sign &amp; RAM-Preload</a></li>
+      <li><a class="toc-link" href="#kap11">11. Show-Check, Bühnentest &amp; Blackbox</a></li>
+      <li><a class="toc-link" href="#kap12">12. Shortcuts, Ports &amp; JSON-Schemas</a></li>
+      <li><a class="toc-link" href="#kap13">13. Bühnen-Checklisten &amp; Hilfe</a></li>
+    </ul>
+  </aside>
+
+  <main class="content-wrap">
+    <div class="content">
+      <div class="hero">
+        <h1>StagePlayer Pro v2.0.0 — Band- &amp; Techniker-Handbuch</h1>
+        <p>Vollständige Referenz für unseren Multi-Track-Audio-, MIDI-, Licht- und Behringer-WING-Live-Player auf Windows. Enthält alle Dialoge, Shortcuts, Ports, Dateiformate sowie die komplette WING-OSC-Einrichtungsanleitung.</p>
+        <div class="meta-pills">
+          <span class="pill pill-amber">StagePlayer Pro v2.0.0</span>
+          <span class="pill pill-cyan">ASIO / WASAPI · 24 Audio / 12 MIDI</span>
+          <span class="pill pill-green">StageLight WS :8090</span>
+          <span class="pill pill-amber">Behringer WING OSC :2223</span>
+          <span class="pill pill-cyan">Web-Remote :8080 · Redundanz :45454</span>
+        </div>
+      </div>
+
+      <!-- Kapitel 1 -->
+      <section class="chapter" id="kap1">
+        <h2><span class="chap-num">1</span> Überblick &amp; Gesamt-Bühnenarchitektur</h2>
+        <p><strong>StagePlayer Pro</strong> (<code>StagePlayerPro.exe</code>, Hersteller <code>StageAudio</code>) ist unsere erweiterte Live-Zentrale auf Basis von C++20 und JUCE 8.0.6. Während der klassische <em>StagePlayer STD</em> bewusst eine reine Audio-/MIDI-Version bleibt, bündelt StagePlayer Pro zusätzlich die direkte <strong>StageLight-WebSocket-Bridge</strong>, die automatische <strong>Click-Beat-Analyse</strong>, die visuelle <strong>Licht- &amp; WING-Timeline</strong> sowie die <strong>direkte UDP-OSC-Steuerung des Behringer WING Rack</strong> ohne FX-MIDI-Umweg.</p>
+
+        <div class="callout callout-info">
+          <div class="callout-title">Abgrenzung in unserer StageAudio Suite</div>
+          <ul>
+            <li><strong>StagePlayer Pro (v2.0.0):</strong> Haupt-Showplayer auf dem Live-PC (Audio-Mehrspur, MIDI, Timeline, Licht-Cues, WING-OSC, Web-Remote, Master/Backup-Redundanz).</li>
+            <li><strong>StageLight (v1.0.0):</strong> System-Tray DMX-Lichtcontroller am FX5 USB-DMX auf Port <code>8090</code> (empfängt Transport, Beat-Sync &amp; Szenen von StagePlayer Pro).</li>
+            <li><strong>StageSync (v1.0.0):</strong> 3-2-1-Synchronisation unserer Songs, Show-Bibliothek, <code>beats.json</code>/<code>lights.json</code>/<code>wing.json</code> und StageLight-Configs auf Backup-PC, USB-SSD und Cloud.</li>
+          </ul>
+        </div>
+
+        <div class="diagram-card">
+          <svg viewBox="0 0 920 340" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Gesamt-Bühnenarchitektur StagePlayer Pro">
+            <rect x="0" y="0" width="920" height="340" rx="10" fill="none"/>
+            <!-- Inputs left -->
+            <rect x="18" y="34" width="175" height="64" rx="8" fill="#1a2333" stroke="#38bdf8" stroke-width="1.6"/>
+            <text x="105" y="60" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">BandHelper / iPad</text>
+            <text x="105" y="80" text-anchor="middle" fill="#94a3b8" font-size="11">MSB CC#0 · LSB CC#32 · PC</text>
+
+            <rect x="18" y="128" width="175" height="64" rx="8" fill="#1a2333" stroke="#38bdf8" stroke-width="1.6"/>
+            <text x="105" y="154" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">Drums / MIDI-Pads</text>
+            <text x="105" y="174" text-anchor="middle" fill="#94a3b8" font-size="11">Start / 2× Stopp (5 s)</text>
+
+            <rect x="18" y="222" width="175" height="74" rx="8" fill="#1a2333" stroke="#10b981" stroke-width="1.6"/>
+            <text x="105" y="248" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">Tablet Web-Remote</text>
+            <text x="105" y="267" text-anchor="middle" fill="#10b981" font-size="11">HTTP / WS Port 8080</text>
+            <text x="105" y="283" text-anchor="middle" fill="#94a3b8" font-size="10.5">QR-Code · 25 Hz Meter</text>
+
+            <!-- Center StagePlayer Pro -->
+            <rect x="275" y="42" width="320" height="252" rx="12" fill="#131a26" stroke="#f59e0b" stroke-width="2.4"/>
+            <text x="435" y="72" text-anchor="middle" fill="#f59e0b" font-size="17" font-weight="800">STAGEPLAYER PRO v2.0.0</text>
+            <text x="435" y="92" text-anchor="middle" fill="#94a3b8" font-size="11.5">Haupt-PC (Master) · Echtzeit-Audio + Timeline</text>
+
+            <rect x="297" y="110" width="276" height="40" rx="6" fill="#1a2333" stroke="#253248"/>
+            <text x="435" y="134" text-anchor="middle" fill="#e2e8f0" font-size="12">ASIO / WASAPI Engine (48 kHz · WSOLA 50–150%)</text>
+
+            <rect x="297" y="160" width="276" height="40" rx="6" fill="#1a2333" stroke="#253248"/>
+            <text x="435" y="184" text-anchor="middle" fill="#e2e8f0" font-size="12">beats.json · lights.json · wing.json · Library</text>
+
+            <rect x="297" y="210" width="276" height="64" rx="6" fill="#1a2333" stroke="#253248"/>
+            <text x="435" y="232" text-anchor="middle" fill="#38bdf8" font-size="12" font-weight="700">Hardware-Watchdog · Limiter · Blackbox-Log</text>
+            <text x="435" y="251" text-anchor="middle" fill="#94a3b8" font-size="11">Live-Lock · MMCSS Pro Audio · 1 kHz Life-Sign</text>
+
+            <!-- Outputs right -->
+            <rect x="680" y="22" width="222" height="64" rx="8" fill="#1a2333" stroke="#10b981" stroke-width="1.6"/>
+            <text x="791" y="47" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">Audio Out 1–8 (ASIO)</text>
+            <text x="791" y="66" text-anchor="middle" fill="#94a3b8" font-size="11">Click · Bass · Backing · Havarie</text>
+
+            <rect x="680" y="100" width="222" height="64" rx="8" fill="#1a2333" stroke="#38bdf8" stroke-width="1.6"/>
+            <text x="791" y="125" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">StageLight (DMX-Bridge)</text>
+            <text x="791" y="144" text-anchor="middle" fill="#38bdf8" font-size="11">ws://127.0.0.1:8090/ws/stageplayer</text>
+
+            <rect x="680" y="178" width="222" height="68" rx="8" fill="#1a2333" stroke="#a78bfa" stroke-width="1.6"/>
+            <text x="791" y="203" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">Behringer WING Rack</text>
+            <text x="791" y="221" text-anchor="middle" fill="#a78bfa" font-size="11">UDP OSC 2223 · Discovery 2222</text>
+            <text x="791" y="236" text-anchor="middle" fill="#94a3b8" font-size="10.5">Delay · MG1/2 · +4 dB Bus 14+15</text>
+
+            <rect x="680" y="260" width="222" height="60" rx="8" fill="#1a2333" stroke="#f59e0b" stroke-width="1.6"/>
+            <text x="791" y="284" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">Backup-PC / Switcher</text>
+            <text x="791" y="303" text-anchor="middle" fill="#f59e0b" font-size="11">UDP 45454 (50 ms) + 1 kHz Life-Sign</text>
+
+            <!-- Connectors -->
+            <line x1="193" y1="66" x2="275" y2="105" stroke="#38bdf8" stroke-width="2"/>
+            <line x1="193" y1="160" x2="275" y2="160" stroke="#38bdf8" stroke-width="2"/>
+            <line x1="193" y1="259" x2="275" y2="225" stroke="#10b981" stroke-width="2"/>
+
+            <line x1="595" y1="90" x2="680" y2="54" stroke="#10b981" stroke-width="2"/>
+            <line x1="595" y1="138" x2="680" y2="132" stroke="#38bdf8" stroke-width="2"/>
+            <line x1="595" y1="195" x2="680" y2="212" stroke="#a78bfa" stroke-width="2"/>
+            <line x1="595" y1="250" x2="680" y2="290" stroke="#f59e0b" stroke-width="2"/>
+          </svg>
+          <div class="diagram-caption">Abbildung 1: Signal-, Netzwerk- und Steuerungsfluss rund um StagePlayer Pro im Live-Setup.</div>
+        </div>
+      </section>
+
+      <!-- Kapitel 2 -->
+      <section class="chapter" id="kap2">
+        <h2><span class="chap-num">2</span> Installation, Erststart &amp; Dateisystem</h2>
+
+        <h3>Installation &amp; Windows SmartScreen</h3>
+        <ul>
+          <li><strong>Windows-Installer (empfohlen):</strong> <code>StagePlayerPro_Setup_v2.0.0.exe</code> ausführen (x64, Inno Setup, erfordert keine zwingenden Admin-Rechte dank <code>PrivilegesRequired=lowest</code>). Standard-Zielpfad: <code>%LOCALAPPDATA%\Programs\StageAudio\StagePlayerPro</code> bzw. <code>C:\Program Files\StageAudio\StagePlayerPro</code>. Startmenü-Gruppe: <code>StageAudio\StagePlayer Pro</code> (inkl. Link auf Handbuch, Schnellstart und WING-PDF).</li>
+          <li><strong>SmartScreen-Hinweis:</strong> Da die Band-Pakete nicht kostenpflichtig code-signiert sind, erscheint beim ersten Start evtl. <em>„Der Computer wurde durch Windows geschützt / Unbekannter Herausgeber“</em> → auf <strong>Weitere Informationen</strong> → <strong>Trotzdem ausführen</strong> klicken.</li>
+          <li><strong>Portable-Version:</strong> <code>StagePlayerPro_v2.0.0_Windows_Portable.zip</code> entpacken und <code>StagePlayerPro.exe</code> direkt starten.</li>
+          <li><strong>Einzelinstanz-Sperre:</strong> StagePlayer Pro erlaubt immer nur <strong>eine</strong> laufende Instanz gleichzeitig.</li>
+        </ul>
+
+        <h3>Automatische Trennung: Lokale Hardware vs. Portable Show-Daten</h3>
+        <p>StagePlayer Pro trennt konsequent zwischen rechnergebundener Hardware-Konfiguration und transportablen Band-/Show-Daten. Existiert beim allerersten Start noch keine <code>StagePlayerPro\config.json</code>, übernimmt die App automatisch eine vorhandene Konfiguration aus <code>%APPDATA%\StagePlayer\config.json</code>.</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Speicherort</th>
+                <th>Datei(en)</th>
+                <th>Inhalt &amp; Zweck</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>%APPDATA%\StagePlayerPro\</code></td>
+                <td><code>config.json</code><br><code>config.bak.json</code></td>
+                <td><strong>Lokale Hardware-Config (v4):</strong> Audio-Interface, Samplerate, Puffer, Kanal-Routing, MIDI-Ports, StageLight-Host/Port/Vorlauf, WING-IP/Port/Slot, Web-Remote-Port, Redundanz-Rolle, Laufzeit-Optionen, Zoom &amp; Theme.</td>
+              </tr>
+              <tr>
+                <td><code>&lt;Songs-Hauptordner&gt;\</code><br><small>(Standard: <code>C:\Daten\Live System\Stageplayer\Songs</code>)</small></td>
+                <td><code>stageplayer_library.json</code><br><code>stageplayer_library.bak.json</code></td>
+                <td><strong>Portable Show-Datei (v4):</strong> Spur-Definitionen, alle Playlists &amp; Runden, feste Song-IDs, Pro-Song-Trims, Tempi, IN/OUT-Cues, Wechselmodi &amp; BandHelper-MIDI-Zuweisungen. Wandert beim Kopieren oder über StageSync automatisch mit.</td>
+              </tr>
+              <tr>
+                <td><code>&lt;Songs-Hauptordner&gt;\&lt;Song-Ordner&gt;\</code></td>
+                <td><code>beats.json</code><br><code>lights.json</code><br><code>wing.json</code></td>
+                <td><strong>Pro-Song Pro-Dateien:</strong> Takt-/Beat-Karte inkl. lokalem BPM pro Beat, Licht-Cue-Timeline für StageLight sowie Delay-Notenwert + FX-Cues für das Behringer WING Rack.</td>
+              </tr>
+              <tr>
+                <td><code>%APPDATA%\StagePlayerPro\logs\</code></td>
+                <td><code>stageplayer_*.log</code></td>
+                <td>Asynchron geschriebenes Blackbox-Log (automatische Rotation, behält die 14 neuesten Log-Dateien).</td>
+              </tr>
+              <tr>
+                <td><code>%APPDATA%\StagePlayerPro\crashes\</code></td>
+                <td><code>*.dmp</code>, <code>last_crash.txt</code></td>
+                <td>Minidumps bei Absturz + <code>session_running.marker</code> im AppData-Ordner zur Stromausfall-Erkennung.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="callout callout-tip">
+          <div class="callout-title">Absturz- und Stromausfallschutz beim Speichern</div>
+          Jede JSON-Datei wird zuerst in eine <code>*.tmp</code>-Datei geschrieben, die vorherige Version als <code>*.bak.json</code> gesichert und erst dann atomar ersetzt. Ist eine Hauptdatei nach einem Stromausfall beschädigt, lädt StagePlayer Pro beim Start automatisch die zugehörige <code>.bak.json</code>.
+        </div>
+      </section>
+
+      <!-- Kapitel 3 -->
+      <section class="chapter" id="kap3">
+        <h2><span class="chap-num">3</span> Benutzeroberfläche &amp; Setup-Menü</h2>
+        <p>Das Hauptfenster startet standardmäßig in <code>1360 × 860 px</code> (skalierbar von <code>900 × 620</code> bis <code>4096 × 2560 px</code>). Alle Bereiche zwischen Sidebar, Transport, Wellenform und Mixer lassen sich über verschiebbare Splitter an den Monitor anpassen.</p>
+
+        <div class="diagram-card">
+          <svg viewBox="0 0 920 430" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="UI-Zonen StagePlayer Pro">
+            <!-- Outer Frame -->
+            <rect x="8" y="8" width="904" height="414" rx="10" fill="#0d131d" stroke="#334155" stroke-width="2"/>
+            <!-- Top Header -->
+            <rect x="16" y="16" width="888" height="42" rx="6" fill="#1a2333" stroke="#253248"/>
+            <text x="30" y="42" fill="#f8fafc" font-size="14" font-weight="800">STAGEPLAYER</text>
+            <rect x="134" y="26" width="38" height="20" rx="4" fill="#f59e0b"/>
+            <text x="153" y="40" text-anchor="middle" fill="#0b0f17" font-size="11" font-weight="800">PRO</text>
+            <rect x="330" y="25" width="215" height="22" rx="11" fill="#131a26" stroke="#10b981"/>
+            <text x="437" y="40" text-anchor="middle" fill="#10b981" font-size="11">● ASIO • 48 kHz / 256 smp</text>
+            <rect x="554" y="25" width="66" height="22" rx="11" fill="#131a26" stroke="#38bdf8"/>
+            <text x="587" y="40" text-anchor="middle" fill="#38bdf8" font-size="11">MIDI-IN</text>
+            <rect x="630" y="25" width="74" height="22" rx="6" fill="#202c40" stroke="#f59e0b"/>
+            <text x="667" y="40" text-anchor="middle" fill="#f59e0b" font-size="11" font-weight="700">Live-Lock</text>
+            <rect x="710" y="25" width="84" height="22" rx="6" fill="#202c40" stroke="#10b981"/>
+            <text x="752" y="40" text-anchor="middle" fill="#10b981" font-size="11">Show-Check</text>
+            <rect x="800" y="25" width="52" height="22" rx="6" fill="#202c40" stroke="#38bdf8"/>
+            <text x="826" y="40" text-anchor="middle" fill="#38bdf8" font-size="11">Web</text>
+            <rect x="857" y="25" width="42" height="22" rx="6" fill="#202c40" stroke="#64748b"/>
+            <text x="878" y="40" text-anchor="middle" fill="#e2e8f0" font-size="11">Setup▾</text>
+
+            <!-- Sidebar -->
+            <rect x="16" y="66" width="225" height="320" rx="6" fill="#131a26" stroke="#253248"/>
+            <text x="28" y="88" fill="#38bdf8" font-size="12" font-weight="700">Bibliothek | Playlist</text>
+            <text x="28" y="108" fill="#94a3b8" font-size="11">Hauptordner... | ↻ | Einzelsong...</text>
+            <rect x="26" y="120" width="205" height="24" rx="4" fill="#0b0f17" stroke="#253248"/>
+            <text x="34" y="136" fill="#64748b" font-size="11">Song oder Runde suchen...</text>
+            <rect x="26" y="152" width="205" height="190" rx="4" fill="#0b0f17" stroke="#253248"/>
+            <text x="34" y="172" fill="#f8fafc" font-size="11.5" font-weight="700">01 Summer of 69  [NÄCHSTER]</text>
+            <text x="34" y="196" fill="#cbd5e1" font-size="11.5">02 Medley 80er  [SPERRE] [CUE]</text>
+            <text x="34" y="220" fill="#f59e0b" font-size="11">━━ RUNDE 1 ━━</text>
+            <text x="34" y="244" fill="#cbd5e1" font-size="11.5">03 Gute Laune  [QUEUE] [MIDI]</text>
+            <text x="34" y="268" fill="#cbd5e1" font-size="11.5">04 Finale Mix  [95%]</text>
+            <rect x="26" y="350" width="98" height="26" rx="5" fill="#1a2333" stroke="#334155"/>
+            <text x="75" y="367" text-anchor="middle" fill="#e2e8f0" font-size="11">◀ Zurück</text>
+            <rect x="133" y="350" width="98" height="26" rx="5" fill="#1a2333" stroke="#334155"/>
+            <text x="182" y="367" text-anchor="middle" fill="#e2e8f0" font-size="11">Weiter ▶</text>
+
+            <!-- Transport Header -->
+            <rect x="250" y="66" width="654" height="84" rx="6" fill="#131a26" stroke="#253248"/>
+            <text x="264" y="88" fill="#f8fafc" font-size="15" font-weight="700">01 Summer of 69</text>
+            <text x="264" y="105" fill="#94a3b8" font-size="11">4/4 Audio • 3/3 MIDI • BEREIT  |  Tempo 100.0% · IN · OUT · Song-Mix ▾ · MIDI Panic</text>
+            <text x="595" y="96" fill="#10b981" font-size="16" font-weight="700">00:00</text>
+            <text x="652" y="96" fill="#94a3b8" font-size="13">-03:42</text>
+            <rect x="708" y="76" width="88" height="36" rx="6" fill="#0b291e" stroke="#10b981" stroke-width="1.8"/>
+            <text x="752" y="99" text-anchor="middle" fill="#10b981" font-size="13" font-weight="800">START</text>
+            <rect x="802" y="76" width="92" height="36" rx="6" fill="#2c1115" stroke="#ef4444" stroke-width="1.8"/>
+            <text x="848" y="99" text-anchor="middle" fill="#ef4444" font-size="12.5" font-weight="800">STOPP (00:00)</text>
+            <text x="264" y="136" fill="#38bdf8" font-size="11">Wechsel: [nach Stopp (Queue) ▾]  |  Nächster Song-Banner (bei Queue)</text>
+
+            <!-- Timeline Waveform + Licht + WING -->
+            <rect x="250" y="158" width="654" height="122" rx="6" fill="#131a26" stroke="#253248"/>
+            <text x="262" y="176" fill="#e2e8f0" font-size="11.5" font-weight="700">▾ Wellenform  [Zoom 1x–1500x]  [Folgen]  [● Licht-Rec]  [Snap]  [Licht-Bar]</text>
+            <rect x="260" y="184" width="634" height="44" rx="4" fill="#080c13" stroke="#1e293b"/>
+            <polyline points="265,206 290,192 315,218 340,190 365,220 390,194 420,216 460,188 500,222 540,192 590,214 650,190 710,220 770,195 830,212 885,206" fill="none" stroke="#38bdf8" stroke-width="1.8"/>
+            <line x1="330" y1="184" x2="330" y2="274" stroke="#38bdf8" stroke-dasharray="3,2"/>
+            <text x="334" y="196" fill="#38bdf8" font-size="10">T1</text>
+            <line x1="470" y1="184" x2="470" y2="274" stroke="#f59e0b" stroke-width="1.5"/>
+            <rect x="260" y="232" width="634" height="20" rx="3" fill="#1f180b" stroke="#f59e0b"/>
+            <text x="266" y="246" fill="#f59e0b" font-size="10.5" font-weight="700">Licht (3): [Gold Verse]   [Blue Build]   [Refrain Chase]</text>
+            <rect x="260" y="255" width="634" height="20" rx="3" fill="#19132a" stroke="#a78bfa"/>
+            <text x="266" y="269" fill="#a78bfa" font-size="10.5" font-weight="700">WING FX (2): [MG1 FX]   [+4dB Bus 14+15]</text>
+
+            <!-- Track Mixer -->
+            <rect x="250" y="288" width="654" height="98" rx="6" fill="#131a26" stroke="#253248"/>
+            <text x="262" y="307" fill="#e2e8f0" font-size="12" font-weight="700">Audiospuren (+ Audiospur · Bühne Out 1–8 · Test-Mix Out 1/2) &amp; MIDI-Spuren</text>
+            <rect x="262" y="316" width="630" height="26" rx="4" fill="#1a2333"/>
+            <text x="272" y="333" fill="#e2e8f0" font-size="11">1. Click/Cue [ST] [Out 1/2] ▬▬▬▬▬▬ 0.0 dB  [M] [S]</text>
+            <rect x="262" y="348" width="630" height="26" rx="4" fill="#1a2333"/>
+            <text x="272" y="365" fill="#e2e8f0" font-size="11">2. Bass [ST] [Out 3/4] ▬▬▬▬▬▬ 0.0 dB  [M] [S]   |   3. Backing [Out 5/6]   |   4. Havarie [Out 7/8]</text>
+
+            <!-- Footer -->
+            <rect x="16" y="392" width="888" height="22" rx="4" fill="#1a2333"/>
+            <text x="28" y="407" fill="#94a3b8" font-size="11">Bereit.</text>
+            <text x="892" y="407" text-anchor="end" fill="#10b981" font-size="11" font-weight="700">CPU 2%  |  XRUN: 0  |  LIM  |  GUARD</text>
+          </svg>
+          <div class="diagram-caption">Abbildung 2: Die fünf Hauptzonen von StagePlayer Pro (Header, Sidebar, Transport, Timeline inkl. Licht/WING, Mixer &amp; Diagnose-Footer).</div>
+        </div>
+
+        <h3>Header-Leiste, Warnbanner &amp; Diagnose-Footer</h3>
+        <ul>
+          <li><strong>Status-Pills:</strong> Audio-Treiber/Gerät/Samplerate/Puffergröße (grün = aktiv, rot = inaktiv) und <code>MIDI-IN</code> (leuchtet cyan bei eingehendem MIDI).</li>
+          <li><strong>Rechte Header-Buttons:</strong> <code>Live-Lock</code> (bernsteinfarben <code>Live-Lock: EIN</code> wenn aktiv), <code>Show-Check</code> (<code>OK</code> / <code>Warn.</code> / <code>Fehler</code>), <code>Web-Remote</code> (zeigt verbundene Tablets oder IP:Port) und <code>Setup ▾</code>.</li>
+          <li><strong>Optionale Banner:</strong> Bei aktiver Redundanz erscheint ein Statusband inkl. Schnell-Button (<code>JETZT ÜBERNEHMEN</code> / <code>Zurück in Standby</code> / <code>Master wieder aktivieren</code>). Bei abgetrenntem Audio- oder MIDI-Gerät warnt der Watchdog per Banner inkl. <code>Jetzt prüfen</code>.</li>
+          <li><strong>Footer-Pills (rechts unten):</strong> <code>CPU &lt;n&gt;%</code>, <code>XRUN: &lt;n&gt;</code>, <code>LIM</code> / <code>LIM AUS</code> / <code>CLIP</code> und <code>GUARD</code> / <code>SLEEP!</code>. Ein <strong>Linksklick</strong> öffnet direkt das Blackbox- &amp; Diagnosefenster, ein <strong>Rechtsklick</strong> setzt XRun- und Clip-Zähler auf 0 zurück.</li>
+        </ul>
+
+        <h3>Vollständige Übersicht: Menü <code>Setup ▾</code></h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Menüpunkt</th>
+                <th>Funktion</th>
+                <th>Im Live-Lock</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><code>Audio-Interface &amp; Ausgänge...</code></td><td>ASIO/WASAPI-Gerät, Samplerate, Puffergröße und Hardware-Ausgänge wählen</td><td><span class="pill pill-red">Gesperrt</span></td></tr>
+              <tr><td><code>Hardware-Profile (WING / XR18)...</code></td><td>Komplette Hardware-Presets speichern, per 1 Klick wechseln &amp; vor Überschreiben schützen</td><td><span class="pill pill-red">Gesperrt</span></td></tr>
+              <tr><td><code>MIDI &amp; Learn... (Schnittstellen &amp; Steuerung)</code></td><td>MIDI-Eingangsports, MIDI-Learn-Taster und BandHelper Bank+PC einstellen</td><td><span class="pill pill-red">Gesperrt</span></td></tr>
+              <tr><td><code>MIDI-Übersichtsliste (Belegungen &amp; Konflikte)</code></td><td>Alle Songs, Bank+PC/IDs und Duplikat-Prüfung auf einen Blick</td><td><span class="pill pill-green">Frei</span></td></tr>
+              <tr><td><code>Show-Check &amp; Song-Datenbank...</code></td><td>Bibliotheks-Integritätsprüfung &amp; Bühnentest (Pilotton + MIDI-Dry-Run)</td><td><span class="pill pill-green">Frei (Test eingeschränkt)</span></td></tr>
+              <tr><td><code>Bühnentest (Pilotton &amp; MIDI-In Monitor)...</code></td><td>Direktsprung in Tab 2 des Show-Checks (1-kHz-Pilotton &amp; MIDI-In-Log)</td><td><span class="pill pill-red">Gesperrt</span></td></tr>
+              <tr><td><code>Show-Log &amp; Echtzeit-Diagnose (Blackbox)...</code></td><td>Energie-/Standby-Schutz, MMCSS, Limiter, Hardware-Watchdog &amp; Logs</td><td><span class="pill pill-green">Frei</span></td></tr>
+              <tr><td><code>Redundanz, Backup-Sync &amp; RAM-Preload...</code></td><td>Master/Backup-LAN-Sync, 1-kHz-Life-Sign und RAM-Budget-Preloader</td><td><span class="pill pill-red">Gesperrt</span></td></tr>
+              <tr><td><code>StageLight (DMX-Bridge)...</code></td><td>WebSocket-Verbindung (:8090), Latenz-Vorlauf, Click-Analyse &amp; Repertoire-Check</td><td><span class="pill pill-green">Status / Test</span></td></tr>
+              <tr><td><code>Behringer WING Rack (OSC)...</code></td><td>Auto-Discovery, FX-Slot-Scan, Delay-Notenwert, Mutegroups, +4 dB &amp; fx.mid</td><td><span class="pill pill-green">Status / Test</span></td></tr>
+              <tr><td><code>Live-Lock: Leertaste (Start/Stopp) aktiv</code></td><td>Erlaubt bzw. sperrt Transport per Leertaste während aktivem Live-Lock</td><td><span class="pill pill-red">Gesperrt</span></td></tr>
+              <tr><td><code>MIDI-Spuren &amp; MIDI-Bereich anzeigen (Optional)</code></td><td>Blendet den MIDI-Spurbereich im Mixer ein oder aus (<code>showMidiUi</code>)</td><td><span class="pill pill-green">Frei</span></td></tr>
+              <tr><td><code>Backup &amp; Show-Export ▸</code></td><td>Show-Daten oder Komplett-Backup exportieren/importieren, Ordner anzeigen</td><td><span class="pill pill-amber">Import gesperrt</span></td></tr>
+              <tr><td><code>UI-Skalierung (Zoom) ▸</code></td><td><code>75 %</code>, <code>85 %</code>, <code>90 %</code>, <code>100 % (Strg+0)</code>, <code>110 %</code>, <code>125 %</code></td><td><span class="pill pill-green">Frei</span></td></tr>
+              <tr><td><code>Design / Farbschema ▸</code></td><td>4 Themes: Bühne Dunkel + Helle Playlist (Standard), Kontrast-Sidebar, OLED Tiefschwarz, Studio Hell</td><td><span class="pill pill-green">Frei</span></td></tr>
+              <tr><td><code>Handbuch öffnen...</code></td><td>Öffnet dieses HTML-Handbuch direkt im Browser (<code>docs\StagePlayerPro_Handbuch.html</code>)</td><td><span class="pill pill-green">Frei</span></td></tr>
+              <tr><td><code>Über StagePlayer Pro...</code></td><td>Version, Hersteller und Build-Datum anzeigen</td><td><span class="pill pill-green">Frei</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Kapitel 4 -->
+      <section class="chapter" id="kap4">
+        <h2><span class="chap-num">4</span> Audio- &amp; MIDI-Engine</h2>
+
+        <h3>Spuren, Auto-Erkennung &amp; Dateiformate</h3>
+        <p>StagePlayer Pro unterstützt bis zu <strong>24 Audiospuren</strong>, <strong>12 MIDI-Spuren</strong> und <strong>64 physische Audio-Ausgänge</strong>. Audiodateien können bis zu ~45 Minuten bei 96 kHz lang sein. Beim Laden eines Song-Ordners sucht StagePlayer Pro in fester Reihenfolge nach <code>.wav</code>, <code>.mp3</code>, <code>.flac</code>, <code>.aiff</code>, <code>.aif</code> (Audio) sowie <code>.mid</code>, <code>.midi</code> (MIDI) — zuerst per exaktem Basisnamen, danach per Wortgrenzen-Treffer.</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Typ</th>
+                <th>Standard-Spur</th>
+                <th>Standard-Ausgang</th>
+                <th>Erkannte Dateinamen-Keywords</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td>Audio 1</td><td><strong>Click/Cue</strong></td><td><code>Out 1/2</code></td><td><code>click_cue</code>, <code>clickcue</code>, <code>klick_cue</code>, <code>klickcue</code>, <code>click</code>, <code>klick</code>, <code>cue</code>, <code>cues</code></td></tr>
+              <tr><td>Audio 2</td><td><strong>Bass</strong></td><td><code>Out 3/4</code></td><td><code>bass</code></td></tr>
+              <tr><td>Audio 3</td><td><strong>Backing</strong></td><td><code>Out 5/6</code></td><td><code>backing</code></td></tr>
+              <tr><td>Audio 4</td><td><strong>Havarie</strong></td><td><code>Out 7/8</code></td><td><code>havarie</code>, <code>playback</code></td></tr>
+              <tr><td>MIDI 1</td><td><strong>Tempo</strong></td><td>Port pro Spur</td><td><code>tempo</code></td></tr>
+              <tr><td>MIDI 2</td><td><strong>FX</strong></td><td>Port pro Spur</td><td><code>fx</code>, <code>x32</code> *(alternativ Direct OSC via <code>wing.json</code>)*</td></tr>
+              <tr><td>MIDI 3</td><td><strong>Licht</strong></td><td>Port pro Spur</td><td><code>light</code>, <code>licht</code> *(alternativ StageLight via <code>lights.json</code>)*</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>Über <code>+ Audiospur</code> und <code>+ MIDI-Spur</code> legst du eigene Zusatzspuren an (per Doppelklick auf den Spurnamen lassen sich Name, Mono/Stereo-Modus und Keywords bearbeiten). Mono-Spuren erkennen bei Stereo-Dateien automatisch einseitige L/R-Belegung oder summieren sauber <code>0.5 × (L+R)</code>; Stereo-Spuren mit Mono-Datei duplizieren Links auf Rechts.</p>
+
+        <h3>Pegel, Rampen, Soft-Limiter &amp; Time-Stretching (WSOLA)</h3>
+        <ul>
+          <li><strong>Routing-Presets:</strong> Im Mixer stehen <code>Bühne (Out 1–8)</code> (Spuren 1–4 getrennt auf Out 1/2, 3/4, 5/6, 7/8) und <code>Test-Mix (Out 1/2)</code> (alle Spuren summiert auf Stereo Out 1/2) zur Verfügung.</li>
+          <li><strong>Globaler Fader &amp; Song-Mix-Trim:</strong> Fader regeln von <code>-60,0 dB</code> (<code>Aus</code>) bis <code>+6,0 dB</code> (Doppelklick = <code>0,0 dB</code>). Über <code>Song-Mix ▾</code> am Transport-Header ergänzt du pro Song und Spur einen Trim von <code>-12,0 dB</code> bis <code>+12,0 dB</code> in 0,5-dB-Schritten (Gesamtbereich <code>-60 .. +18 dB</code>).</li>
+          <li><strong>Klickfreie Rampen &amp; Limiter:</strong> Lautstärke-, Mute- und Solo-Änderungen laufen über eine knacksfreie 4-ms-Rampe. Der zuschaltbare <strong>Output Soft-Limiter</strong> (Standard: EIN) fängt Pegelspitzen von <code>-0,8 dBFS</code> bis <code>-0,1 dBFS</code> weich ab und verhindert digitales Clipping.</li>
+          <li><strong>WSOLA Time-Stretching (50 % – 150 %):</strong> Verändert die Song-Geschwindigkeit pro Song in 0,5-%-Schritten ohne Tonhöhenveränderung. Für die Click-Spur und Mono-Spuren nutzt StagePlayer Pro halbierte Transienten-Grains (1024 statt 2048 Samples), damit der Klick scharf und perkussiv bleibt. Bei genau <code>100 %</code> läuft die Engine ohne Stretching (mit 4-Punkt-Hermite-Echtzeit-Resampling bei abweichender Datei-Samplerate). MIDI-Events skalieren automatisch exakt synchron mit.</li>
+          <li><strong>RAM-Cache &amp; MIDI-Out-Thread:</strong> Bis zu 512 Songs im LRU-RAM-Cache; der jeweils nächste Song wird automatisch im Hintergrund vorgeladen. Ein eigener High-Priority-MIDI-Thread (8192-Slot-Ringpuffer) sendet bei Stopp oder <code>MIDI Panic</code> gezielt <code>Note Off</code>, <code>CC #64 = 0</code> (Sustain Off) und <code>CC #123</code> (All Notes Off).</li>
+        </ul>
+
+        <h3>Hardware-Profile (Live WING vs. Zuhause XR18)</h3>
+        <div class="callout info">
+          <strong>Komplette Setup-Presets mit Auto-Erkennung &amp; Schreibschutz:</strong>
+          Über die Schaltfläche <code>Profil: ...</code> oben in der Kopfleiste (oder <code>Setup ▾ → Hardware-Profile (WING / XR18)...</code>) speicherst du beliebig viele eigenständige Hardware-Profile — z. B. <em>Live – WING</em> und <em>Zuhause – XR18</em>.
+          <ul>
+            <li><strong>Was umgeschaltet wird:</strong> Audio-Interface, Kanal-Routing, Fader, Mutes, MIDI-Ports/-Kanäle, MIDI-Remote-Eingänge, Life-Sign und WING-OSC-Einstellungen. Alle Show-Daten (Songs, Playlists, Cues, Song-Mix-Trims) bleiben völlig unberührt.</li>
+            <li><strong>Kein versehentliches Überschreiben:</strong> Wenn du zu Hause etwas umstellst, bleibt das gespeicherte Live-Profil unverändert (Abweichungen zeigt ein <code>*</code> am Button). Mit aktiviertem <strong>Schreibschutz</strong> lässt sich ein Profil gar nicht versehentlich überschreiben oder löschen.</li>
+            <li><strong>Auto-Erkennung beim Start:</strong> Ist beim Programmstart ein gespeichertes Interface (z. B. <em>WING USB Audio</em> oder <em>XR18</em>) angeschlossen, aktiviert StagePlayer Pro automatisch das passende Profil.</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- Kapitel 5 -->
+      <section class="chapter" id="kap5">
+        <h2><span class="chap-num">5</span> Bibliothek, Playlists, Runden &amp; Bühnen-Schutz</h2>
+
+        <h3>Feste Song-IDs &amp; 2-Fenster Playlist-Editor</h3>
+        <ul>
+          <li><strong>Feste Song-IDs:</strong> Führende Zahlen im Ordnernamen (z. B. <code>012_Gute Laune</code>) werden automatisch erkannt, können aber per Rechtsklick → <code>BandHelper Bank+PC / Feste Song-ID festlegen...</code> fest verankert werden. Beim Löschen oder Einfügen anderer Song-Ordner verschiebt sich keine einzige ID.</li>
+          <li><strong>2-Fenster Drag-&amp;-Drop-Editor (<code>Bearbeiten...</code> im Tab Playlist):</strong> Links liegt die Gesamtbibliothek inkl. Suche und ziehbarem <code>☰ Runden-Marke ziehen</code>-Badge; rechts deine aktive Gig-Playlist mit <code>+ Neu</code>, <code>Name</code>, <code>Löschen</code> und <code>+ Runde</code>. Jeder Playlist-Eintrag besitzt eine eindeutige interne UID — kommt derselbe Song zweimal im Set vor (Badge <code>2×</code>), leuchtet immer nur die tatsächlich aktive Position.</li>
+          <li><strong>Runden-Navigation:</strong> Runden-Marker (<code>━━ RUNDE 1 ━━</code>) erscheinen im Dropdown <code>Runde anspringen...</code> sowie als Schnell-Chips in der Tablet Web-Remote und werden bei <code>◀ Zurück</code> / <code>Weiter ▶</code> automatisch übersprungen.</li>
+        </ul>
+
+        <h3>Pro-Song Wechselmodus (<code>PlaybackSwitchMode</code>)</h3>
+        <p>Direkt im Transport-Header legst du pro Song (oder per <code>Aktuelle Option für ALLE Songs übernehmen</code>) fest, wie ein Songwechsel während laufender Wiedergabe reagiert:</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Modus</th>
+                <th>Badge</th>
+                <th>Verhalten beim Song-Klick / MIDI-Wahl während Wiedergabe</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><code>Im Lauf: Sofort</code></td><td>—</td><td>Stoppt den laufenden Song und lädt sofort den neuen Song.</td></tr>
+              <tr><td><code>nach Stopp (Queue)</code></td><td><span class="pill pill-cyan">QUEUE</span> / <span class="pill pill-green">NÄCHSTER</span></td><td>Reiht den gewünschten Song ein, lädt ihn sofort in den RAM-Cache vor und zeigt das Banner <em>„Nächster Song: ...“</em>. Beim Stopp oder Songende wechselt der Player nahtlos dorthin.</td></tr>
+              <tr><td><code>Im Lauf: Gesperrt</code></td><td><span class="pill pill-red">SPERRE</span></td><td>Blockiert jeden Songwechsel komplett, solange der aktuelle Song läuft.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Einheitlicher 5-Sekunden-Doppeltrigger-Stopp &amp; Live-Lock</h3>
+        <div class="callout callout-danger">
+          <div class="callout-title">Bühnen-Schutz gegen versehentliches Stoppen (immer aktiv in v2.0.0)</div>
+          <p>In StagePlayer Pro v2.0.0 wurden die früheren Modi A/B durch einen einheitlichen, immer aktiven Schutz abgelöst: Ein Start-Impuls (MIDI, Transport-Button, Leertaste) startet im Stopp sofort. <strong>Während der Wiedergabe</strong> schaltet der erste Stopp-Impuls (MIDI-Taster, <code>STOPP</code>-Klick oder im Live-Lock <code>Leertaste</code>/<code>Esc</code>) den Stopp zunächst nur für <strong>5,0 Sekunden scharf</strong> (rotes Countdown-Banner). Erst ein <strong>zweiter Druck innerhalb von 5 Sekunden</strong> stoppt den Song tatsächlich. Ein 250-ms-Prellschutz verhindert Fehlauslösungen durch prellende Drum-Pads.</p>
+        </div>
+
+        <div class="grid-2">
+          <div class="mini-card">
+            <h4>Im <code>Live-Lock: EIN</code> gesperrt</h4>
+            <ul>
+              <li>Setup-Dialoge (Audio, MIDI &amp; Learn, Bühnentest, Redundanz, Backup-Import)</li>
+              <li>Spur-Fader, Routing, Spurerstellung &amp; Löschen</li>
+              <li>Tempo-Slider, IN/OUT-Cues, Wechselmodus</li>
+              <li>Timeline-Scrubbing &amp; Licht-/WING-Cue-Bearbeitung</li>
+              <li>Bibliotheks-Ordnerwechsel &amp; Playlist-Editor</li>
+            </ul>
+          </div>
+          <div class="mini-card">
+            <h4>Im <code>Live-Lock: EIN</code> weiterhin bedienbar</h4>
+            <ul>
+              <li><code>START</code> &amp; <code>STOPP</code> (mit 5-s-Bestätigung)</li>
+              <li>Song-Auswahl (gemäß Wechselmodus) &amp; <code>Song-Mix ▾</code></li>
+              <li>Spur-<strong>Mute</strong> &amp; <strong>Solo</strong>, <code>MIDI Panic</code></li>
+              <li><code>Show-Check</code>, <code>Web-Remote</code>, <code>MIDI-Übersichtsliste</code></li>
+              <li>Entsperren per Rückfrage oder sofort per <kbd>Umschalt</kbd> + Klick auf <code>Live-Lock: EIN</code></li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- Kapitel 6 -->
+      <section class="chapter" id="kap6">
+        <h2><span class="chap-num">6</span> MIDI-Fernsteuerung &amp; BandHelper</h2>
+        <p>Unter <code>Setup ▾ → MIDI &amp; Learn...</code> trennt StagePlayer Pro sauber zwischen dem Steuer-Eingang (z. B. Drum-Pad-Interface für Start/Stopp) und dem Song-Auswahl-Eingang (z. B. iPad mit <strong>BandHelper</strong>).</p>
+
+        <h3>Die 6 MIDI-Learn-Ziele</h3>
+        <ul>
+          <li><strong>Start / Stopp 1 (Drums / Transport):</strong> Reagiert auf den Transport-Port.</li>
+          <li><strong>Start / Stopp 2 (BandHelper / CC, PC):</strong> Reagiert sowohl auf den Transport- als auch auf den Song-Select-Port.</li>
+          <li><strong>Havarie / Playback Mute-Toggle:</strong> Schaltet die Havarie-Spur blitzschnell stumm/laut.</li>
+          <li><strong>Vorheriger Song</strong> &amp; <strong>Nächster Song</strong>.</li>
+          <li><strong>Individueller Trigger (aktueller Song):</strong> Speichert einen songspezifischen MIDI-Trigger direkt in der Show-Bibliothek.</li>
+        </ul>
+
+        <h3>&gt; 128 Songs auf einem Kanal: BandHelper Bank + Program Change</h3>
+        <p>Standard-MIDI-Program-Change kennt nur Werte von <code>0..127</code>. Für größere Repertoires nutzt StagePlayer Pro Bank-Select-Kombinationen (im Modus <code>ProgramChangeWithBank</code>, BandHelper-Standard):</p>
+        <div class="code-wrap">
+          <pre><code>Song-ID = ((MSB &lt;&lt; 7) | LSB) * 128 + PC + 1
+
+Beispiel Bank 0: MSB (CC #0) = 0, LSB (CC #32) = 0, PC = 0  → ID 001
+Beispiel Bank 1: MSB (CC #0) = 0, LSB (CC #32) = 1, PC = 0  → ID 129</code></pre>
+        </div>
+        <p>Alternativ stehen <code>CcWithBank</code> (Standardwert bei Neuinstallation: Bank-CC #32 + Song-CC #20), <code>NoteWithBank</code> oder <code>Off</code> (nur individuelle Song-Trigger) bereit. Als Ziel wählst du zwischen <strong>Gesamtbibliothek (1..130+)</strong> und <strong>Aktive Playlist / Setlist</strong>.</p>
+        <p>In der <strong>MIDI-Übersichtsliste</strong> (<code>Setup ▾ → MIDI-Übersichtsliste</code>) siehst du alle Belegungen mit Status (<code>OK (Eindeutig)</code>, <code>Nicht belegt</code> oder rote Konfliktwarnung bei Doppelbelegungen). Per Doppelklick auf eine Zeile oder über <code>MIDI Learn (BandHelper)</code> weist du IDs direkt vom iPad zu.</p>
+      </section>
+
+      <!-- Kapitel 7 -->
+      <section class="chapter" id="kap7">
+        <h2><span class="chap-num">7</span> Timeline, Click-Beat-Analyse &amp; StageLight-Bridge</h2>
+
+        <h3>Wellenform, Zoom &amp; Start-/End-Cues (IN / OUT)</h3>
+        <ul>
+          <li><strong>Zoom:</strong> Von <code>1x</code> (kompletter Song) bis <code>1500x</code> am Regler bzw. <code>2500x</code> per Mausrad/Trackpad-Pinch (hinunter bis 20 ms Fensterbreite mit Einzelsample-Darstellung).</li>
+          <li><strong>IN / OUT setzen:</strong> Über <code>Start-Cue (IN)</code> / <code>End-Cue (OUT)</code> am Playhead, per Rechtsklick direkt auf der Wellenform oder per Ziehen der grünen/roten Cue-Linien. Beim Löschen schützt eine Sicherheitsabfrage.</li>
+          <li><strong>Beat-Grid:</strong> Sobald <code>beats.json</code> vorhanden ist, zeichnet StagePlayer Pro cyanfarbene Taktlinien (<code>T1</code>, <code>T2</code>, …) und feine Beat-Unterteilungen über alle Spuren.</li>
+        </ul>
+
+        <h3>Click-Track-Analyse (<code>beats.json</code>) &amp; StageLight-Bridge (<code>:8090</code>)</h3>
+        <p>Unter <code>Setup ▾ → StageLight (DMX-Bridge)...</code> aktivierst du die WebSocket-Verbindung zu StageLight (<code>ws://127.0.0.1:8090/ws/stageplayer</code>, einstellbarer Latenz-Vorlauf <code>stageLightLeadMs</code> 0–60 ms, Standard <code>15 ms</code>, Auto-Reconnect alle 1,5 s). Optional kannst du dort <code>StageLight beim Start automatisch starten (lokal)</code> anhaken (startet <code>StageLight.exe --no-open</code>, falls lokal noch nicht aktiv). Sobald StageLight einmal verbunden war, speichert StagePlayer Pro die Szenenbibliothek lokal in <code>%APPDATA%\StagePlayerPro\stagelight_scenes_cache.json</code>, sodass Licht-Cues auch offline am Laptop programmiert werden können:</p>
+        <ol>
+          <li><strong>Click-Spur analysieren:</strong> Klicke auf <code>Clickspur analysieren</code> (für den aktuellen Song) oder <code>Alle Songs analysieren</code> (Stapellauf für die gesamte Bibliothek). Zwei Hochpassfilter (750 Hz / 1600 Hz) + Perkussions-Erkennung blenden gesprochene Cues („1-2-3-4“, „Chorus“) aus, verfolgen Tempowechsel in Medleys und erkennen Takt 1.</li>
+          <li><strong>Takt 1 korrigieren:</strong> Falls der Klick auf einer Zählzeit verschoben erkannt wurde, schiebt <code>Beat-1 +1</code> die Takt-1-Markierung sauber um einen Schlag weiter.</li>
+        </ol>
+
+        <h3>Licht-Spur (<code>lights.json</code>), Live-Record &amp; DMXC3-Importer</h3>
+        <ul>
+          <li><strong>Cues setzen:</strong> Öffne <code>Licht-Bar</code> (oder aktiviere <code>● Licht-Rec</code> für Live-Aufnahme im Takt), wähle eine StageLight-Szene und klicke <code>Cue setzen</code> — oder mache einen <strong>Rechtsklick direkt auf die bernsteinfarbene Licht-Spur</strong>.</li>
+          <li><strong>Klare Rückmeldung (neu in v2.0.0):</strong> Ist <code>Live-Lock</code> aktiv oder StageLight nicht verbunden/Szenenliste leer, erscheint jetzt eine eindeutige Hinweismeldung statt eines stillen Abbruchs. Offline kannst du bestehende Cues im Kontextmenü dennoch auf den nächsten Beat einrasten oder löschen sowie den DMXC3-MIDI-Import starten.</li>
+          <li><strong>Verschieben, Kopieren &amp; Löschen:</strong> Cues per Drag verschieben (rastet mit aktivem <code>Snap</code> innerhalb eines 2,0-s-Fensters auf Beats ein), mit <kbd>Strg</kbd> + Ziehen duplizieren (grüne <code>+</code>-Vorschau) und per <code>×</code>-Button oder <kbd>Entf</kbd>/<kbd>Backspace</kbd> löschen.</li>
+          <li><strong>Seek-Rekonstruktion:</strong> Springst du per Klick in den Song oder startest mitten im Stück, sucht der Scheduler automatisch den zuletzt gültigen Licht-Cue vor dieser Position und triggert ihn sofort in StageLight.</li>
+          <li><strong>DMXC3-MIDI-Import &amp; Repertoire-Check:</strong> Importiert bestehende <code>light.mid</code>/<code>licht.mid</code>-Dateien (Noten 3–40 inkl. Note 35 Velocity-Split &amp; Note 40 Pause; Noten 1 &amp; 2 werden ignoriert). Der <code>Repertoire-Check</code> prüft alle Song-Ordner auf <code>beats.json</code>, <code>lights.json</code> und fehlende Szenen-IDs gegen die aktive StageLight-Bibliothek.</li>
+        </ul>
+      </section>
+
+      <!-- Kapitel 8 -->
+      <section class="chapter" id="kap8">
+        <h2><span class="chap-num">8</span> Behringer WING Rack (Direct OSC ohne FX-MIDI)</h2>
+        <p>Dieses Kapitel integriert unsere komplette <strong>Behringer WING Rack Einrichtungsanleitung</strong> direkt auf dem aktuellen Stand von v2.0.0: StagePlayer Pro steuert das WING Rack über direkte UDP-OSC-1.0-Pakete (Port <code>2223</code>) — das alte FX-MIDI-Kabel sowie die FX-MIDI-Weiterleitung in Mixing Station entfallen komplett.</p>
+
+        <h3>Netzwerk- &amp; Router-Vorbereitung</h3>
+        <ul>
+          <li><strong>LAN-Kabel bevorzugen:</strong> Bühnen-PC und Behringer WING Rack per Netzwerkkabel über denselben Router/Switch verbinden (WLAN am PC nur zur Not).</li>
+          <li><strong>Feste IP im Router (DHCP-Reservierung):</strong> Dem WING Rack eine feste IP geben, z. B. <code>192.168.1.50</code>.</li>
+          <li><strong>Mixing Station parallel nutzbar:</strong> Mixing Station und StagePlayer Pro OSC (UDP <code>2223</code>) laufen konfliktfrei gleichzeitig am Pult.</li>
+          <li><strong>Windows-Firewall:</strong> Netzwerkprofil auf <em>Privates Netzwerk</em> stellen und UDP <code>2222</code> / <code>2223</code> im selben Subnetz nicht blockieren.</li>
+        </ul>
+
+        <h3>Verbindung, FX-Slot-Scan &amp; Delay-Tempo testen</h3>
+        <ol>
+          <li>In StagePlayer Pro auf <code>Setup ▾ → Behringer WING Rack (OSC)...</code> klicken.</li>
+          <li>Haken bei <code>Behringer WING Direct OSC aktiv (ohne MIDI)</code> setzen und auf <code>WING suchen</code> klicken (Broadcast <code>"WING?"</code> auf UDP <code>2222</code>). Falls nichts erscheint: IP vom WING-Display (<em>Setup → Network</em>) manuell eintragen, Port auf <code>2223</code> belassen und mit <code>Übernehmen</code> speichern.</li>
+          <li>Auf <code>FX-Slots scannen</code> klicken: StagePlayer Pro liest alle 16 Slots (<code>/fx/1..16/mdl</code>) aus und markiert erkannte Delay-Modelle.</li>
+          <li>Bei <code>FX Slot</code> den passenden Slot wählen (Standard <code>FX Slot 2</code>). Als <code>Delay Param / Pfad</code> ist in v2.0.0 standardmäßig <strong><code>time</code></strong> hinterlegt (der Scanner prüft automatisch <code>time</code> bzw. Fallback <code>1</code>; falls sich dein Delay-ms-Wert bei anderem Modell nicht bewegt, ggf. <code>3</code> testen oder genauen Modellnamen + Slot prüfen).</li>
+          <li>Song mit <code>beats.json</code> laden, Notenwert testen und auf <code>Delay-Tempo senden</code> klicken — am WING bzw. in Mixing Station prüfen, ob sich der ms-Wert passend einstellt.</li>
+        </ol>
+
+        <h3>Notenwerte, Medley-Hysterese, Mutegroups &amp; +4 dB Bus-Boost</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Funktion / Befehl</th>
+                <th>Alter FX-MIDI-Befehl</th>
+                <th>OSC-Ziel am WING / Formel</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Delay-Tempo</strong> (<code>1/4</code>, <code>1/8</code>, <code>1/8d</code>, <code>3/8d</code>, <code>off</code>)</td><td><em>(MIDI-Clock / manuell)</em></td><td><code>/fx/&lt;slot&gt;/&lt;param&gt;</code> in ms (z. B. <code>60000 / BPM</code> für 1/4, <code>45000 / BPM</code> für 1/8., skaliert mit Song-Tempo)</td></tr>
+              <tr><td><strong>Mutegroup 1 (FX)</strong></td><td><code>Ch 7 · Note 1</code> (auch Ch 1)</td><td><code>/mgrp/1/mute</code> (fragt Live-Status ab und schaltet um)</td></tr>
+              <tr><td><strong>Mutegroup 2 (Drums)</strong></td><td><code>Ch 7 · Note 3</code> (auch Ch 1)</td><td><code>/mgrp/2/mute</code> (fragt Live-Status ab und schaltet um)</td></tr>
+              <tr><td><strong>Relativer +4 dB Boost (Hall + Delay)</strong></td><td><code>Ch 7 · Note 5</code> (auch Ch 1)</td><td><code>/bus/14/fdr</code> &amp; <code>/bus/15/fdr</code> (liest Ist-Pegel vom Pult, hebt exakt um <code>+4,0 dB</code> an, 2. Trigger geht auf Ausgangspegel zurück)</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="callout callout-tip">
+          <div class="callout-title">Medley-Nachführung ohne „Leiern“ &amp; relative Hall/Delay-Pegel</div>
+          <ul>
+            <li><strong>Anfangstempo &amp; Medley-Hysterese:</strong> Das Delay startet ab Sekunde 0 mit dem echten Anfangstempo. Bei kleinen Click-Schwankungen bleibt das Delay ruhig; erst ab einer stabilen Tempoänderung von <strong>&ge; 2,0 BPM über mindestens 2 aufeinanderfolgende Beats</strong> (oder sofort bei Timeline-Seek / Tempo-Änderung) zieht der ms-Wert sauber nach.</li>
+            <li><strong>Erhalt manueller Pult-Trims:</strong> Da Bus 14 &amp; 15 relativ zum aktuell am Pult eingestellten Fader geregelt werden, gehen deine manuell im Konzert nachjustierten Hall-/Delay-Grundpegel niemals verloren.</li>
+          </ul>
+        </div>
+
+        <h3><code>fx.mid</code> importieren &amp; WING-FX-Timeline bearbeiten</h3>
+        <p>Teste den Import zunächst an einem Song über <code>FX-MIDI → wing.json (Song)</code> und übertrage danach mit <code>Alle Songs (FX-MIDI → WING)</code> alle bestehenden <code>fx.mid</code>-Dateien automatisch in <code>wing.json</code> (ein eingestellter Delay-Notenwert bleibt dabei erhalten). In der violetten <strong>WING FX-Spur</strong> direkt unter der Licht-Spur setzt, verschiebst (mit Beat-Snap), kopierst (<kbd>Strg</kbd>+Ziehen) oder löschst du Cues genauso komfortabel wie bei der Licht-Timeline.</p>
+      </section>
+
+      <!-- Kapitel 9 -->
+      <section class="chapter" id="kap9">
+        <h2><span class="chap-num">9</span> Tablet- &amp; Smartphone Web-Remote (Port 8080)</h2>
+        <p>StagePlayer Pro bringt einen eigenen HTTP/1.1- &amp; WebSocket-Server mit (Standard-Port <code>8080</code>, konfigurierbar <code>1024–65535</code>). Im Dialog <code>Web-Remote</code> scannt jeder Musiker einfach den lokal generierten QR-Code mit iPad, iPhone oder Android-Handy im Bühnen-WLAN.</p>
+        <ul>
+          <li><strong>Status-Header &amp; Verbindungsüberwachung:</strong> Zeigt WS-, Audio-, MIDI-IN- und MIDI-OUT-LEDs, Live-Lock, Redundanz-Rolle sowie Clip/XRun. Bei Verbindungsabbruch erscheint ein unübersehbares rotes Offline-Banner inkl. automatischem Reconnect alle 1,4 Sekunden.</li>
+          <li><strong>Live-Wellenform &amp; 2-Tap-Stopp-Schutz:</strong> 320-Balken-Canvas mit IN/OUT und Playhead. Während der Wiedergabe aktiviert der erste Tipp auf <code>STOPP</code> ein <strong>2,6-Sekunden-Bestätigungsfenster</strong> (<em>„TIPPE ZUM STOPPEN!“</em>) gegen versehentliche Touch-Auslösungen.</li>
+          <li><strong>Playlist, Runden &amp; Bibliothek:</strong> Wechsel zwischen Playlists, Runden-Schnellwahl-Chips und direkter Song-Suche.</li>
+          <li><strong>Aufklappbares Monitoring &amp; Song-Mix:</strong> 25-Hz-Pegelmeter, Mute/Solo-Status, MIDI-Aktivitäts-LEDs und direkter <code>Song-Mix (Einzelspuren)</code> (<code>-12..+12 dB</code> je Spur).</li>
+        </ul>
+      </section>
+
+      <!-- Kapitel 10 -->
+      <section class="chapter" id="kap10">
+        <h2><span class="chap-num">10</span> Redundanz, 1-kHz-Life-Sign &amp; RAM-Preload</h2>
+        <p>Unter <code>Setup ▾ → Redundanz, Backup-Sync &amp; RAM-Preload...</code> koppelst du Haupt- und Backup-Laptop per LAN auf UDP-Port <code>45454</code>. Beide Rechner senden alle <strong>50 ms</strong> ihren Zustand (inkl. Hintergrund-Keepalive alle 45 ms); bei Positionsabweichungen <code>&gt; 65 ms</code> synchronisiert der Backup-PC automatisch nach.</p>
+
+        <div class="diagram-card">
+          <svg viewBox="0 0 920 260" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Redundanz- und Failover-Ablauf">
+            <rect x="20" y="24" width="245" height="96" rx="10" fill="#1a2333" stroke="#10b981" stroke-width="2"/>
+            <text x="142" y="52" text-anchor="middle" fill="#10b981" font-size="14" font-weight="800">MASTER (Haupt-PC)</text>
+            <text x="142" y="74" text-anchor="middle" fill="#e2e8f0" font-size="11.5">Audio + MIDI + StageLight aktiv</text>
+            <text x="142" y="94" text-anchor="middle" fill="#94a3b8" font-size="11">Sendet UDP 45454 alle 50 ms + 1 kHz Life-Sign</text>
+
+            <rect x="338" y="24" width="245" height="96" rx="10" fill="#1a2333" stroke="#38bdf8" stroke-width="2"/>
+            <text x="460" y="52" text-anchor="middle" fill="#38bdf8" font-size="14" font-weight="800">BACKUP (Ersatz-PC)</text>
+            <text x="460" y="74" text-anchor="middle" fill="#e2e8f0" font-size="11.5">Folgt Song, Position, Tempo &amp; Trims</text>
+            <text x="460" y="94" text-anchor="middle" fill="#94a3b8" font-size="11">Standby stumm (oder Switcher parallel laut)</text>
+
+            <rect x="656" y="24" width="244" height="96" rx="10" fill="#1a2333" stroke="#f59e0b" stroke-width="2"/>
+            <text x="778" y="52" text-anchor="middle" fill="#f59e0b" font-size="14" font-weight="800">FAILOVER (&ge; 750 ms)</text>
+            <text x="778" y="74" text-anchor="middle" fill="#e2e8f0" font-size="11.5">Kein Heartbeat / Master-Audio-Fehler</text>
+            <text x="778" y="94" text-anchor="middle" fill="#f59e0b" font-size="11">Backup übernimmt Audio + MIDI nahtlos</text>
+
+            <line x1="265" y1="72" x2="338" y2="72" stroke="#10b981" stroke-width="2"/>
+            <line x1="583" y1="72" x2="656" y2="72" stroke="#f59e0b" stroke-width="2"/>
+
+            <rect x="20" y="148" width="880" height="88" rx="10" fill="#131a26" stroke="#ef4444" stroke-width="1.6"/>
+            <text x="460" y="176" text-anchor="middle" fill="#ef4444" font-size="13.5" font-weight="800">Split-Brain-Schutz bei Rückkehr des Masters</text>
+            <text x="460" y="198" text-anchor="middle" fill="#e2e8f0" font-size="12">Kehrt der Master zurück, während das Backup aktiv übernommen hat, schaltet sich der Master automatisch STUMM</text>
+            <text x="460" y="218" text-anchor="middle" fill="#94a3b8" font-size="11.5">und folgt dem Backup passiv. Rückübergabe nur gezielt via „Zurück in Standby“ oder „Master wieder aktivieren“ (2,5 s Übergabe).</text>
+          </svg>
+          <div class="diagram-caption">Abbildung 3: Master/Backup-Synchronisation, Failover-Auslösung und automatischer Split-Brain-Schutz.</div>
+        </div>
+
+        <ul>
+          <li><strong>3 Backup-Ausgangsmodi:</strong> (0) <em>Direkt ans Pult: Auto-Übernahme (Standby stumm)</em>, (1) <em>Direkt ans Pult: Manuelle Übernahme</em> (wartet auf Klick auf <code>JETZT ÜBERNEHMEN</code>), (2) <em>Hardware-Switcher: Audio parallel laut</em> (für PlayAUDIO1U / Radial SW8).</li>
+          <li><strong>1-kHz-Life-Sign:</strong> Optionaler Dauer-Sinuston auf einem freien Ausgang (<code>Out 1..64</code>, Pegel <code>-24</code> bis <code>-6 dB</code>, Standard <code>-12 dB</code>) für Hardware-Auto-Switcher. Kollisionen mit Audiospuren werden automatisch erkannt; bei Standby-Stummschaltung oder Audio-Ausfall stoppt das Life-Sign sofort.</li>
+          <li><strong>RAM-Budget-Preloader:</strong> Lädt aktive Playlist &amp; Bibliothek vorab in den RAM (<code>Auto = 40 % freier RAM</code> oder fest <code>2–32 GB</code>), bricht bei 90 % Budget oder unter 1024 MB freiem System-RAM sicher ab.</li>
+        </ul>
+      </section>
+
+      <!-- Kapitel 11 -->
+      <section class="chapter" id="kap11">
+        <h2><span class="chap-num">11</span> Show-Check, Bühnentest, Blackbox-Log &amp; Backup</h2>
+
+        <h3>Show-Check &amp; Bühnentest (<code>Show-Check</code>)</h3>
+        <ul>
+          <li><strong>Tab 1 (<code>1. Show-Datenbank &amp; Prüfung</code>):</strong> Prüft blitzschnell alle Song-Ordner per Datei-Header auf fehlende Ordner, defekte/0-Byte-Dateien, fehlende oder unregistrierte Spuren, unplausible IN/OUT-Cues sowie doppelte Song-IDs/Trigger.</li>
+          <li><strong>Tab 2 (<code>2. Bühnentest (Pilotton &amp; MIDI-In)</code>):</strong> Sendet pro Audiospur einen <code>1 kHz</code>-Pilotton (<code>-24 / -18 / -12 dB</code>) zum schnellen Leitungs-Check zum Pult. Rechts überwacht der Live-MIDI-Monitor eingehende Events im sicheren <strong>Dry-Run-Testmodus</strong> (zeigt nur an, welcher Song/Transport ausgelöst würde, ohne etwas zu starten).</li>
+        </ul>
+
+        <h3>Laufzeit-Härtung &amp; Blackbox-Diagnose</h3>
+        <p>Unter <code>Setup ▾ → Show-Log &amp; Echtzeit-Diagnose</code> (oder Klick auf die Footer-Pills) findest du drei Diagnosekarten:</p>
+        <ul>
+          <li><strong>1. System &amp; Energie:</strong> Windows-Standby &amp; Display-Aus blockieren, hohe Prozess-Priorität (<code>HIGH_PRIORITY_CLASS</code>), <strong>MMCSS Pro Audio</strong> (<code>AvSetMmThreadCharacteristicsW</code> am Audio-Thread), Schließen-Schutz und Leertaste im Live-Lock.</li>
+          <li><strong>2. Audio-Ausgangsschutz:</strong> Soft-Limiter-Status, Echtzeit-CPU- &amp; Peak-Werte, XRuns/Dropouts und Callback-Alter.</li>
+          <li><strong>3. Hardware &amp; Blackbox:</strong> Hardware-Watchdog (prüft alle 2,5 s Audio &amp; MIDI-Ports und verbindet getrennte USB-Geräte automatisch neu), Minidump-Zähler sowie die letzten 300 Blackbox-Einträge mit Filter <code>Nur Warnungen &amp; Fehler</code>.</li>
+        </ul>
+
+        <h3>Show-Export &amp; Komplett-Backup</h3>
+        <p>Unter <code>Setup ▾ → Backup &amp; Show-Export</code> exportierst du wahlweise nur die portablen Show-Daten (<code>StagePlayer_Show_YYYY-MM-DD_HHMM.json</code>) oder ein Komplett-Backup inkl. lokaler Audio-/MIDI-Gerätezuordnung (<code>StagePlayer_Komplett_YYYY-MM-DD_HHMM.json</code>). Beim Import erkennt StagePlayer Pro enthaltene Hardware-Daten und fragt sicherheitshalber, ob nur die Show-Daten oder auch die Geräte-Einstellungen überschrieben werden sollen.</p>
+      </section>
+
+      <!-- Kapitel 12 -->
+      <section class="chapter" id="kap12">
+        <h2><span class="chap-num">12</span> Tastaturkürzel, Netzwerk-Ports &amp; Dateireferenz</h2>
+
+        <h3>Tastaturkürzel &amp; Maus-Bedienung</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Ort</th>
+                <th>Taste / Maus</th>
+                <th>Aktion</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td>Hauptfenster</td><td><kbd>Leertaste</kbd></td><td>Start / Stopp (im Live-Lock nur aktiv wenn Option gesetzt; nutzt dann 5-s-Doppeltrigger-Stopp)</td></tr>
+              <tr><td>Hauptfenster</td><td><kbd>Esc</kbd></td><td>Sofort-Stopp (im Live-Lock mit 5-s-Doppeltrigger-Stopp; schließt sonst Dialoge)</td></tr>
+              <tr><td>Hauptfenster</td><td><kbd>Enter</kbd></td><td>Wiedergabe starten</td></tr>
+              <tr><td>Hauptfenster</td><td><kbd>Strg</kbd> + <kbd>+</kbd> / <kbd>-</kbd> / <kbd>0</kbd></td><td>UI-Zoom erhöhen / verringern / auf 100 % zurücksetzen</td></tr>
+              <tr><td>Header</td><td><kbd>Umschalt</kbd> + Klick</td><td><code>Live-Lock: EIN</code> sofort ohne Dialog entsperren</td></tr>
+              <tr><td>Timeline</td><td><kbd>Mausrad</kbd> / Pinch</td><td>Um den Mauszeiger in die Wellenform zoomen (bis 2500x)</td></tr>
+              <tr><td>Timeline</td><td><kbd>Shift</kbd>+Rad / <kbd>Alt</kbd>+Ziehen / Mittelklick</td><td>Timeline horizontal verschieben (Pan)</td></tr>
+              <tr><td>Timeline</td><td><kbd>Strg</kbd> + Ziehen auf Cue</td><td>Licht-Cue oder WING-Cue kopieren/duplizieren</td></tr>
+              <tr><td>Timeline / Playlist</td><td><kbd>Entf</kbd> / <kbd>Backspace</kbd></td><td>Ausgewählten Licht-Cue, WING-Cue oder Playlist-Eintrag entfernen</td></tr>
+              <tr><td>Mixer / Listen</td><td><code>Doppelklick</code></td><td>Fader/Trim auf <code>0,0 dB</code> setzen · Spur bearbeiten · Song zur Playlist hinzufügen · BandHelper-ID setzen</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Netzwerk-Ports im Überblick</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Dienst</th><th>Protokoll &amp; Port</th><th>Richtung / Zweck</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Web-Remote (iPad / Handy)</td><td>TCP <code>8080</code> (HTTP + WS <code>/ws</code>)</td><td>Eingehend aus Bühnen-WLAN (konfigurierbar)</td></tr>
+              <tr><td>StageLight DMX-Bridge</td><td>TCP <code>8090</code> (WS <code>/ws/stageplayer</code>)</td><td>Ausgehend von StagePlayer Pro → StageLight</td></tr>
+              <tr><td>Behringer WING Discovery</td><td>UDP <code>2222</code> (Broadcast <code>"WING?"</code>)</td><td>Ausgehend / Antwort zur automatischen Pult-Suche</td></tr>
+              <tr><td>Behringer WING Direct OSC</td><td>UDP <code>2223</code> (OSC 1.0)</td><td>Bidirektional: Delay-ms, Mutegroups, Bus-14/15-Faderabfrage</td></tr>
+              <tr><td>Redundanz-Sync (Master/Backup)</td><td>UDP <code>45454</code> (JSON)</td><td>Bidirektional im 50-ms-Takt zwischen Haupt- und Backup-PC</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <details>
+          <summary>JSON-Schemas im Song-Ordner (beats.json, lights.json, wing.json)</summary>
+          <div class="code-wrap">
+            <pre><code>// beats.json
+{
+  "version": 1,
+  "sourceFile": "click.wav",
+  "channelMode": "auto",
+  "averageBpm": 120.0,
+  "beatsPerBar": 4,
+  "confidence": 0.95,
+  "beats": [
+    { "t": 0.5000, "beat": 1, "bar": 0, "bpm": 120.0, "strength": 1.0 }
+  ]
+}
+
+// lights.json
+{
+  "version": 1,
+  "sourceInfo": "manual_edit",
+  "cues": [
+    { "t": 12.5000, "sceneId": "gold_02_verse", "label": "Warm Gold Verse", "fadeMs": 700, "source": "manual" }
+  ]
+}
+
+// wing.json
+{
+  "version": 1,
+  "delayNoteDivision": "1/8d",
+  "sourceInfo": "fx_midi:fx.mid",
+  "cues": [
+    { "t": 32.0000, "action": "mg1_toggle", "label": "MG1 FX", "source": "fx_midi" },
+    { "t": 64.0000, "action": "bus14_15_boost_toggle", "label": "+4dB Bus 14+15", "source": "manual" }
+  ]
+}</code></pre>
+          </div>
+        </details>
+      </section>
+
+      <!-- Kapitel 13 -->
+      <section class="chapter" id="kap13">
+        <h2><span class="chap-num">13</span> Interaktive Bühnen-Checklisten &amp; Fehlerbehebung</h2>
+
+        <div class="checklist-card" data-checklist="spp_pre_show">
+          <div class="checklist-header">
+            <span class="checklist-title">Checkliste: Vor jedem Konzert (StagePlayer Pro)</span>
+            <button class="btn reset-checklist-btn" type="button">Checkliste zurücksetzen</button>
+          </div>
+          <ul class="checklist">
+            <li><input type="checkbox" id="c_sp_1"><label for="c_sp_1"><strong>StageLight</strong> zuerst starten und prüfen, dass in <code>Setup ▾ → StageLight (DMX-Bridge)...</code> <code>Verbunden</code> inkl. Szenenanzahl steht.</label></li>
+            <li><input type="checkbox" id="c_sp_2"><label for="c_sp_2"><strong>Audio-Interface &amp; Pegel:</strong> Header-Pill zeigt grünen ASIO-Status (48 kHz / korrekte Ausgänge Out 1–8); <code>Show-Check</code> meldet <code>OK</code>.</label></li>
+            <li><input type="checkbox" id="c_sp_3"><label for="c_sp_3"><strong>Behringer WING OSC:</strong> <code>Delay-Tempo senden</code> am Test-Song prüfen; MG1, MG2 und +4 dB Bus 14+15 reagieren am Pult.</label></li>
+            <li><input type="checkbox" id="c_sp_4"><label for="c_sp_4"><strong>Repertoire-Check:</strong> Keine fehlenden <code>beats.json</code> und keine ungültigen Szenen-IDs in <code>lights.json</code>.</label></li>
+            <li><input type="checkbox" id="c_sp_5"><label for="c_sp_5"><strong>Web-Remote &amp; Redundanz:</strong> Falls eingesetzt, QR-Code für Tablets testen und grünen Redundanz-Status am Backup-PC prüfen.</label></li>
+            <li><input type="checkbox" id="c_sp_6"><label for="c_sp_6"><strong><code>Live-Lock</code> aktivieren</strong>, sobald Soundcheck und Cue-Anpassungen abgeschlossen sind.</label></li>
+          </ul>
+        </div>
+
+        <div class="checklist-card" data-checklist="spp_wing_setup">
+          <div class="checklist-header">
+            <span class="checklist-title">Checkliste: Behringer WING Rack Ersteinrichtung</span>
+            <button class="btn reset-checklist-btn" type="button">Checkliste zurücksetzen</button>
+          </div>
+          <ul class="checklist">
+            <li><input type="checkbox" id="c_wg_1"><label for="c_wg_1">Bühnen-PC und WING Rack per LAN-Kabel über denselben Router/Switch verbinden; feste IP (z. B. <code>192.168.1.50</code>) vergeben.</label></li>
+            <li><input type="checkbox" id="c_wg_2"><label for="c_wg_2">In StagePlayer Pro unter <code>Behringer WING Rack (OSC)...</code> Haken setzen und <code>WING suchen</code> (UDP 2222) drücken.</label></li>
+            <li><input type="checkbox" id="c_wg_3"><label for="c_wg_3"><code>FX-Slots scannen</code> ausführen, Delay-Slot (z. B. Slot 2) und Parameter (Standard <code>time</code>) prüfen.</label></li>
+            <li><input type="checkbox" id="c_wg_4"><label for="c_wg_4"><code>Toggle MG 1 (FX)</code>, <code>Toggle MG 2 (Drums)</code> und <code>Toggle +4 dB Bus 14+15</code> direkt am Pult verifizieren.</label></li>
+            <li><input type="checkbox" id="c_wg_5"><label for="c_wg_5"><code>FX-MIDI → wing.json</code> zunächst an einem Song testen, danach per <code>Alle Songs (FX-MIDI → WING)</code> ausrollen und alte FX-MIDI-Kabel weglassen.</label></li>
+          </ul>
+        </div>
+
+        <h3>Schnelle Fehlerbehebung</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Symptom</th><th>Ursache</th><th>Lösung</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Rechtsklick auf Licht-Spur / <code>Cue setzen</code> verweigert Eingabe</td><td><code>Live-Lock</code> ist aktiv oder StageLight hat noch keine Szenenbibliothek gesendet.</td><td><code>Live-Lock</code> entsperren (oder <kbd>Umschalt</kbd>+Klick) bzw. StageLight starten und auf <code>Verbunden</code> prüfen.</td></tr>
+              <tr><td><code>WING suchen</code> findet kein Pult</td><td>Windows-Firewall auf „Öffentliches Netzwerk“ oder PC &amp; WING in anderem Subnetz.</td><td>Netzwerk auf <em>Privates Netzwerk</em> umstellen, UDP 2222/2223 prüfen oder IP vom WING-Display direkt eintippen.</td></tr>
+              <tr><td>Delay-Zeit in ms bewegt sich am WING nicht</td><td>Falscher FX-Slot oder abweichender Delay-Parameter beim genutzten Effektmodell.</td><td><code>FX-Slots scannen</code> erneut ausführen, Delay-Slot prüfen und ggf. Parameter-Feld (<code>time</code> / <code>1</code> / <code>3</code>) testen.</td></tr>
+              <tr><td>Backup-PC folgt nicht oder Master bleibt stumm</td><td>UDP <code>45454</code> blockiert oder Split-Brain-Schutz nach Master-Rückkehr aktiv.</td><td>LAN/Firewall prüfen; Master gezielt über <code>Master wieder aktivieren</code> bzw. <code>Zurück in Standby</code> übergeben.</td></tr>
+              <tr><td>Knacksen oder Dropouts (<code>XRUN</code> steigt)</td><td>Zu kleiner ASIO-Puffer oder Windows-Energiesparmodus aktiv.</td><td>In <code>Audio-Interface &amp; Ausgänge...</code> Puffer leicht erhöhen (z. B. 256/512 Samples) und Standby-Schutz im Show-Log aktiv lassen.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <footer class="suite-footer">
+        <div><strong>StageAudio Suite</strong> · Band- &amp; Techniker-Dokumentation (Stand v2.0.0)</div>
+        <div class="suite-links">
+          <a href="../../StageLight/docs/StageLight_Handbuch.html">→ StageLight Handbuch</a>
+          <a href="../../StageSync/docs/StageSync_Handbuch.html">→ StageSync Handbuch</a>
+        </div>
+      </footer>
+    </div>
+  </main>
+</div>
+
+<script>
+(function () {
+  const STORAGE_THEME = 'stageaudio_manual_theme';
+  const STORAGE_CHECK = 'stageplayerpro_manual_checks_v1';
+
+  // Theme
+  const savedTheme = localStorage.getItem(STORAGE_THEME);
+  if (savedTheme === 'light') document.documentElement.setAttribute('data-theme', 'light');
+  document.getElementById('themeBtn').addEventListener('click', function () {
+    const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+    if (isLight) {
+      document.documentElement.removeAttribute('data-theme');
+      localStorage.setItem(STORAGE_THEME, 'dark');
+    } else {
+      document.documentElement.setAttribute('data-theme', 'light');
+      localStorage.setItem(STORAGE_THEME, 'light');
+    }
+  });
+
+  // Mobile sidebar
+  const sidebar = document.getElementById('sidebar');
+  const menuBtn = document.getElementById('menuBtn');
+  menuBtn.addEventListener('click', () => sidebar.classList.toggle('open'));
+  document.querySelectorAll('.toc-link').forEach((link) => {
+    link.addEventListener('click', () => sidebar.classList.remove('open'));
+  });
+
+  // Print & Details toggle
+  const allDetails = () => Array.from(document.querySelectorAll('details'));
+  const toggleBtn = document.getElementById('toggleDetailsBtn');
+  let detailsExpanded = false;
+  toggleBtn.addEventListener('click', () => {
+    detailsExpanded = !detailsExpanded;
+    allDetails().forEach((d) => { d.open = detailsExpanded; });
+    toggleBtn.textContent = detailsExpanded ? 'Alle Details zuklappen' : 'Alle Details öffnen';
+  });
+
+  let printRestoreState = [];
+  window.addEventListener('beforeprint', () => {
+    printRestoreState = allDetails().map((d) => d.open);
+    allDetails().forEach((d) => { d.open = true; });
+  });
+  window.addEventListener('afterprint', () => {
+    allDetails().forEach((d, idx) => {
+      if (typeof printRestoreState[idx] === 'boolean') d.open = printRestoreState[idx];
+    });
+  });
+  document.getElementById('printBtn').addEventListener('click', () => window.print());
+
+  // Copy buttons on code blocks (with file:// fallback)
+  function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
+    }
+    return fallbackCopy(text);
+  }
+  function fallbackCopy(text) {
+    return new Promise((resolve, reject) => {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      try {
+        document.execCommand('copy');
+        resolve();
+      } catch (err) {
+        reject(err);
+      } finally {
+        document.body.removeChild(ta);
+      }
+    });
+  }
+
+  document.querySelectorAll('pre').forEach((pre) => {
+    if (!pre.parentElement.classList.contains('code-wrap')) {
+      const wrap = document.createElement('div');
+      wrap.className = 'code-wrap';
+      pre.parentNode.insertBefore(wrap, pre);
+      wrap.appendChild(pre);
+    }
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'copy-btn';
+    btn.textContent = 'Kopieren';
+    btn.addEventListener('click', async () => {
+      const code = pre.innerText;
+      try {
+        await copyText(code);
+        btn.textContent = 'Kopiert ✓';
+        btn.classList.add('copied');
+        setTimeout(() => {
+          btn.textContent = 'Kopieren';
+          btn.classList.remove('copied');
+        }, 1600);
+      } catch (e) {
+        btn.textContent = 'Fehler';
+      }
+    });
+    pre.parentElement.appendChild(btn);
+  });
+
+  // Persistent checklists
+  function loadChecks() {
+    try { return JSON.parse(localStorage.getItem(STORAGE_CHECK) || '{}'); } catch (e) { return {}; }
+  }
+  function saveChecks(map) {
+    try { localStorage.setItem(STORAGE_CHECK, JSON.stringify(map)); } catch (e) {}
+  }
+  const checkState = loadChecks();
+  document.querySelectorAll('.checklist input[type="checkbox"]').forEach((cb) => {
+    if (checkState[cb.id]) cb.checked = true;
+    cb.addEventListener('change', () => {
+      checkState[cb.id] = cb.checked;
+      saveChecks(checkState);
+    });
+  });
+  document.querySelectorAll('.reset-checklist-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const card = btn.closest('.checklist-card');
+      card.querySelectorAll('input[type="checkbox"]').forEach((cb) => {
+        cb.checked = false;
+        delete checkState[cb.id];
+      });
+      saveChecks(checkState);
+    });
+  });
+
+  // Live search + keyboard shortcuts (Ctrl+K, /, Esc)
+  const searchInput = document.getElementById('searchInput');
+  const searchClear = document.getElementById('searchClear');
+  const searchMeta = document.getElementById('searchMeta');
+  const chapters = Array.from(document.querySelectorAll('section.chapter'));
+  const tocLinks = Array.from(document.querySelectorAll('.toc-link'));
+
+  function clearHighlights(root) {
+    root.querySelectorAll('mark.hl').forEach((m) => {
+      const parent = m.parentNode;
+      parent.replaceChild(document.createTextNode(m.textContent), m);
+      parent.normalize();
+    });
+  }
+  function highlightMatches(root, q) {
+    if (!q) return;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode(node) {
+        if (!node.nodeValue || !node.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
+        const tag = node.parentElement ? node.parentElement.tagName : '';
+        if (['SCRIPT', 'STYLE', 'SVG', 'TEXT', 'CODE', 'PRE', 'BUTTON', 'INPUT'].includes(tag)) return NodeFilter.FILTER_REJECT;
+        if (node.parentElement && node.parentElement.closest('svg')) return NodeFilter.FILTER_REJECT;
+        return NodeFilter.FILTER_ACCEPT;
+      }
+    });
+    const nodes = [];
+    let n;
+    while ((n = walker.nextNode())) nodes.push(n);
+    const lq = q.toLowerCase();
+    nodes.forEach((textNode) => {
+      const val = textNode.nodeValue;
+      const idx = val.toLowerCase().indexOf(lq);
+      if (idx === -1) return;
+      const frag = document.createDocumentFragment();
+      let pos = 0;
+      let cur = idx;
+      while (cur !== -1) {
+        if (cur > pos) frag.appendChild(document.createTextNode(val.slice(pos, cur)));
+        const mark = document.createElement('mark');
+        mark.className = 'hl';
+        mark.textContent = val.slice(cur, cur + q.length);
+        frag.appendChild(mark);
+        pos = cur + q.length;
+        cur = val.toLowerCase().indexOf(lq, pos);
+      }
+      if (pos < val.length) frag.appendChild(document.createTextNode(val.slice(pos)));
+      textNode.parentNode.replaceChild(frag, textNode);
+    });
+  }
+
+  function applySearch() {
+    const q = searchInput.value.trim();
+    searchClear.classList.toggle('visible', q.length > 0);
+    let hits = 0;
+    chapters.forEach((sec, i) => {
+      clearHighlights(sec);
+      if (!q) {
+        sec.classList.remove('search-hit', 'search-hidden');
+        tocLinks[i].classList.remove('dimmed', 'match');
+        return;
+      }
+      const text = sec.textContent.toLowerCase();
+      const matched = text.includes(q.toLowerCase());
+      if (matched) {
+        hits++;
+        sec.classList.add('search-hit');
+        sec.classList.remove('search-hidden');
+        tocLinks[i].classList.add('match');
+        tocLinks[i].classList.remove('dimmed');
+        highlightMatches(sec, q);
+      } else {
+        sec.classList.remove('search-hit');
+        sec.classList.add('search-hidden');
+        tocLinks[i].classList.remove('match');
+        tocLinks[i].classList.add('dimmed');
+      }
+    });
+    searchMeta.textContent = q
+      ? (hits === 0 ? 'Keine Treffer gefunden' : `${hits} von ${chapters.length} Kapiteln passend`)
+      : `${chapters.length} Kapitel · Offline-Referenz`;
+  }
+
+  searchInput.addEventListener('input', applySearch);
+  searchClear.addEventListener('click', () => {
+    searchInput.value = '';
+    applySearch();
+    searchInput.focus();
+  });
+
+  document.addEventListener('keydown', (e) => {
+    const activeTag = document.activeElement ? document.activeElement.tagName : '';
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      searchInput.focus();
+      searchInput.select();
+    } else if (e.key === '/' && !['INPUT', 'TEXTAREA'].includes(activeTag)) {
+      e.preventDefault();
+      searchInput.focus();
+    } else if (e.key === 'Escape' && document.activeElement === searchInput) {
+      searchInput.value = '';
+      applySearch();
+      searchInput.blur();
+    }
+  });
+
+  // Scroll spy
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      if (entry.isIntersecting) {
+        const id = '#' + entry.target.id;
+        tocLinks.forEach((l) => l.classList.toggle('active', l.getAttribute('href') === id));
+      }
+    });
+  }, { rootMargin: '-18% 0px -70% 0px' });
+  chapters.forEach((sec) => observer.observe(sec));
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+StageAudio Suite — Privates Band-Repository
+Copyright (c) 2026 StageAudio. All Rights Reserved.
+
+Dieses Repository enthaelt die eigenentwickelte Live-Buehnensoftware der StageAudio Suite
+(StagePlayer Pro, StageLight, StageSync) fuer den privaten Band- und Buehneneinsatz.
+Eine Verbreitung, Veroeffentlichung oder kommerzielle Nutzung ohne ausdrueckliche
+Zustimmung der Rechteinhaber ist nicht gestattet.
+
+Drittkomponenten (werden beim Build eingebunden):
+- JUCE 8 (https://juce.com) — Lizenzbedingungen von JUCE beachten
+- Steinberg ASIO SDK (https://www.steinberg.net/developers/) — ASIO SDK License
+- nlohmann / Win32 / Standard-Windows-APIs
