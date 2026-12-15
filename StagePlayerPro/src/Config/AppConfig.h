@@ -89,6 +89,7 @@ struct AppConfigData
     // StageLight DMX-Bridge (Phase 5 & 6, lokal pro Rechner)
     bool stageLightEnabled { true };
     bool stageLightAutoStart { false };
+    bool stageRecBridgeEnabled { true };
     juce::String stageLightHost { "127.0.0.1" };
     int stageLightPort { 8090 };
     int stageLightLeadMs { 15 };

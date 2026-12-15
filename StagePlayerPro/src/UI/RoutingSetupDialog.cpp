@@ -9,13 +9,17 @@ RoutingSetupContent::RoutingSetupContent(juce::AudioDeviceManager& deviceManager
 {
     selector = std::make_unique<juce::AudioDeviceSelectorComponent>(
         deviceManager,
-        0, 0,    // Keine Audio-Eingänge benötigt
+        0, 48,   // Bis zu 48 Hardware-Eingangskanäle für StageRec ASIO-Bridge
         1, 64,   // Bis zu 64 Hardware-Ausgangskanäle
         false,   // MIDI-In folgt in Meilenstein 2
         false,   // MIDI-Out wird pro Spur im Mixer zugewiesen
         false,   // Kanäle einzeln statt nur als Stereo-Paare schaltbar
         false);  // Alle Optionen sofort sichtbar (nicht versteckt)
     addAndMakeVisible(*selector);
+
+    enableRecInputsBtn.setTooltip(juce::String::fromUTF8("Aktiviert die ersten 27 ASIO-Eingangskanäle für den parallelen Multitrack-Mitschnitt über StageRec"));
+    enableRecInputsBtn.onClick = [this]() { activateRecBridgeInputs(); };
+    addAndMakeVisible(enableRecInputsBtn);
 
     enableAllOutputsBtn.onClick = [this]() { activateAllOutputChannels(); };
     addAndMakeVisible(enableAllOutputsBtn);
@@ -55,6 +59,20 @@ void RoutingSetupContent::activateAllOutputChannels()
     }
 }
 
+void RoutingSetupContent::activateRecBridgeInputs()
+{
+    if (auto* dev = deviceManager.getCurrentAudioDevice())
+    {
+        auto setup = deviceManager.getAudioDeviceSetup();
+        const int numIn = dev->getInputChannelNames().size();
+        setup.useDefaultInputChannels = false;
+        setup.inputChannels.clear();
+        setup.inputChannels.setRange(0, std::min(27, numIn), true);
+        deviceManager.setAudioDeviceSetup(setup, true);
+        updateStatusSummary();
+    }
+}
+
 void RoutingSetupContent::changeListenerCallback(juce::ChangeBroadcaster* /*source*/)
 {
     updateStatusSummary();
@@ -67,15 +85,17 @@ void RoutingSetupContent::updateStatusSummary()
         const double sr = dev->getCurrentSampleRate();
         const int buf = dev->getCurrentBufferSizeSamples();
         const double latencyMs = (sr > 0.0) ? (static_cast<double>(buf) * 1000.0 / sr) : 0.0;
+        const int activeIn  = dev->getActiveInputChannels().countNumberOfSetBits();
+        const int totalIn   = dev->getInputChannelNames().size();
         const int activeOut = dev->getActiveOutputChannels().countNumberOfSetBits();
-        const int totalOut = dev->getOutputChannelNames().size();
+        const int totalOut  = dev->getOutputChannelNames().size();
 
         const juce::String summary =
             "Aktiv: " + dev->getTypeName() + juce::String::fromUTF8("  •  ") + dev->getName()
             + juce::String::fromUTF8("  •  ") + juce::String(sr / 1000.0, 1) + " kHz"
-            + juce::String::fromUTF8("  •  ") + juce::String(buf) + " Samples (" + juce::String(latencyMs, 1) + " ms)"
-            + juce::String::fromUTF8("  •  ") + juce::String(activeOut) + "/" + juce::String(totalOut)
-            + juce::String::fromUTF8(" Ausgänge aktiv");
+            + juce::String::fromUTF8("  •  ") + juce::String(buf) + " smp (" + juce::String(latencyMs, 1) + " ms)"
+            + juce::String::fromUTF8("  •  ") + juce::String(activeIn) + "/" + juce::String(totalIn) + " In"
+            + juce::String::fromUTF8("  •  ") + juce::String(activeOut) + "/" + juce::String(totalOut) + " Out";
 
         statusLabel.setColour(juce::Label::textColourId, StageColours::startGreen);
         statusLabel.setText(summary, juce::dontSendNotification);
@@ -104,7 +124,10 @@ void RoutingSetupContent::resized()
     auto footer = area.removeFromBottom(82).reduced(24, 12);
 
     auto topFooterRow = footer.removeFromTop(30);
-    enableAllOutputsBtn.setBounds(topFooterRow.removeFromRight(235));
+    enableAllOutputsBtn.setBounds(topFooterRow.removeFromRight(175));
+    topFooterRow.removeFromRight(6);
+    enableRecInputsBtn.setBounds(topFooterRow.removeFromRight(195));
+    topFooterRow.removeFromRight(8);
     statusLabel.setBounds(topFooterRow);
 
     footer.removeFromTop(4);

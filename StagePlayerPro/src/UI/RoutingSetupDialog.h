@@ -23,13 +23,15 @@ public:
 private:
     void changeListenerCallback(juce::ChangeBroadcaster* source) override;
     void activateAllOutputChannels();
+    void activateRecBridgeInputs();
     void updateStatusSummary();
 
     juce::AudioDeviceManager& deviceManager;
     juce::File configFile;
 
     std::unique_ptr<juce::AudioDeviceSelectorComponent> selector;
-    juce::TextButton enableAllOutputsBtn { juce::String::fromUTF8("Alle Hardware-Ausgänge aktivieren") };
+    juce::TextButton enableRecInputsBtn  { juce::String::fromUTF8("Eingänge 1–27 (StageRec)") };
+    juce::TextButton enableAllOutputsBtn { juce::String::fromUTF8("Alle Ausgänge aktivieren") };
     juce::Label statusLabel;
     juce::Label configPathLabel;
 };

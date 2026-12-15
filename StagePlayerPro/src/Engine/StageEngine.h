@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Audio/RecTapSharedMemory.h"
 #include "MidiOutputDispatcher.h"
 #include "SongData.h"
 #include "TrackTypes.h"
@@ -148,6 +149,15 @@ public:
 
     void prepareForHeadlessTest(double sampleRate, int bufferSize, int numPhysicalOutputs);
 
+    // --- StageRec Multitrack-ASIO-Bridge (Shared Memory Tap) ---
+    static constexpr int kMaxRecTapChannels = RecTapSharedLayout::kMaxChannels;
+    bool setRecTapBridgeEnabled(bool enabled, const wchar_t* customMappingName = kRecTapDefaultMappingName);
+    bool isRecTapBridgeEnabled() const noexcept { return recTapEnabledAtom.load(std::memory_order_acquire); }
+    void updateRecTapMetadata(bool liveLockActive,
+                              const juce::String& folderName,
+                              const juce::String& songTitle);
+    int getActiveInputChannelCount() const noexcept { return numPhysicalInputsAtom.load(std::memory_order_relaxed); }
+
     static constexpr float kMinGainDb = -60.0f;
     static constexpr float kMaxGainDb = 6.0f;
     static constexpr float kMinSongTrimDb = -12.0f;
@@ -240,6 +250,11 @@ private:
                                 double sampleRate) noexcept;
 
     std::array<std::atomic<int>, kMaxPhysicalOutputs> physicalToActiveOutputMap {};
+    std::array<int, kMaxRecTapChannels> rtPhysicalToActiveIn {};
+    char rtAudioDeviceNameBuf[128] {};
+    std::atomic<int> numPhysicalInputsAtom { 0 };
+    std::atomic<bool> recTapEnabledAtom { false };
+    RecTapProducer recTapProducer;
 
     std::atomic<int>   pilotToneTrackIndexAtom { -1 };
     std::atomic<float> pilotToneGainLinearAtom { 0.12589254f };

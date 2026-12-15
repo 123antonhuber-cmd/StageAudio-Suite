@@ -1,4 +1,5 @@
 # Generates unified dark-studio icons (.png and multi-size .ico) for StageAudio Suite
+param([string]$OnlyKind = '')
 Add-Type -AssemblyName System.Drawing
 
 $ErrorActionPreference = 'Stop'
@@ -41,6 +42,10 @@ function Draw-StageAudioIcon([string]$kind, [int]$size) {
         'StageSync' {
             $accent1 = [System.Drawing.Color]::FromArgb(255, 16, 185, 129)   # #10B981
             $accent2 = [System.Drawing.Color]::FromArgb(255, 52, 211, 153)   # #34D399
+        }
+        'StageRec' {
+            $accent1 = [System.Drawing.Color]::FromArgb(255, 239, 68, 68)    # #EF4444
+            $accent2 = [System.Drawing.Color]::FromArgb(255, 248, 113, 113)  # #F87171
         }
         default { throw "Unknown kind: $kind" }
     }
@@ -183,6 +188,23 @@ function Draw-StageAudioIcon([string]$kind, [int]$size) {
 
         $arcPen.Dispose(); $arcPen2.Dispose()
     }
+    elseif ($kind -eq 'StageRec') {
+        # REC outer ring + red dot + 4 vertical multitrack bars below
+        $ringPen = New-Object System.Drawing.Pen($whiteBrush, [Math]::Max(2.0, 22.0 * $s))
+        $g.DrawEllipse($ringPen, 166 * $s, 96 * $s, 180 * $s, 180 * $s)
+        $ringPen.Dispose()
+        $g.FillEllipse($fgBrush, 206 * $s, 136 * $s, 100 * $s, 100 * $s)
+
+        $barHeights = @(58, 92, 74, 46)
+        for ($i = 0; $i -lt 4; $i++) {
+            $bx = (156 + $i * 56) * $s
+            $bh = $barHeights[$i] * $s
+            $by = (394 * $s) - $bh
+            $bp = New-RoundedRectPath $bx $by (34 * $s) $bh (9 * $s)
+            $g.FillPath($(if ($i -eq 1) { $fgBrush } else { $whiteBrush }), $bp)
+            $bp.Dispose()
+        }
+    }
 
     $fgBrush.Dispose(); $whiteBrush.Dispose(); $borderPen.Dispose()
     $glowBrush.Dispose(); $glowPath.Dispose(); $bgBrush.Dispose(); $bgPath.Dispose()
@@ -241,10 +263,12 @@ $targets = @(
     @{ Kind = 'StagePlayer';    Dir = "$root\StagePlayer\resources";    Ico = 'StagePlayer.ico';    NeedSmall = $true },
     @{ Kind = 'StagePlayerPro'; Dir = "$root\StagePlayerPro\resources"; Ico = 'StagePlayerPro.ico'; NeedSmall = $true },
     @{ Kind = 'StageLight';     Dir = "$root\StageLight\resources";     Ico = 'StageLight.ico';     NeedSmall = $false },
-    @{ Kind = 'StageSync';      Dir = "$root\StageSync\resources";      Ico = 'StageSync.ico';      NeedSmall = $true }
+    @{ Kind = 'StageSync';      Dir = "$root\StageSync\resources";      Ico = 'StageSync.ico';      NeedSmall = $true },
+    @{ Kind = 'StageRec';       Dir = "$root\StageRec\resources";       Ico = 'StageRec.ico';       NeedSmall = $true }
 )
 
 foreach ($t in $targets) {
+    if ($OnlyKind -and $t.Kind -ne $OnlyKind) { continue }
     New-Item -ItemType Directory -Force -Path $t.Dir | Out-Null
     $bmp512 = Draw-StageAudioIcon $t.Kind 512
     $bmp512.Save((Join-Path $t.Dir 'icon.png'), [System.Drawing.Imaging.ImageFormat]::Png)

@@ -33,6 +33,7 @@ if(WIN32)
 endif()
 
 set(STAGEPLAYER_ENGINE_SOURCES
+    src/Audio/RecTapSharedMemory.h
     src/Config/AppConfig.h
     src/Config/AppConfig.cpp
     src/Engine/BeatMap.h

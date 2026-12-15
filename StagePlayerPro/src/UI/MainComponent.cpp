@@ -705,6 +705,9 @@ void MainComponent::initialiseAllSystems()
     tryAutoSelectHardwareProfileOnStartup();
     updateProfileButtonAppearance();
 
+    if (appConfig.data.stageRecBridgeEnabled)
+        engine.setRecTapBridgeEnabled(true);
+
     runSilentShowCheck();
     saveConfiguration();
 }
@@ -1285,6 +1288,7 @@ void MainComponent::timerCallback()
         const int64_t posMs = static_cast<int64_t>(std::llround(std::max(0.0, engine.getCurrentPositionSeconds()) * 1000.0));
         const double activeBpm = (curSong != nullptr && curSong->beatMap.isValid()) ? curSong->beatMap.averageBpm : 0.0;
         stageLightBridge.sendTransportState(playingNow, currentLoadedFolderKey, title, posMs, activeBpm);
+        engine.updateRecTapMetadata(liveLockActive, currentLoadedFolderKey, (curSong != nullptr) ? curSong->title : juce::String());
         if (playingNow)
         {
             syncWingDelayTempoForCurrentSong(true);
@@ -1381,6 +1385,12 @@ void MainComponent::timerCallback()
     if (nowMs - lastRedundancyHeartbeatMs >= 50)
     {
         lastRedundancyHeartbeatMs = nowMs;
+        {
+            const auto* tapSong = engine.getCurrentSong();
+            engine.updateRecTapMetadata(liveLockActive,
+                                        currentLoadedFolderKey,
+                                        (tapSong != nullptr) ? tapSong->title : juce::String());
+        }
         redundancySync.tickWatchdog();
         const auto rSnap = redundancySync.getStatusSnapshot();
         if (rSnap.role == RedundancyRole::Master)
@@ -1769,6 +1779,8 @@ void MainComponent::showSetupMenu()
                  !liveLockActive, appConfig.data.liveLockSpacebarTransportEnabled);
     menu.addItem(11, utf8("MIDI-Spuren & MIDI-Bereich anzeigen (Optional)"),
                  true, appConfig.data.showMidiUi);
+    menu.addItem(15, utf8("StageRec Audio-Bridge (ASIO-Tap 1–48) aktiv") + lockSuffix,
+                 !liveLockActive, appConfig.data.stageRecBridgeEnabled);
     menu.addSeparator();
     menu.addSubMenu(utf8("Backup & Show-Export"), backupSub);
     menu.addSubMenu(utf8("UI-Skalierung (Zoom: ") + juce::String(static_cast<int>(std::round(uiScaleFactor * 100.0f))) + " %)", scaleSub);
@@ -1996,6 +2008,16 @@ void MainComponent::showSetupMenu()
             footerStatusText = appConfig.data.showMidiUi
                 ? utf8("MIDI-Spuren & MIDI-Bereich eingeblendet.")
                 : utf8("MIDI-Spuren & MIDI-Bereich ausgeblendet (nur Audio / Licht / WING FX aktiv).");
+        }
+        else if (choice == 15 && !liveLockActive)
+        {
+            appConfig.data.stageRecBridgeEnabled = !appConfig.data.stageRecBridgeEnabled;
+            engine.setRecTapBridgeEnabled(appConfig.data.stageRecBridgeEnabled);
+            saveConfiguration();
+            footerStatusText = appConfig.data.stageRecBridgeEnabled
+                ? utf8("StageRec Audio-Bridge (ASIO Shared-Memory Tap) AKTIVIERT.")
+                : utf8("StageRec Audio-Bridge DEAKTIVIERT.");
+            repaint();
         }
         else if (choice == 101)
         {

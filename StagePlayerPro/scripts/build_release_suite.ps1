@@ -104,6 +104,15 @@ if (-not $SkipBuild) {
         Build-VsProject -ProjectDir (Join-Path $ScratchRoot 'StageSync') -AppTarget 'StageSync' -TestTarget 'StageSyncTests'
     }
 
+    # 3b. Build StageRec
+    if (Test-Path (Join-Path $ScratchRoot 'StageRec\CMakeLists.txt')) {
+        if ($CleanObjs) {
+            Build-VsProject -ProjectDir (Join-Path $ScratchRoot 'StageRec') -AppTarget 'StageRec' -TestTarget 'StageRecTests' -CleanProObjs
+        } else {
+            Build-VsProject -ProjectDir (Join-Path $ScratchRoot 'StageRec') -AppTarget 'StageRec' -TestTarget 'StageRecTests'
+        }
+    }
+
     # 4. Build StageLight (NMake Makefiles via vcvars64)
     Write-Host "`n=== Configuring & Building StageLight ===" -ForegroundColor Yellow
     $StageLightDir = Join-Path $ScratchRoot 'StageLight'
@@ -168,6 +177,18 @@ $Apps += @(
         RetryFlake = $false
     }
 )
+if (Test-Path (Join-Path $ScratchRoot 'StageRec\CMakeLists.txt')) {
+    $Apps += @{
+        Name       = 'StageRec'
+        Version    = '1.0.0'
+        Dir        = Join-Path $ScratchRoot 'StageRec'
+        Exe        = Join-Path $ScratchRoot 'StageRec\build\StageRec_artefacts\Release\StageRec.exe'
+        TestExe    = Join-Path $ScratchRoot 'StageRec\build\StageRecTests_artefacts\Release\StageRecTests.exe'
+        Iss        = Join-Path $ScratchRoot 'StageRec\installer\StageRec.iss'
+        ManualHtml = 'StageRec_Handbuch.html'
+        RetryFlake = $false
+    }
+}
 
 # 5. Run Tests
 if (-not $SkipTests) {
@@ -258,14 +279,15 @@ $hashLines = foreach ($f in $artifacts) {
 $hashLines | Set-Content -Path (Join-Path $ReleaseDir 'SHA256SUMS.txt') -Encoding UTF8
 
 $readmeRelease = @"
-StageAudio Suite — Produktiv-Release (2026-12-14)
+StageAudio Suite — Produktiv-Release (2026-12-15)
 =================================================
 
 Enthaltene Pakete:
 - StagePlayer v1.0.0     (Standard Audio-/MIDI-Player)
-- StagePlayer Pro v2.0.0 (Audio/MIDI + StageLight-Bridge + Behringer WING OSC)
+- StagePlayer Pro v2.0.0 (Audio/MIDI + StageLight-Bridge + StageRec ASIO-Bridge + WING OSC)
 - StageLight v1.0.0      (FX5 USB-DMX Controller & WebSocket-Bridge Port 8090)
 - StageSync v1.0.0       (3-2-1 Live-System Sync, NTFS-Snapshots & Wiederherstellung)
+- StageRec v1.0.0        (Multitrack-Recorder & Virtual Soundcheck + WING OSC ALT-Schutz)
 
 Dokumentation:
 Die vollstaendigen interaktiven HTML-Handbuecher liegen in den jeweiligen Paketen unter docs\*_Handbuch.html

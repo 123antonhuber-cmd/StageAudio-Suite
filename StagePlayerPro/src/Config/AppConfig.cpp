@@ -802,6 +802,7 @@ void AppConfig::writeHardwareProperties(juce::DynamicObject& root) const
     root.setProperty("webServerEnabled",          data.webServerEnabled);
     root.setProperty("stageLightEnabled",         data.stageLightEnabled);
     root.setProperty("stageLightAutoStart",       data.stageLightAutoStart);
+    root.setProperty("stageRecBridgeEnabled",     data.stageRecBridgeEnabled);
     root.setProperty("stageLightHost",            data.stageLightHost);
     root.setProperty("stageLightPort",            data.stageLightPort);
     root.setProperty("stageLightLeadMs",          data.stageLightLeadMs);
@@ -947,6 +948,8 @@ void AppConfig::readHardwareProperties(const juce::DynamicObject& obj, int saved
         data.stageLightEnabled = static_cast<bool>(obj.getProperty("stageLightEnabled"));
     if (obj.hasProperty("stageLightAutoStart"))
         data.stageLightAutoStart = static_cast<bool>(obj.getProperty("stageLightAutoStart"));
+    if (obj.hasProperty("stageRecBridgeEnabled"))
+        data.stageRecBridgeEnabled = static_cast<bool>(obj.getProperty("stageRecBridgeEnabled"));
     if (obj.hasProperty("stageLightHost"))
     {
         const auto h = obj.getProperty("stageLightHost").toString().trim();

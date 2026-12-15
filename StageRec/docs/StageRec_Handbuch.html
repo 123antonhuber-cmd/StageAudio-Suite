@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>StageRec v1.0.0 — Referenz-Handbuch | StageAudio Suite</title>
+<style>
+:root {
+  --bg: #0b0f17;
+  --surface: #131a26;
+  --surface-2: #1a2333;
+  --border: #253248;
+  --text: #e2e8f0;
+  --muted: #94a3b8;
+  --heading: #f8fafc;
+  --accent: #ef4444;
+  --accent-soft: rgba(239, 68, 68, 0.14);
+  --accent-2: #38bdf8;
+  --accent-2-soft: rgba(56, 189, 248, 0.14);
+  --ok: #10b981;
+  --ok-soft: rgba(16, 185, 129, 0.14);
+  --warn: #f59e0b;
+  --warn-soft: rgba(245, 158, 11, 0.14);
+  --err: #ef4444;
+  --err-soft: rgba(239, 68, 68, 0.14);
+  --code-bg: #080c13;
+  --shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+  --sidebar-w: 280px;
+  --toolbar-h: 58px;
+}
+html[data-theme="light"] {
+  --bg: #f4f7fb;
+  --surface: #ffffff;
+  --surface-2: #eef3f9;
+  --border: #cbd5e1;
+  --text: #1e293b;
+  --muted: #475569;
+  --heading: #0f172a;
+  --accent: #dc2626;
+  --accent-soft: rgba(220, 38, 38, 0.10);
+  --accent-2: #0284c7;
+  --accent-2-soft: rgba(2, 132, 199, 0.10);
+  --ok: #059669;
+  --ok-soft: rgba(5, 150, 105, 0.12);
+  --warn: #d97706;
+  --warn-soft: rgba(217, 119, 6, 0.12);
+  --code-bg: #f1f5f9;
+  --shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: calc(var(--toolbar-h) + 18px); }
+body { margin: 0; background: var(--bg); color: var(--text); font-family: "Segoe UI", system-ui, sans-serif; font-size: 15px; line-height: 1.62; }
+.topbar { position: sticky; top: 0; z-index: 60; height: var(--toolbar-h); background: var(--surface); border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 18px; box-shadow: var(--shadow); }
+.brand { display: flex; align-items: center; gap: 10px; }
+.brand-suite { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent-2); background: var(--accent-2-soft); border: 1px solid var(--accent-2); border-radius: 999px; padding: 3px 9px; }
+.brand-title { font-size: 16px; font-weight: 700; color: var(--heading); }
+.toolbar-actions { display: flex; align-items: center; gap: 8px; }
+.search-box { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; font-size: 13px; width: 210px; }
+.btn { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 6px 11px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.btn:hover { border-color: var(--accent-2); }
+.layout { display: grid; grid-template-columns: var(--sidebar-w) 1fr; max-width: 1400px; margin: 0 auto; }
+.sidebar { position: sticky; top: var(--toolbar-h); height: calc(100vh - var(--toolbar-h)); overflow-y: auto; border-right: 1px solid var(--border); padding: 18px 14px; background: var(--surface); }
+.toc-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 700; margin: 4px 8px 10px; }
+.toc a { display: block; padding: 7px 10px; border-radius: 7px; color: var(--text); text-decoration: none; font-size: 13.5px; margin-bottom: 3px; }
+.toc a:hover { background: var(--surface-2); color: var(--accent-2); }
+main { padding: 26px 34px 70px; max-width: 1020px; }
+.hero { background: linear-gradient(135deg, var(--surface) 0%, var(--surface-2) 100%); border: 1px solid var(--border); border-radius: 14px; padding: 24px 28px; margin-bottom: 24px; }
+.hero h1 { margin: 0 0 8px; color: var(--heading); font-size: 26px; }
+.hero-meta { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.pill { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--surface); border: 1px solid var(--border); color: var(--text); }
+.pill-red { background: var(--err-soft); color: var(--err); border-color: var(--err); }
+.pill-green { background: var(--ok-soft); color: var(--ok); border-color: var(--ok); }
+.pill-amber { background: var(--warn-soft); color: var(--warn); border-color: var(--warn); }
+section.chapter { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 22px 26px; margin-bottom: 20px; }
+h2 { margin: 0 0 14px; color: var(--heading); font-size: 20px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+.chap-num { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); font-size: 14px; font-weight: 800; }
+h3 { margin: 18px 0 8px; color: var(--heading); font-size: 16px; }
+code { background: var(--code-bg); border: 1px solid var(--border); border-radius: 5px; padding: 1px 6px; font-family: Consolas, monospace; font-size: 13px; }
+.table-wrap { overflow-x: auto; margin: 12px 0; border-radius: 8px; border: 1px solid var(--border); }
+table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+th, td { text-align: left; padding: 8px 11px; border-bottom: 1px solid var(--border); }
+th { background: var(--surface-2); color: var(--heading); font-weight: 700; }
+.callout { border-left: 4px solid var(--accent-2); background: var(--accent-2-soft); padding: 12px 15px; border-radius: 8px; margin: 14px 0; }
+.callout.warn { border-left-color: var(--warn); background: var(--warn-soft); }
+.callout.danger { border-left-color: var(--err); background: var(--err-soft); }
+.checklist { list-style: none; padding: 0; margin: 10px 0; }
+.checklist li { display: flex; align-items: flex-start; gap: 10px; padding: 7px 10px; border-radius: 8px; background: var(--surface-2); margin-bottom: 6px; }
+.checklist input { margin-top: 4px; width: 16px; height: 16px; accent-color: var(--ok); }
+@media (max-width: 960px) { .layout { grid-template-columns: 1fr; } .sidebar { display: none; } main { padding: 16px; } }
+@media print {
+  .topbar, .sidebar { display: none !important; }
+  .layout { display: block; }
+  main { padding: 0; max-width: none; }
+  section.chapter, .hero { break-inside: avoid; box-shadow: none; }
+  .table-wrap { overflow: visible !important; }
+  th, td { white-space: normal !important; overflow-wrap: anywhere; }
+}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-suite">StageAudio Suite</span>
+    <span class="brand-title">StageRec v1.0.0 — Handbuch</span>
+  </div>
+  <div class="toolbar-actions">
+    <input type="search" id="searchInput" class="search-box" placeholder="Handbuch durchsuchen...">
+    <button class="btn" id="themeBtn">Hell / Dunkel</button>
+    <button class="btn" onclick="window.print()">Drucken / PDF</button>
+  </div>
+</header>
+
+<div class="layout">
+  <aside class="sidebar">
+    <div class="toc-label">Inhalt</div>
+    <nav class="toc">
+      <a href="#kap1">1. Architektur &amp; ASIO-Bridge</a>
+      <a href="#kap2">2. Einrichtung in StagePlayer Pro</a>
+      <a href="#kap3">3. Sound Celebration WING-Plan</a>
+      <a href="#kap4">4. Recording-Modi &amp; Formate</a>
+      <a href="#kap5">5. Virtual Soundcheck (VSC)</a>
+      <a href="#kap6">6. WING MAIN/ALT Sicherheit</a>
+      <a href="#kap7">7. Bühnen-Checkliste</a>
+    </nav>
+  </aside>
+
+  <main>
+    <div class="hero">
+      <h1>StageRec v1.0.0 — Multitrack-Recorder &amp; Virtual Soundcheck</h1>
+      <p>Konfliktfreies 27-Kanal Mehrspur-Recording parallel zu <strong>StagePlayer Pro</strong> und nahtloser <strong>Virtual Soundcheck</strong> direkt am <strong>Behringer WING Rack</strong>.</p>
+      <div class="hero-meta">
+        <span class="pill pill-red">48-Kanal Shared-Memory ASIO-Tap</span>
+        <span class="pill">WAV 24/16-Bit · FLAC 24-Bit · Poly-WAV RF64</span>
+        <span class="pill pill-amber">VSC USB Out 11–35 + WING OSC ALT-Schutz</span>
+      </div>
+    </div>
+
+    <section class="chapter" id="kap1">
+      <h2><span class="chap-num">1</span> Architektur &amp; Konfliktfreie ASIO-Bridge</h2>
+      <p>Unter Windows erlaubt ASIO normalerweise nur <strong>einen einzigen Client</strong> pro USB-Interface. Damit sich <strong>StagePlayer Pro</strong> und <strong>StageRec</strong> beim Gig niemals blockieren:</p>
+      <ul>
+        <li><strong>StagePlayer Pro</strong> bleibt der alleinige ASIO-Besitzer für das WING Rack.</li>
+        <li>Im ASIO-Audio-Callback kopiert StagePlayer Pro die aktiven Hardware-Eingänge (1–48) <strong>lock-frei ohne Wartezeit</strong> in einen gemeinsamen RAM-Ringpuffer (<code>Local\StageAudio_RecTap_v1</code>) samt Transportstatus, Samplerate und Songnamen.</li>
+        <li><strong>StageRec</strong> liest die Audiodaten aus diesem RAM-Puffer auf einem eigenen Thread und schreibt erst dort auf die Festplatte. Selbst bei langsamen Festplattenzugriffen bleibt die Live-Audioausgabe von StagePlayer Pro zu 100 % ungestört.</li>
+        <li><strong>Direct-ASIO-Modus:</strong> Für Proben ohne StagePlayer Pro oder beim <strong>Virtual Soundcheck</strong> öffnet StageRec bei Bedarf direkt die ASIO-Treiber — beim Zurückwechseln in den Bridge-Recorder wird das ASIO-Gerät automatisch wieder freigegeben.</li>
+      </ul>
+    </section>
+
+    <section class="chapter" id="kap2">
+      <h2><span class="chap-num">2</span> Einmalige Einrichtung in StagePlayer Pro</h2>
+      <ol>
+        <li>Öffne in <strong>StagePlayer Pro</strong> das Menü <code>Setup ▾ → Audio-Interface &amp; Ausgänge...</code>.</li>
+        <li>Klicke unten auf <code>Eingänge 1–27 (StageRec)</code> (aktiviert USB Audio In 1–27 für das Direct-Tap-Recording).</li>
+        <li>Prüfe unter <code>Setup ▾</code>, dass <code>StageRec Audio-Bridge (ASIO-Tap 1–48) aktiv</code> angehakt ist (Standard: EIN).</li>
+      </ol>
+      <div class="callout">Im StageRec-Header erscheint danach grün: <strong>Bridge OK (44,1 kHz • 27 In)</strong>.</div>
+    </section>
+
+    <section class="chapter" id="kap3">
+      <h2><span class="chap-num">3</span> Sound Celebration WING-Belegungsplan (Standard-Profil)</h2>
+      <p>StageRec bringt das exakte Profil <strong>Sound Celebration – WING (27ch)</strong> mit (19 Spuren = 27 USB-Kanäle). Nicht relevante Signale wie <em>Klick (CH 23)</em>, <em>Havarie (CH 24)</em>, <em>Ext. Player (CH 25)</em>, <em>Focusrite-Backup (CH 26–28)</em> sowie <em>PC1/PC2 (CH 21–22)</em> werden bewusst <strong>nicht</strong> aufgenommen.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>#</th><th>Spur</th><th>Format</th><th>Rec In (WING USB Out)</th><th>VSC Out (USB In an WING ALT)</th><th>WING Kanal</th></tr></thead>
+          <tbody>
+            <tr><td>01</td><td>MIC Joerg</td><td>M</td><td>USB 1</td><td>USB 11</td><td>CH 1</td></tr>
+            <tr><td>02</td><td>MIC Wolfi</td><td>M</td><td>USB 2</td><td>USB 12</td><td>CH 2</td></tr>
+            <tr><td>03</td><td>MIC Toni</td><td>M</td><td>USB 3</td><td>USB 13</td><td>CH 3</td></tr>
+            <tr><td>04</td><td>MIC Kessy</td><td>M</td><td>USB 4</td><td>USB 14</td><td>CH 4</td></tr>
+            <tr><td>05</td><td>MIC Bianca</td><td>M</td><td>USB 5</td><td>USB 15</td><td>CH 5</td></tr>
+            <tr><td>06</td><td>Akkordeon</td><td>M</td><td>USB 6</td><td>USB 16</td><td>CH 9</td></tr>
+            <tr><td>07</td><td>Keys oben</td><td>ST</td><td>USB 7–8</td><td>USB 17–18</td><td>CH 6</td></tr>
+            <tr><td>08</td><td>Keys unten</td><td>ST</td><td>USB 9–10</td><td>USB 19–20</td><td>CH 7</td></tr>
+            <tr><td>09</td><td>Keys Expander</td><td>ST</td><td>USB 11–12</td><td>USB 21–22</td><td>CH 8</td></tr>
+            <tr><td>10</td><td>Helix (Gitarre)</td><td>ST</td><td>USB 13–14</td><td>USB 23–24</td><td>CH 10</td></tr>
+            <tr><td>11</td><td>Acoustik</td><td>M</td><td>USB 15</td><td>USB 25</td><td>CH 11</td></tr>
+            <tr><td>12</td><td>Kick</td><td>M</td><td>USB 16</td><td>USB 26</td><td>CH 12</td></tr>
+            <tr><td>13</td><td>Snare</td><td>M</td><td>USB 17</td><td>USB 27</td><td>CH 13</td></tr>
+            <tr><td>14</td><td>HiHat</td><td>M</td><td>USB 18</td><td>USB 28</td><td>CH 14</td></tr>
+            <tr><td>15</td><td>Drums TD</td><td>ST</td><td>USB 19–20</td><td>USB 29–30</td><td>CH 15</td></tr>
+            <tr><td>16</td><td>SPD</td><td>ST</td><td>USB 21–22</td><td>USB 31–32</td><td>CH 16</td></tr>
+            <tr><td>17</td><td>Backing Track</td><td>ST</td><td>USB 23–24</td><td>USB 33–34</td><td>CH 18</td></tr>
+            <tr><td>18</td><td>Bass</td><td>M</td><td>USB 25</td><td>USB 35</td><td>CH 17</td></tr>
+            <tr><td>19</td><td>Main 1 (PA Summe)</td><td>ST</td><td>USB 26–27</td><td>Aus (Referenz)</td><td>–</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="callout warn">
+        <strong>Hinweis für Virtual Soundcheck am WING Rack:</strong> Da <code>USB 1–10</code> im WING fest für PC1/PC2 und Live-ASIO belegt sind, spielt StageRec im VSC-Modus auf <code>USB 11–35</code> aus. Stelle im WING-Snapshot die <code>ALT-Quelle</code> von CH 1–18 auf <code>USB 11–35</code> um (oder passe die <code>VSC Out</code>-Spalten direkt in StageRec unter <code>Profil &amp; Kanäle...</code> frei an). Alle Profile können über <code>Profil ▾</code> umbenannt, dupliziert und per <strong>Schreibschutz [FIX]</strong> gesichert werden.
+      </div>
+    </section>
+
+    <section class="chapter" id="kap4">
+      <h2><span class="chap-num">4</span> Aufnahme-Modi &amp; Output-Formate</h2>
+      <ul>
+        <li><strong>Song-Synchron (StagePlayer Pro):</strong> Startet &amp; stoppt automatisch mit jedem Song und legt einen Ordner <code>YYYY-MM-DD_Show/&lt;Songname&gt;</code> an (bei Wiederholung automatisch <code>_Take2</code>). <strong>Pre-Roll</strong> (Standard 3 s) rettet Einzähler, <strong>Post-Roll</strong> (Standard 3 s) fängt Hallfahnen &amp; Applaus auf.</li>
+        <li><strong>Dauerhaft (Show + Marker):</strong> Nimmt durchgehend auf und setzt bei jedem StagePlayer-Songstart automatisch einen benannten Zeit-Marker in <code>session.json</code>.</li>
+        <li><strong>Manuell:</strong> Unabhängig per <code>● REC</code> / <code>■ STOPP</code>.</li>
+        <li><strong>Formate:</strong> <code>WAV 24-Bit</code>, <code>WAV 16-Bit</code>, <code>FLAC 24-Bit</code> (Einzelspuren, Stereo wahlweise als Stereo-Datei oder <code>_L</code>/<code>_R</code>) sowie <code>Poly-WAV 24-Bit RF64</code>. Standard-Speicherort: <code>C:\Daten\Recordings</code> (im Profil frei änderbar).</li>
+      </ul>
+    </section>
+
+    <section class="chapter" id="kap5">
+      <h2><span class="chap-num">5</span> Virtual Soundcheck (Player-Modus)</h2>
+      <ol>
+        <li>In StageRec oben auf <strong>VIRTUAL SOUNDCHECK</strong> umschalten.</li>
+        <li>Gewünschte Aufnahme über das Schnellmenü (<code>Aufnahme:</code>) oder <code>Session wählen...</code> laden.</li>
+        <li>Falls das WING Rack am selben USB-Port hängt: sicherstellen, dass StagePlayer Pro nicht abspielt; StageRec öffnet die Direct-ASIO-Ausgänge automatisch bei <code>▶ PLAY</code> (Gerätewahl über <code>Audio-Setup...</code>).</li>
+        <li>Pro Spur stehen <strong>VSC Out</strong>, <strong>Mute (M)</strong>, <strong>Solo (S)</strong>, <strong>Gain-Fader</strong> sowie rechts klickbare <strong>Song-Marker</strong> und eine <strong>A–B-Loop</strong>-Schleife (<code>Set A</code> / <code>Set B</code> / <code>Loop A-B</code>) zur Verfügung.</li>
+      </ol>
+    </section>
+
+    <section class="chapter" id="kap6">
+      <h2><span class="chap-num">6</span> WING OSC MAIN / ALT Sicherheits-Schutz</h2>
+      <div class="callout danger">
+        <strong>4-fache Live-Sicherheit gegen versehentliches Verbleiben auf ALT:</strong>
+        <ol>
+          <li><strong>Start-Sperre:</strong> Aktivieren von <code>ALT</code> wird verweigert, solange StagePlayer Pro spielt oder Live-Lock aktiv ist.</li>
+          <li><strong>Bestätigung + Rotes Vollbreiten-Banner:</strong> Beim Umschalten erscheint immer ein Warnhinweis sowie ein rotes Banner mit 1-Klick-Button <code>SOFORT ZURUECK AUF LIVE (MAIN)</code>.</li>
+          <li><strong>Sofort-Auto-Revert:</strong> Sobald StagePlayer Pro Play drückt, Live-Lock aktiviert wird, oder StageRec beendet wird, sendet StageRec sofort <code>/ch/{1..18}/in/set/altsrc 0</code> (MAIN) ans WING Rack.</li>
+          <li><strong>Idle-Timeout:</strong> Nach z. B. <code>10 Min</code> ohne VSC-Wiedergabe schaltet StageRec das Pult selbstständig wieder auf LIVE (MAIN) zurück (konfigurierbar im Profil).</li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="chapter" id="kap7">
+      <h2><span class="chap-num">7</span> Interaktive Checkliste</h2>
+      <ul class="checklist">
+        <li><input type="checkbox" id="c_sr_1"><label for="c_sr_1"><strong>StagePlayer Pro Eingänge:</strong> 27 ASIO-Eingänge aktiv, Bridge-Pill in StageRec zeigt grünes <code>Bridge OK</code>.</label></li>
+        <li><input type="checkbox" id="c_sr_2"><label for="c_sr_2"><strong>Speicherplatz:</strong> Genügend freier SSD-Speicher angezeigt (für 27 Kanäle @ 44,1 kHz / 24-Bit ≈ 3,6 MB/s ≈ 13 GB/Std).</label></li>
+        <li><input type="checkbox" id="c_sr_3"><label for="c_sr_3"><strong>Vor Showbeginn:</strong> Grüner Status <code>WING: LIVE (MAIN)</code> verifiziert — kein rotes VSC-Banner sichtbar!</label></li>
+      </ul>
+    </section>
+  </main>
+</div>
+
+<script>
+const themeBtn = document.getElementById('themeBtn');
+const savedTheme = localStorage.getItem('stagerec_manual_theme') || 'dark';
+document.documentElement.setAttribute('data-theme', savedTheme);
+themeBtn.onclick = () => {
+  const next = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-theme', next);
+  localStorage.setItem('stagerec_manual_theme', next);
+};
+document.getElementById('searchInput').addEventListener('input', (e) => {
+  const q = e.target.value.trim().toLowerCase();
+  document.querySelectorAll('section.chapter').forEach(sec => {
+    sec.style.display = (!q || sec.textContent.toLowerCase().includes(q)) ? '' : 'none';
+  });
+});
+document.querySelectorAll('.checklist input[type="checkbox"]').forEach(cb => {
+  cb.checked = localStorage.getItem(cb.id) === '1';
+  cb.onchange = () => localStorage.setItem(cb.id, cb.checked ? '1' : '0');
+});
+</script>
+</body>
+</html>

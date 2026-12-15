@@ -1,0 +1,10 @@
+build/
+.vs/
+.vscode/
+.idea/
+*.user
+*.log
+*.tmp
+*.dmp
+*.bak.json
+Thumbs.db

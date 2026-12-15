@@ -56,6 +56,14 @@ jobs:
       - name: Run StageSync Unit Tests
         run: .\StageSync\build\StageSyncTests_artefacts\Release\StageSyncTests.exe
 
+      - name: Configure & Build StageRec
+        run: |
+          cmake -S StageRec -B StageRec/build -DFETCHCONTENT_FULLY_DISCONNECTED=ON
+          cmake --build StageRec/build --config Release --target StageRec StageRecTests --parallel
+
+      - name: Run StageRec Unit Tests
+        run: .\StageRec\build\StageRecTests_artefacts\Release\StageRecTests.exe
+
       - name: Package Installers & Portable ZIPs (Tag Releases)
         if: startsWith(github.ref, 'refs/tags/v')
         run: |

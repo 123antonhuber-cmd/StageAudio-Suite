@@ -3042,7 +3042,8 @@ int main()
     // -------------------------------------------------------------------------
     {
         const auto profCfgFile = tempRoot.getChildFile("hardware_profiles_config.json");
-        stage::AppConfig cfgSave(profCfgFile);
+        auto cfgSavePtr = std::make_unique<stage::AppConfig>(profCfgFile);
+        auto& cfgSave = *cfgSavePtr;
 
         // Live – WING Zustand erfassen
         cfgSave.data.audioDeviceStateXml = "<DEVICESETUP deviceType=\"ASIO\" audioOutputDeviceName=\"WING USB Audio\" audioDeviceRate=\"48000\" audioDeviceBufferSize=\"256\"/>";
@@ -3089,7 +3090,8 @@ int main()
         cfgSave.data.autoSwitchHardwareProfileOnStartup = true;
         expectTrue(cfgSave.save(), "AppConfig mit Hardware-Profilen speichert fehlerfrei");
 
-        stage::AppConfig cfgLoad(profCfgFile);
+        auto cfgLoadPtr = std::make_unique<stage::AppConfig>(profCfgFile);
+        auto& cfgLoad = *cfgLoadPtr;
         const bool loaded = cfgLoad.load();
         const auto* matchedWing = cfgLoad.data.findMatchingHardwareProfileForDevice("ASIO", "WING USB Audio");
         const auto* matchedXr18 = cfgLoad.data.findMatchingHardwareProfileForDevice("ASIO", "X-AIR ASIO");
@@ -3126,6 +3128,64 @@ int main()
 
         expectTrue(roundtripOk,
                    "Hardware-Profile (Live WING vs. Zuhause XR18): Roundtrip, Auto-Match, Umschaltung & Schreibschutz");
+    }
+
+    // -------------------------------------------------------------------------
+    // StageRec Lock-Free Shared-Memory Audio-Tap (27 Kanäle + Metadaten)
+    // -------------------------------------------------------------------------
+    {
+        constexpr const wchar_t* kTestMapName = L"Local\\StageAudio_RecTap_UnitTest";
+        auto tapEnginePtr = std::make_unique<stage::StageEngine>();
+        auto& tapEngine = *tapEnginePtr;
+        tapEngine.prepareForHeadlessTest(44100.0, 128, 32);
+        const bool opened = tapEngine.setRecTapBridgeEnabled(true, kTestMapName);
+
+        auto tapConsumerPtr = std::make_unique<stage::RecTapConsumer>();
+        auto& tapConsumer = *tapConsumerPtr;
+        const bool connected = opened && tapConsumer.connect(kTestMapName);
+
+        tapEngine.updateRecTapMetadata(true, "012_Gute_Laune", "Gute Laune");
+
+        constexpr int kInCh = 27;
+        constexpr int kFrames = 128;
+        juce::AudioBuffer<float> inBuf(kInCh, kFrames);
+        juce::AudioBuffer<float> outBuf(32, kFrames);
+        for (int ch = 0; ch < kInCh; ++ch)
+        {
+            const float val = 0.01f * static_cast<float>(ch + 1);
+            for (int f = 0; f < kFrames; ++f)
+                inBuf.setSample(ch, f, val);
+        }
+
+        const float* inPtrs[kInCh] {};
+        for (int ch = 0; ch < kInCh; ++ch)
+            inPtrs[ch] = inBuf.getReadPointer(ch);
+
+        tapEngine.audioDeviceIOCallbackWithContext(inPtrs, kInCh, outBuf.getArrayOfWritePointers(), 32, kFrames, {});
+
+        std::vector<float> rxInterleaved(static_cast<size_t>(kFrames) * stage::RecTapSharedLayout::kMaxChannels, 0.0f);
+        uint64_t dropped = 0;
+        const int readFrames = connected ? tapConsumer.readFrames(rxInterleaved.data(), kFrames, dropped) : 0;
+
+        stage::RecTapTransportSnapshot snap;
+        const bool gotMeta = connected && tapConsumer.readTransportMetadata(snap);
+
+        bool tapOk = opened && connected && gotMeta
+                  && readFrames == kFrames
+                  && dropped == 0
+                  && snap.producerActive
+                  && snap.sampleRateHz == 44100u
+                  && snap.liveLockActive
+                  && juce::String::fromUTF8(snap.songFolder) == "012_Gute_Laune"
+                  && juce::String::fromUTF8(snap.songTitle) == "Gute Laune"
+                  && std::abs(rxInterleaved[0] - 0.01f) < 1e-5f
+                  && std::abs(rxInterleaved[26] - 0.27f) < 1e-5f
+                  && std::abs(rxInterleaved[27] - 0.0f) < 1e-5f;
+
+        tapConsumer.disconnect();
+        tapEngine.setRecTapBridgeEnabled(false);
+
+        expectTrue(tapOk, "StageRec ASIO Shared-Memory-Tap überträgt 27 Eingangskanäle & Metadaten verlustfrei");
     }
 
     tempRoot.deleteRecursively();

@@ -27,16 +27,65 @@ StageEngine::StageEngine()
 
     for (int ch = 0; ch < kMaxPhysicalOutputs; ++ch)
         physicalToActiveOutputMap[static_cast<size_t>(ch)].store(ch, std::memory_order_relaxed);
+    rtPhysicalToActiveIn.fill(-1);
 
     midiDispatcher.startDispatcher();
 }
 
 StageEngine::~StageEngine()
 {
+    recTapEnabledAtom.store(false, std::memory_order_release);
+    recTapProducer.close();
     activeSongAtom.store(nullptr, std::memory_order_release);
     midiDispatcher.stopDispatcher();
     retiredSongs.clear();
     ownedSong.reset();
+}
+
+bool StageEngine::setRecTapBridgeEnabled(bool enabled, const wchar_t* customMappingName)
+{
+    if (!enabled)
+    {
+        recTapEnabledAtom.store(false, std::memory_order_release);
+        recTapProducer.close();
+        return true;
+    }
+
+    if (!recTapProducer.isOpen() && !recTapProducer.open(customMappingName))
+        return false;
+
+    uint64_t mask = 0;
+    int activeCount = 0;
+    for (int ch = 0; ch < kMaxRecTapChannels; ++ch)
+    {
+        if (rtPhysicalToActiveIn[static_cast<size_t>(ch)] >= 0)
+        {
+            mask |= (uint64_t(1) << ch);
+            ++activeCount;
+        }
+    }
+    recTapProducer.setStreamFormat(sampleRateAtom.load(std::memory_order_relaxed),
+                                 mask,
+                                 activeCount,
+                                 rtAudioDeviceNameBuf);
+    recTapProducer.setStreamActive(deviceRunningAtom.load(std::memory_order_acquire));
+    recTapEnabledAtom.store(true, std::memory_order_release);
+    return true;
+}
+
+void StageEngine::updateRecTapMetadata(bool liveLockActive,
+                                       const juce::String& folderName,
+                                       const juce::String& songTitle)
+{
+    if (!recTapEnabledAtom.load(std::memory_order_acquire) || !recTapProducer.isOpen())
+        return;
+
+    recTapProducer.updateTransportMetadata(isPlaying(),
+                                         liveLockActive,
+                                         getCurrentPositionSeconds(),
+                                         folderName.toRawUTF8(),
+                                         songTitle.toRawUTF8(),
+                                         juce::Time::currentTimeMillis());
 }
 
 void StageEngine::configureTrackDefinitions(const std::vector<AudioTrackDefinition>& audioDefs,
@@ -802,6 +851,28 @@ void StageEngine::prepareForHeadlessTest(double sampleRate, int bufferSize, int 
         physicalToActiveOutputMap[static_cast<size_t>(ch)].store((ch < numPhysicalOutputs) ? ch : -1,
                                                                  std::memory_order_relaxed);
 
+    uint64_t inMask = 0;
+    const int headlessIn = std::min(kMaxRecTapChannels, std::max(1, numPhysicalOutputs));
+    for (int ch = 0; ch < kMaxRecTapChannels; ++ch)
+    {
+        if (ch < headlessIn)
+        {
+            rtPhysicalToActiveIn[static_cast<size_t>(ch)] = ch;
+            inMask |= (uint64_t(1) << ch);
+        }
+        else
+        {
+            rtPhysicalToActiveIn[static_cast<size_t>(ch)] = -1;
+        }
+    }
+    numPhysicalInputsAtom.store(headlessIn, std::memory_order_release);
+    std::snprintf(rtAudioDeviceNameBuf, sizeof(rtAudioDeviceNameBuf), "HeadlessTest");
+    if (recTapProducer.isOpen())
+    {
+        recTapProducer.setStreamFormat(sampleRate, inMask, headlessIn, rtAudioDeviceNameBuf);
+        recTapProducer.setStreamActive(true);
+    }
+
     resetAllStretchers();
     rtHeadlessTestMode = true;
     rtMmcssAttempted = true;
@@ -834,6 +905,32 @@ void StageEngine::audioDeviceAboutToStart(juce::AudioIODevice* device)
             physicalToActiveOutputMap[static_cast<size_t>(phys)].store(-1, std::memory_order_relaxed);
     }
 
+    const auto activeInBits = device->getActiveInputChannels();
+    int activeInIndex = 0;
+    uint64_t inputMask = 0;
+    for (int phys = 0; phys < kMaxRecTapChannels; ++phys)
+    {
+        if (activeInBits[phys])
+        {
+            rtPhysicalToActiveIn[static_cast<size_t>(phys)] = activeInIndex++;
+            inputMask |= (uint64_t(1) << phys);
+        }
+        else
+        {
+            rtPhysicalToActiveIn[static_cast<size_t>(phys)] = -1;
+        }
+    }
+    numPhysicalInputsAtom.store(activeInIndex, std::memory_order_release);
+    {
+        const auto devUtf8 = device->getName().toUTF8();
+        std::snprintf(rtAudioDeviceNameBuf, sizeof(rtAudioDeviceNameBuf), "%s", devUtf8.getAddress() != nullptr ? devUtf8.getAddress() : "");
+    }
+    if (recTapProducer.isOpen())
+    {
+        recTapProducer.setStreamFormat((sr > 0.0) ? sr : 48000.0, inputMask, activeInIndex, rtAudioDeviceNameBuf);
+        recTapProducer.setStreamActive(true);
+    }
+
     resetAllStretchers();
     rtHeadlessTestMode = false;
     rtMmcssAttempted = false;
@@ -846,6 +943,7 @@ void StageEngine::audioDeviceAboutToStart(juce::AudioIODevice* device)
 void StageEngine::audioDeviceStopped()
 {
     const bool wasPlaying = playingStateAtom.load(std::memory_order_acquire);
+    recTapProducer.setStreamActive(false);
     deviceRunningAtom.store(false, std::memory_order_release);
     if (wasPlaying)
         audioDeviceDropStopCounterAtom.fetch_add(1, std::memory_order_release);
@@ -897,6 +995,15 @@ void StageEngine::audioDeviceIOCallbackWithContext(const float* const* inputChan
     {
         if (outputChannelData[ch] != nullptr)
             juce::FloatVectorOperations::clear(outputChannelData[ch], numSamples);
+    }
+
+    if (recTapEnabledAtom.load(std::memory_order_acquire)
+        && inputChannelData != nullptr && numInputChannels > 0 && numSamples > 0)
+    {
+        recTapProducer.pushAudioBlock(inputChannelData,
+                                      numInputChannels,
+                                      rtPhysicalToActiveIn.data(),
+                                      numSamples);
     }
 
     const SongData* song = activeSongAtom.load(std::memory_order_acquire);
