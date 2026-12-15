@@ -23,6 +23,7 @@ private:
     void loadProfileToFields(const RecProfile& p);
     RecProfile buildProfileFromFields() const;
     void rebuildTrackRows();
+    void layoutTrackRows();
     void updateChannelComboOptions(size_t rowIdx);
 
     struct TrackRowWidget

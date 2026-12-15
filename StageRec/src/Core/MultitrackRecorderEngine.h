@@ -168,6 +168,8 @@ private:
     std::atomic<uint64_t> recordedFramesAtom { 0 };
     std::atomic<uint64_t> writtenBytesAtom { 0 };
     std::atomic<uint64_t> droppedFramesAtom { 0 };
+    mutable std::atomic<uint64_t> cachedFreeDiskBytesAtom { 0 };
+    mutable std::atomic<int64_t> lastFreeDiskCheckMsAtom { 0 };
 
     // Song-Sync / Marker-Automatik Zustand
     bool prevStagePlayerPlaying { false };

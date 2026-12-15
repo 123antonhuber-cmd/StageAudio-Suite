@@ -42,6 +42,8 @@ void MultitrackRecorderEngine::applyProfile(const RecProfile& profile)
     double sr = 48000.0;
     {
         std::lock_guard<std::mutex> lock(profileMutex);
+        if (activeProfile.recordingRootDir != profile.recordingRootDir)
+            lastFreeDiskCheckMsAtom.store(0, std::memory_order_relaxed);
         activeProfile = profile;
         preSec = juce::jlimit(0, 10, activeProfile.preRollSeconds);
         sr = currentSampleRateAtom.load(std::memory_order_relaxed);
@@ -919,7 +921,18 @@ RecorderStatusSnapshot MultitrackRecorderEngine::getRecorderStatus() const
     }
 
     if (rootForSpace.getFullPathName().isNotEmpty())
-        snap.freeDiskBytes = static_cast<uint64_t>(std::max<juce::int64>(0, rootForSpace.getBytesFreeOnVolume()));
+    {
+        const int64_t nowMs = juce::Time::currentTimeMillis();
+        const int64_t lastMs = lastFreeDiskCheckMsAtom.load(std::memory_order_relaxed);
+        uint64_t cached = cachedFreeDiskBytesAtom.load(std::memory_order_relaxed);
+        if (cached == 0 || (nowMs - lastMs) >= 5000)
+        {
+            cached = static_cast<uint64_t>(std::max<juce::int64>(0, rootForSpace.getBytesFreeOnVolume()));
+            cachedFreeDiskBytesAtom.store(cached, std::memory_order_relaxed);
+            lastFreeDiskCheckMsAtom.store(nowMs, std::memory_order_relaxed);
+        }
+        snap.freeDiskBytes = cached;
+    }
 
     return snap;
 }

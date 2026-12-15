@@ -16,22 +16,31 @@ float linearToMeterNorm(float linearPeak) noexcept
     return juce::jlimit(0.0f, 1.0f, (db + 60.0f) / 60.0f);
 }
 
-void drawLevelBar(juce::Graphics& g, juce::Rectangle<int> bounds, float normLevel, bool clipped)
+void drawLevelBarWithGrid(juce::Graphics& g, juce::Rectangle<int> bounds, float normLevel, bool clipped)
 {
     auto r = bounds.toFloat();
-    g.setColour(StageRecColours::bgMain);
+    g.setColour(StageRecColours::bgLcd);
     g.fillRoundedRectangle(r, 3.0f);
 
     if (normLevel > 0.001f)
     {
         auto fill = r.withWidth(r.getWidth() * juce::jlimit(0.0f, 1.0f, normLevel));
-        juce::Colour c = StageRecColours::meterGreen;
-        if (normLevel > 0.90f || clipped)
-            c = StageRecColours::meterRed;
-        else if (normLevel > 0.72f)
-            c = StageRecColours::meterYellow;
-        g.setColour(c);
+        juce::ColourGradient grad(StageRecColours::meterGreen, r.getX(), r.getY(),
+                                  clipped || normLevel > 0.90f ? StageRecColours::meterRed : StageRecColours::meterYellow,
+                                  r.getRight(), r.getY(), false);
+        grad.addColour(0.72, StageRecColours::meterGreen);
+        grad.addColour(0.88, StageRecColours::meterYellow);
+        g.setGradientFill(grad);
         g.fillRoundedRectangle(fill, 3.0f);
+    }
+
+    // Dezente dB-Hilfslinien bei -36, -18, -12, -6 dB
+    g.setColour(StageRecColours::border.withAlpha(0.45f));
+    for (const float db : { -36.0f, -18.0f, -12.0f, -6.0f })
+    {
+        const float norm = (db + 60.0f) / 60.0f;
+        const float gx = r.getX() + norm * r.getWidth();
+        g.drawVerticalLine(static_cast<int>(gx), r.getY() + 1.0f, r.getBottom() - 1.0f);
     }
 
     g.setColour(StageRecColours::border);
@@ -44,12 +53,158 @@ juce::String formatClockDuration(double sec)
     const int h = total / 3600;
     const int m = (total % 3600) / 60;
     const int s = total % 60;
+    return juce::String(h).paddedLeft('0', 2) + ":" + juce::String(m).paddedLeft('0', 2) + ":" + juce::String(s).paddedLeft('0', 2);
+}
+
+juce::String formatShortDuration(double sec)
+{
+    const int total = std::max(0, static_cast<int>(std::floor(sec)));
+    const int h = total / 3600;
+    const int m = (total % 3600) / 60;
+    const int s = total % 60;
     if (h > 0)
         return juce::String(h).paddedLeft('0', 2) + ":" + juce::String(m).paddedLeft('0', 2) + ":" + juce::String(s).paddedLeft('0', 2);
     return juce::String(m).paddedLeft('0', 2) + ":" + juce::String(s).paddedLeft('0', 2);
 }
 
+class AudioSetupDialogContent : public juce::Component
+{
+public:
+    AudioSetupDialogContent(juce::AudioDeviceManager& dm,
+                            const RecProfile& profile,
+                            std::function<void()> onApplySavedVsc)
+        : infoBanner(buildBannerText(profile)),
+          loadSavedBtn(utf8("Gespeichertes VSC-Interface laden"))
+    {
+        selector = std::make_unique<juce::AudioDeviceSelectorComponent>(
+            dm, 0, 48, 0, 48, false, false, false, false);
+        addAndMakeVisible(*selector);
+
+        hasSavedXml = profile.directAudioDeviceStateXml.isNotEmpty();
+        loadSavedBtn.setVisible(hasSavedXml);
+        loadSavedBtn.onClick = [cb = std::move(onApplySavedVsc)]()
+        {
+            if (cb)
+                cb();
+        };
+        addChildComponent(loadSavedBtn);
+
+        setSize(680, 520);
+    }
+
+    void paint(juce::Graphics& g) override
+    {
+        g.fillAll(StageRecColours::bgPanel);
+        auto top = getLocalBounds().reduced(12, 10).removeFromTop(42);
+        g.setColour(StageRecColours::bgCard);
+        g.fillRoundedRectangle(top.toFloat(), 6.0f);
+        g.setColour(StageRecColours::border);
+        g.drawRoundedRectangle(top.toFloat(), 6.0f, 1.0f);
+
+        auto txtArea = hasSavedXml ? top.reduced(10, 4).withTrimmedRight(220) : top.reduced(10, 4);
+        g.setColour(StageRecColours::accentCyan);
+        g.setFont(juce::Font(juce::FontOptions(12.0f)));
+        g.drawFittedText(infoBanner, txtArea, juce::Justification::centredLeft, 2);
+    }
+
+    void resized() override
+    {
+        auto area = getLocalBounds().reduced(10, 10);
+        auto top = area.removeFromTop(42);
+        if (hasSavedXml)
+            loadSavedBtn.setBounds(top.reduced(8, 6).removeFromRight(210));
+        area.removeFromTop(8);
+        selector->setBounds(area);
+    }
+
+private:
+    static juce::String buildBannerText(const RecProfile& p)
+    {
+        if (p.audioSourceMode == AudioSourceMode::StagePlayerBridge)
+            return utf8("Bridge-Modus aktiv: Aufnahmen laufen konfliktfrei über StagePlayer Pro. Wähle hier das Direct-ASIO-Interface nur für Virtual Soundcheck (VSC).");
+        return utf8("Direct-ASIO-Modus aktiv: StageRec greift hier direkt auf das gewählte Audio-Interface zu.");
+    }
+
+    std::unique_ptr<juce::AudioDeviceSelectorComponent> selector;
+    juce::String infoBanner;
+    juce::TextButton loadSavedBtn;
+    bool hasSavedXml { false };
+};
+
 } // namespace
+
+// ============================================================================
+// Custom Vektor REC / STOPP Transport-Button
+// ============================================================================
+class MainComponent::RecTransportButton : public juce::Button
+{
+public:
+    RecTransportButton() : juce::Button("RecTransport") {}
+
+    void setRecording(bool active)
+    {
+        if (recording == active)
+            return;
+        recording = active;
+        repaint();
+    }
+
+    void paintButton(juce::Graphics& g, bool isMouseOverButton, bool isButtonDown) override
+    {
+        auto r = getLocalBounds().toFloat().reduced(1.0f);
+
+        juce::Colour topCol = recording ? StageRecColours::recRed : juce::Colour(0xffb91c1c);
+        juce::Colour botCol = recording ? StageRecColours::recRed.darker(0.28f) : juce::Colour(0xff7f1d1d);
+        if (isButtonDown)
+        {
+            topCol = topCol.darker(0.2f);
+            botCol = botCol.darker(0.2f);
+        }
+        else if (isMouseOverButton)
+        {
+            topCol = topCol.brighter(0.14f);
+            botCol = botCol.brighter(0.14f);
+        }
+
+        if (recording)
+        {
+            g.setColour(StageRecColours::recRed.withAlpha(0.28f));
+            g.fillRoundedRectangle(r.expanded(2.0f), 9.0f);
+        }
+
+        juce::ColourGradient bg(topCol, r.getX(), r.getY(), botCol, r.getX(), r.getBottom(), false);
+        g.setGradientFill(bg);
+        g.fillRoundedRectangle(r, 7.0f);
+
+        g.setColour(recording ? StageRecColours::recCoral : StageRecColours::recRed.darker(0.45f));
+        g.drawRoundedRectangle(r, 7.0f, 1.4f);
+
+        auto inner = r.reduced(14.0f, 8.0f);
+        auto iconArea = inner.removeFromLeft(22.0f);
+        const float cy = iconArea.getCentreY();
+        const float cx = iconArea.getCentreX();
+
+        if (recording)
+        {
+            g.setColour(juce::Colours::white);
+            g.fillRoundedRectangle(cx - 7.5f, cy - 7.5f, 15.0f, 15.0f, 2.5f);
+        }
+        else
+        {
+            g.setColour(juce::Colours::white.withAlpha(0.95f));
+            g.drawEllipse(cx - 9.0f, cy - 9.0f, 18.0f, 18.0f, 2.0f);
+            g.setColour(StageRecColours::recCoral);
+            g.fillEllipse(cx - 5.5f, cy - 5.5f, 11.0f, 11.0f);
+        }
+
+        g.setColour(juce::Colours::white);
+        g.setFont(juce::Font(juce::FontOptions(17.0f).withStyle("Bold")));
+        g.drawText(recording ? "STOPP" : "REC", inner.withTrimmedLeft(6.0f), juce::Justification::centred, false);
+    }
+
+private:
+    bool recording { false };
+};
 
 // ============================================================================
 // Recorder Kanal- & Meter-Matrix
@@ -57,7 +212,7 @@ juce::String formatClockDuration(double sec)
 class MainComponent::RecMatrixContent : public juce::Component
 {
 public:
-    RecMatrixContent(std::function<void(size_t, bool)> onArmToggledCb)
+    explicit RecMatrixContent(std::function<void(size_t, bool)> onArmToggledCb)
         : onArmToggled(std::move(onArmToggledCb))
     {
     }
@@ -80,6 +235,18 @@ public:
     void updateTelemetryOnly(const std::array<float, kMaxUsbChannels>& peaks,
                              const std::array<bool, kMaxUsbChannels>& clips)
     {
+        bool changed = false;
+        for (size_t i = 0; i < kMaxUsbChannels; ++i)
+        {
+            if (std::abs(peaks[i] - peakLevels[i]) > 0.002f || clips[i] != clipFlags[i])
+            {
+                changed = true;
+                break;
+            }
+        }
+        if (!changed)
+            return;
+
         peakLevels = peaks;
         clipFlags = clips;
         repaint();
@@ -87,11 +254,11 @@ public:
 
     void resized() override
     {
-        const int w = std::max(640, getWidth());
+        const int w = std::max(700, getWidth());
         for (size_t i = 0; i < armButtons.size(); ++i)
         {
             const int y = static_cast<int>(i) * kRowHeight;
-            armButtons[i]->setBounds(w - 76, y + 4, 64, kRowHeight - 8);
+            armButtons[i]->setBounds(w - 72, y + 4, 62, kRowHeight - 8);
         }
     }
 
@@ -109,13 +276,19 @@ public:
             g.setColour((i % 2 == 0) ? StageRecColours::bgCard : StageRecColours::bgRowAlt);
             g.fillRoundedRectangle(row.toFloat(), 4.0f);
 
-            auto inner = row.reduced(8, 3);
-            g.setColour(StageRecColours::textMuted);
-            g.setFont(juce::Font(juce::FontOptions(12.0f)));
-            g.drawText(juce::String(i + 1).paddedLeft('0', 2), inner.removeFromLeft(28), juce::Justification::centred, false);
+            // Linker 3-px ARM-Statusstreifen
+            g.setColour(t.armed ? StageRecColours::recRed : StageRecColours::border);
+            g.fillRoundedRectangle(static_cast<float>(row.getX()), static_cast<float>(row.getY() + 2),
+                                   3.0f, static_cast<float>(row.getHeight() - 4), 1.5f);
 
-            auto badge = inner.removeFromLeft(34).reduced(2, 3);
-            g.setColour(t.isStereo ? StageRecColours::accentCyan.withAlpha(0.22f) : StageRecColours::liveGreen.withAlpha(0.18f));
+            auto inner = row.reduced(8, 3);
+            inner.removeFromLeft(3);
+            g.setColour(StageRecColours::textMuted);
+            g.setFont(juce::Font(juce::FontOptions(11.5f)));
+            g.drawText(juce::String(i + 1).paddedLeft('0', 2), inner.removeFromLeft(26), juce::Justification::centred, false);
+
+            auto badge = inner.removeFromLeft(32).reduced(2, 3);
+            g.setColour(t.isStereo ? StageRecColours::accentCyan.withAlpha(0.20f) : StageRecColours::liveGreen.withAlpha(0.18f));
             g.fillRoundedRectangle(badge.toFloat(), 3.0f);
             g.setColour(t.isStereo ? StageRecColours::accentCyan : StageRecColours::liveGreen);
             g.setFont(juce::Font(juce::FontOptions(10.5f).withStyle("Bold")));
@@ -124,22 +297,22 @@ public:
             inner.removeFromLeft(6);
             g.setColour(t.armed ? StageRecColours::textPrimary : StageRecColours::textMuted);
             g.setFont(juce::Font(juce::FontOptions(13.0f).withStyle(t.armed ? "Bold" : "Plain")));
-            g.drawText(t.name, inner.removeFromLeft(185), juce::Justification::centredLeft, true);
+            g.drawText(t.name, inner.removeFromLeft(175), juce::Justification::centredLeft, true);
 
             g.setColour(StageRecColours::accentCyan);
             g.setFont(juce::Font(juce::FontOptions(11.5f)));
-            g.drawText("Rec: " + formatUsbChannelLabel(t.recInputChannel, t.isStereo),
-                       inner.removeFromLeft(110), juce::Justification::centredLeft, false);
-
-            g.setColour(t.vscOutputChannel >= 0 ? StageRecColours::vscAmber : StageRecColours::textMuted);
-            g.drawText("VSC: " + formatUsbChannelLabel(t.vscOutputChannel, t.isStereo),
-                       inner.removeFromLeft(110), juce::Justification::centredLeft, false);
-
-            g.setColour(t.wingChannelNumber > 0 ? StageRecColours::textPrimary : StageRecColours::textMuted);
-            g.drawText(t.wingChannelNumber > 0 ? ("WING CH " + juce::String(t.wingChannelNumber)) : "WING: -",
+            g.drawText(formatUsbChannelLabel(t.recInputChannel, t.isStereo),
                        inner.removeFromLeft(88), juce::Justification::centredLeft, false);
 
-            inner.removeFromRight(82); // Platz für ARM Button
+            g.setColour(t.vscOutputChannel >= 0 ? StageRecColours::vscAmber : StageRecColours::textMuted);
+            g.drawText(formatUsbChannelLabel(t.vscOutputChannel, t.isStereo),
+                       inner.removeFromLeft(88), juce::Justification::centredLeft, false);
+
+            g.setColour(t.wingChannelNumber > 0 ? StageRecColours::textPrimary : StageRecColours::textMuted);
+            g.drawText(t.wingChannelNumber > 0 ? ("CH " + juce::String(t.wingChannelNumber)) : "-",
+                       inner.removeFromLeft(62), juce::Justification::centredLeft, false);
+
+            inner.removeFromRight(76); // Platz für ARM Button
 
             const int chL = juce::jlimit(0, kMaxUsbChannels - 1, t.recInputChannel);
             const int chR = juce::jlimit(0, kMaxUsbChannels - 1, t.isStereo ? t.recInputChannel + 1 : chL);
@@ -147,18 +320,30 @@ public:
             const float pR = linearToMeterNorm(peakLevels[static_cast<size_t>(chR)]);
             const bool cL = clipFlags[static_cast<size_t>(chL)];
             const bool cR = clipFlags[static_cast<size_t>(chR)];
+            const bool anyClip = cL || (t.isStereo && cR);
+
+            auto clipArea = inner.removeFromRight(36).reduced(2, 4);
+            inner.removeFromRight(6);
 
             if (t.isStereo)
             {
                 auto topHalf = inner.removeFromTop(inner.getHeight() / 2).reduced(0, 1);
                 auto botHalf = inner.reduced(0, 1);
-                drawLevelBar(g, topHalf, pL, cL);
-                drawLevelBar(g, botHalf, pR, cR);
+                drawLevelBarWithGrid(g, topHalf, pL, cL);
+                drawLevelBarWithGrid(g, botHalf, pR, cR);
             }
             else
             {
-                drawLevelBar(g, inner.reduced(0, 4), pL, cL);
+                drawLevelBarWithGrid(g, inner.reduced(0, 4), pL, cL);
             }
+
+            g.setColour(anyClip ? StageRecColours::recRed : StageRecColours::bgLcd);
+            g.fillRoundedRectangle(clipArea.toFloat(), 3.0f);
+            g.setColour(anyClip ? StageRecColours::recCoral : StageRecColours::border);
+            g.drawRoundedRectangle(clipArea.toFloat(), 3.0f, 1.0f);
+            g.setColour(anyClip ? juce::Colours::white : StageRecColours::textMuted.withAlpha(0.45f));
+            g.setFont(juce::Font(juce::FontOptions(9.5f).withStyle("Bold")));
+            g.drawText("CLIP", clipArea, juce::Justification::centred, false);
         }
     }
 
@@ -217,6 +402,12 @@ public:
                   double loopBSec,
                   const std::vector<SessionMarker>& mks)
     {
+        if (std::abs(posSec - position) < 0.01 && std::abs(durSec - duration) < 0.01
+            && loopOn == loopEnabled && std::abs(loopASec - loopA) < 0.01
+            && std::abs(loopBSec - loopB) < 0.01 && mks.size() == markers.size())
+        {
+            return;
+        }
         position = posSec;
         duration = durSec;
         loopEnabled = loopOn;
@@ -232,7 +423,7 @@ public:
     void paint(juce::Graphics& g) override
     {
         auto r = getLocalBounds().toFloat();
-        g.setColour(StageRecColours::bgCard);
+        g.setColour(StageRecColours::bgLcd);
         g.fillRoundedRectangle(r, 6.0f);
         g.setColour(StageRecColours::border);
         g.drawRoundedRectangle(r, 6.0f, 1.0f);
@@ -268,12 +459,12 @@ public:
         }
 
         const float px = bar.getX() + static_cast<float>(juce::jlimit(0.0, 1.0, position / duration) * bar.getWidth());
-        g.setColour(StageRecColours::liveGreen);
+        g.setColour(StageRecColours::vscAmber);
         g.fillRect(px - 1.5f, static_cast<float>(bar.getY()), 3.0f, static_cast<float>(bar.getHeight()));
 
         g.setColour(StageRecColours::textPrimary);
         g.setFont(juce::Font(juce::FontOptions(12.5f).withStyle("Bold")));
-        g.drawText(formatClockDuration(position) + " / " + formatClockDuration(duration),
+        g.drawText(formatShortDuration(position) + " / " + formatShortDuration(duration),
                    bar, juce::Justification::bottomRight, false);
     }
 
@@ -302,7 +493,7 @@ private:
 class MainComponent::VscMixerContent : public juce::Component
 {
 public:
-    VscMixerContent(VirtualSoundcheckPlayer& playerRef)
+    explicit VscMixerContent(VirtualSoundcheckPlayer& playerRef)
         : player(playerRef)
     {
     }
@@ -391,6 +582,18 @@ public:
             rebuildFromSession();
             return;
         }
+        bool changed = false;
+        for (size_t i = 0; i < fresh.size(); ++i)
+        {
+            if (std::abs(fresh[i].peakL - cachedTracks[i].peakL) > 0.002f
+                || std::abs(fresh[i].peakR - cachedTracks[i].peakR) > 0.002f)
+            {
+                changed = true;
+                break;
+            }
+        }
+        if (!changed)
+            return;
         cachedTracks = fresh;
         repaint();
     }
@@ -445,12 +648,12 @@ public:
             if (t.isStereo)
             {
                 auto top = rightArea.removeFromTop(rightArea.getHeight() / 2).reduced(0, 1);
-                drawLevelBar(g, top, linearToMeterNorm(t.peakL), t.peakL >= 0.999f);
-                drawLevelBar(g, rightArea.reduced(0, 1), linearToMeterNorm(t.peakR), t.peakR >= 0.999f);
+                drawLevelBarWithGrid(g, top, linearToMeterNorm(t.peakL), t.peakL >= 0.999f);
+                drawLevelBarWithGrid(g, rightArea.reduced(0, 1), linearToMeterNorm(t.peakR), t.peakR >= 0.999f);
             }
             else
             {
-                drawLevelBar(g, rightArea.reduced(0, 4), linearToMeterNorm(t.peakL), t.peakL >= 0.999f);
+                drawLevelBarWithGrid(g, rightArea.reduced(0, 4), linearToMeterNorm(t.peakL), t.peakL >= 0.999f);
             }
         }
     }
@@ -516,14 +719,14 @@ MainComponent::MainComponent()
     safetyRevertNowBtn.setColour(juce::TextButton::textColourOffId, StageRecColours::recRed.darker(0.25f));
     safetyRevertNowBtn.onClick = [this]()
     {
-        revertWingToMainNow("Manuell über rotes Sicherheitsbanner auf LIVE (MAIN) zurückgeschaltet.");
+        revertWingToMainNow(utf8("Manuell über rotes Sicherheitsbanner auf LIVE (MAIN) zurückgeschaltet."));
     };
     addChildComponent(safetyRevertNowBtn);
 
-    // Recorder-Steuerung
-    recStartStopBtn.setColour(juce::TextButton::buttonColourId, StageRecColours::recRed.darker(0.25f));
-    recStartStopBtn.onClick = [this]() { handleRecButtonClick(); };
-    addAndMakeVisible(recStartStopBtn);
+    // Recorder-Steuerung (Custom Vektor-REC-Button + Studio-Konsole)
+    recStartStopBtn = std::make_unique<RecTransportButton>();
+    recStartStopBtn->onClick = [this]() { handleRecButtonClick(); };
+    addAndMakeVisible(*recStartStopBtn);
 
     addAndMakeVisible(triggerLbl);
     triggerBox.addItem("Dauerhaft (Show + Marker)", 1);
@@ -552,6 +755,7 @@ MainComponent::MainComponent()
             p->outputFormat = static_cast<RecOutputFormat>(juce::jlimit(0, 3, formatBox.getSelectedId() - 1));
             recorderEngine.applyProfile(*p);
             saveConfig();
+            repaint();
         }
     };
     addAndMakeVisible(formatBox);
@@ -559,7 +763,12 @@ MainComponent::MainComponent()
     addMarkerBtn.onClick = [this]() { handleAddMarkerClick(); };
     addAndMakeVisible(addMarkerBtn);
 
-    clearClipsBtn.onClick = [this]() { recorderEngine.resetClipLatches(); };
+    clearClipsBtn.onClick = [this]()
+    {
+        recorderEngine.resetClipLatches();
+        latestRecClips.fill(false);
+        recMatrixContent->updateTelemetryOnly(latestRecPeaks, latestRecClips);
+    };
     addAndMakeVisible(clearClipsBtn);
 
     openRecFolderBtn.onClick = [this]()
@@ -580,6 +789,7 @@ MainComponent::MainComponent()
                 p->tracks[trackIdx].armed = armed;
                 recorderEngine.applyProfile(*p);
                 saveConfig();
+                repaint(lcdPanelBounds);
             }
         }
     });
@@ -663,7 +873,7 @@ MainComponent::MainComponent()
             loadVscSession(lastDir);
     }
 
-    startTimerHz(30);
+    startTimerHz(25);
     setSize(1280, 820);
 }
 
@@ -671,7 +881,7 @@ MainComponent::~MainComponent()
 {
     stopTimer();
     if (wingSafety.altModeActive)
-        revertWingToMainNow("App beendet — WING automatisch zurück auf LIVE (MAIN).");
+        revertWingToMainNow(utf8("App beendet — WING automatisch zurück auf LIVE (MAIN)."));
     recorderEngine.stopInputPump();
     recorderEngine.stopRecording();
     vscPlayer.stop();
@@ -698,7 +908,7 @@ void MainComponent::requestApplicationQuit(std::function<void()> onConfirmedQuit
             if (r == 1)
             {
                 if (wingSafety.altModeActive)
-                    revertWingToMainNow("Beim Beenden zurück auf LIVE (MAIN).");
+                    revertWingToMainNow(utf8("Beim Beenden zurück auf LIVE (MAIN)."));
                 recorderEngine.stopRecording();
                 saveConfig();
                 if (onConfirmedQuit)
@@ -753,7 +963,7 @@ void MainComponent::switchTab(AppTab newTab)
     tabRecBtn.setColour(juce::TextButton::buttonColourId, isRec ? StageRecColours::recRed.darker(0.2f) : StageRecColours::bgCard);
     tabVscBtn.setColour(juce::TextButton::buttonColourId, !isRec ? StageRecColours::vscAmber.darker(0.25f) : StageRecColours::bgCard);
 
-    recStartStopBtn.setVisible(isRec);
+    recStartStopBtn->setVisible(isRec);
     triggerLbl.setVisible(isRec);
     triggerBox.setVisible(isRec);
     formatLbl.setVisible(isRec);
@@ -838,7 +1048,7 @@ void MainComponent::showProfileMenu()
         const auto& p = profiles[i];
         const bool isAct = (p.id == recConfig.data.activeProfileId);
         menu.addItem(100 + static_cast<int>(i),
-                     p.name + (p.locked ? utf8(" [FIX]") : ""),
+                     p.name + (p.locked ? " [FIX]" : ""),
                      true,
                      isAct);
     }
@@ -950,21 +1160,24 @@ void MainComponent::openProfileEditor()
 
 void MainComponent::openAudioSetupDialog()
 {
+    // Leichtgewichtig öffnen ohne langwieriges synchrones ASIO-Re-Init beim Klicken
     if (deviceManager.getCurrentAudioDevice() == nullptr)
+        deviceManager.initialise(0, 0, nullptr, false);
+
+    const auto profCopy = recConfig.data.getActiveProfileOrDefault();
+    auto* content = new AudioSetupDialogContent(deviceManager, profCopy, [this]()
     {
         const auto& prof = recConfig.data.getActiveProfileOrDefault();
-        std::unique_ptr<juce::XmlElement> xml;
         if (prof.directAudioDeviceStateXml.isNotEmpty())
-            xml = juce::XmlDocument::parse(prof.directAudioDeviceStateXml);
-        deviceManager.initialise(48, 48, xml.get(), true);
-    }
-
-    auto* selector = new juce::AudioDeviceSelectorComponent(deviceManager, 0, 48, 0, 48, false, false, false, false);
-    selector->setSize(640, 480);
+        {
+            if (auto xml = juce::XmlDocument::parse(prof.directAudioDeviceStateXml))
+                deviceManager.initialise(0, 48, xml.get(), true);
+        }
+    });
 
     juce::DialogWindow::LaunchOptions opts;
-    opts.content.setOwned(selector);
-    opts.dialogTitle = utf8("StageRec Direct-ASIO / Audio-Setup (für VSC & Standalone-Recording)");
+    opts.content.setOwned(content);
+    opts.dialogTitle = utf8("StageRec Audio-Setup (VSC & Direct-ASIO)");
     opts.dialogBackgroundColour = StageRecColours::bgPanel;
     opts.escapeKeyTriggersCloseButton = true;
     opts.useNativeTitleBar = true;
@@ -980,9 +1193,12 @@ void MainComponent::openAudioSetupDialog()
                 return;
             if (auto* p = safeThis->recConfig.data.findProfileById(safeThis->recConfig.data.activeProfileId))
             {
-                if (auto xml = safeThis->deviceManager.createStateXml())
-                    p->directAudioDeviceStateXml = xml->toString();
-                safeThis->saveConfig();
+                if (safeThis->deviceManager.getCurrentAudioDevice() != nullptr)
+                {
+                    if (auto xml = safeThis->deviceManager.createStateXml())
+                        p->directAudioDeviceStateXml = xml->toString();
+                    safeThis->saveConfig();
+                }
             }
             if (safeThis->currentTab == AppTab::Recorder
                 && safeThis->recConfig.data.getActiveProfileOrDefault().audioSourceMode == AudioSourceMode::StagePlayerBridge)
@@ -1056,7 +1272,9 @@ void MainComponent::handleAddMarkerClick()
         return;
 
     const auto bs = recorderEngine.getBridgeStatus();
-    const juce::String suggested = bs.songTitle.isNotEmpty() ? bs.songTitle : ("Marker_" + formatClockDuration(recorderEngine.getRecorderStatus().recordedSeconds));
+    const juce::String suggested = bs.songTitle.isNotEmpty()
+        ? bs.songTitle
+        : ("Marker_" + formatShortDuration(recorderEngine.getRecorderStatus().recordedSeconds));
     recorderEngine.addMarker(suggested);
     footerStatusText = utf8("Marker gesetzt: ") + suggested;
     repaint();
@@ -1104,14 +1322,13 @@ void MainComponent::loadVscSession(const juce::File& folder)
 
     vscMixerContent->rebuildFromSession();
 
-    // Marker-Liste rechts aufbauen
     vscMarkersContainer->removeAllChildren();
     vscMarkerButtons.clear();
     const auto mks = vscPlayer.getMarkers();
     for (size_t i = 0; i < mks.size(); ++i)
     {
         const auto& m = mks[i];
-        auto btn = std::make_unique<juce::TextButton>(formatClockDuration(m.timeSeconds) + "  " + m.label);
+        auto btn = std::make_unique<juce::TextButton>(formatShortDuration(m.timeSeconds) + "  " + m.label);
         btn->onClick = [this, tSec = m.timeSeconds]() { vscPlayer.seekToSeconds(tSec); };
         vscMarkersContainer->addAndMakeVisible(*btn);
         btn->setBounds(4, static_cast<int>(i) * 30 + 4, std::max(180, vscMarkersViewport.getWidth() - 16), 26);
@@ -1132,7 +1349,7 @@ void MainComponent::promptBrowseVscSession()
         juce::File(recConfig.data.getActiveProfileOrDefault().recordingRootDir),
         "*");
     activeFileChooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
-                               [this](const juce::FileChooser& fc)
+                                   [this](const juce::FileChooser& fc)
     {
         const auto dir = fc.getResult();
         if (dir.isDirectory())
@@ -1157,7 +1374,7 @@ void MainComponent::handleWingAltButtonClick()
 
     if (wingSafety.altModeActive)
     {
-        revertWingToMainNow("Manuell zurück auf LIVE (MAIN) geschaltet.");
+        revertWingToMainNow(utf8("Manuell zurück auf LIVE (MAIN) geschaltet."));
         return;
     }
 
@@ -1223,7 +1440,7 @@ void MainComponent::updateWingSafetyButtonAppearance()
     {
         wingAltBtn.setButtonText("WING: VSC (ALT)!");
         wingAltBtn.setColour(juce::TextButton::buttonColourId, StageRecColours::recRed);
-        vscWingToggleBtn.setButtonText("Zurueck auf LIVE (MAIN)");
+        vscWingToggleBtn.setButtonText(utf8("Zurück auf LIVE (MAIN)"));
         vscWingToggleBtn.setColour(juce::TextButton::buttonColourId, StageRecColours::recRed);
         safetyRevertNowBtn.setVisible(true);
     }
@@ -1252,15 +1469,15 @@ void MainComponent::updateTopStatusText()
         if (bs.connected && bs.producerAlive)
         {
             bridgeHealthy = true;
-            bridgeBadgeText = "Bridge OK (" + juce::String(bs.sampleRate / 1000.0, 1) + " kHz • "
+            bridgeBadgeText = utf8("Bridge OK · ") + juce::String(bs.sampleRate / 1000.0, 1) + " kHz · "
                             + juce::String(bs.activeInputCount) + " In"
-                            + (bs.songTitle.isNotEmpty() ? (" • " + bs.songTitle) : "") + ")";
+                            + (bs.songTitle.isNotEmpty() ? (utf8(" · ") + bs.songTitle) : "");
         }
         else
         {
             bridgeHealthy = false;
             bridgeBadgeText = bs.connected
-                ? utf8("Bridge: StagePlayer Pro Audio-Interface inaktiv")
+                ? utf8("Bridge: StagePlayer Pro Audio inaktiv")
                 : utf8("Bridge: Warte auf StagePlayer Pro...");
         }
     }
@@ -1294,11 +1511,11 @@ void MainComponent::timerCallback()
         if (reason != VscSafetyRevertReason::None)
         {
             if (reason == VscSafetyRevertReason::StagePlayerStarted)
-                revertWingToMainNow("AUTO-SCHUTZ: StagePlayer Pro gestartet -> WING sofort zurück auf LIVE (MAIN)!", true);
+                revertWingToMainNow(utf8("AUTO-SCHUTZ: StagePlayer Pro gestartet -> WING sofort zurück auf LIVE (MAIN)!"), true);
             else if (reason == VscSafetyRevertReason::LiveLockActivated)
-                revertWingToMainNow("AUTO-SCHUTZ: Live-Lock aktiviert -> WING sofort zurück auf LIVE (MAIN)!", true);
+                revertWingToMainNow(utf8("AUTO-SCHUTZ: Live-Lock aktiviert -> WING sofort zurück auf LIVE (MAIN)!"), true);
             else
-                revertWingToMainNow("AUTO-SCHUTZ: VSC Idle-Timeout abgelaufen -> WING zurück auf LIVE (MAIN)!", true);
+                revertWingToMainNow(utf8("AUTO-SCHUTZ: VSC Idle-Timeout abgelaufen -> WING zurück auf LIVE (MAIN)!"), true);
         }
     }
 
@@ -1307,13 +1524,31 @@ void MainComponent::timerCallback()
     if (currentTab == AppTab::Recorder)
     {
         const auto st = recorderEngine.getRecorderStatus();
-        recStartStopBtn.setButtonText(st.recording ? "■ STOPP" : "● REC");
-        recStartStopBtn.setColour(juce::TextButton::buttonColourId,
-                                  st.recording ? StageRecColours::recRed : StageRecColours::recRed.darker(0.35f));
+        recStartStopBtn->setRecording(st.recording);
         addMarkerBtn.setEnabled(st.recording);
 
         latestRecPeaks = recorderEngine.consumePeakLevelsAndClips(latestRecClips);
         recMatrixContent->updateTelemetryOnly(latestRecPeaks, latestRecClips);
+
+        const int64_t secNow = static_cast<int64_t>(std::floor(st.recordedSeconds));
+        const bool needHudRepaint = (secNow != lastDisplayedClockSec)
+                                 || (st.recording != lastDisplayedRecording)
+                                 || (bridgeHealthy != lastBridgeHealthy)
+                                 || (bridgeBadgeText != lastDisplayedBridgeText)
+                                 || (footerStatusText != lastDisplayedFooterText);
+        if (needHudRepaint && (nowMs - lastLcdRefreshMs >= 100 || st.recording != lastDisplayedRecording))
+        {
+            lastLcdRefreshMs = nowMs;
+            lastDisplayedClockSec = secNow;
+            lastDisplayedRecording = st.recording;
+            lastBridgeHealthy = bridgeHealthy;
+            lastDisplayedBridgeText = bridgeBadgeText;
+            lastDisplayedFooterText = footerStatusText;
+
+            if (!lcdPanelBounds.isEmpty())
+                repaint(lcdPanelBounds);
+            repaint(getLocalBounds().removeFromBottom(28));
+        }
     }
     else
     {
@@ -1324,12 +1559,17 @@ void MainComponent::timerCallback()
                               vscPlayer.getLoopEndSeconds(),
                               vscPlayer.getMarkers());
         vscMixerContent->refreshTelemetry();
-    }
 
-    if (nowMs - lastUiRefreshMs >= 150)
-    {
-        lastUiRefreshMs = nowMs;
-        repaint();
+        if (bridgeHealthy != lastBridgeHealthy
+            || bridgeBadgeText != lastDisplayedBridgeText
+            || footerStatusText != lastDisplayedFooterText)
+        {
+            lastBridgeHealthy = bridgeHealthy;
+            lastDisplayedBridgeText = bridgeBadgeText;
+            lastDisplayedFooterText = footerStatusText;
+            repaint(getLocalBounds().removeFromTop(44));
+            repaint(getLocalBounds().removeFromBottom(28));
+        }
     }
 }
 
@@ -1337,35 +1577,23 @@ void MainComponent::paint(juce::Graphics& g)
 {
     g.fillAll(StageRecColours::bgMain);
 
+    // 3-px Studio-Modus-Akzentlinie ganz oben (unterscheidet StageRec visuell sofort)
+    g.setColour(currentTab == AppTab::Recorder ? StageRecColours::recRed : StageRecColours::vscAmber);
+    g.fillRect(0, 0, getWidth(), 3);
+
     auto area = getLocalBounds().reduced(12, 10);
     auto topBar = area.removeFromTop(34);
 
-    auto titleR = topBar.removeFromLeft(140);
+    auto titleR = topBar.removeFromLeft(130);
     g.setColour(StageRecColours::textPrimary);
     g.setFont(juce::Font(juce::FontOptions(18.5f).withStyle("Bold")));
     g.drawText("STAGE", titleR.removeFromLeft(66), juce::Justification::centredLeft, false);
     auto badge = titleR.removeFromLeft(46).reduced(0, 6).toFloat();
     g.setColour(StageRecColours::recRed.withAlpha(0.22f));
     g.fillRoundedRectangle(badge, 4.0f);
-    g.setColour(StageRecColours::recRed);
+    g.setColour(StageRecColours::recCoral);
     g.setFont(juce::Font(juce::FontOptions(11.0f).withStyle("Bold")));
     g.drawText("REC", badge, juce::Justification::centred, false);
-
-    // Bridge-Badge zwischen Tabs und rechten Setup-Buttons
-    auto pillArea = topBar.withTrimmedLeft(414).withTrimmedRight(682);
-    if (pillArea.getWidth() >= 110)
-    {
-        auto pill = pillArea.reduced(4, 3).toFloat();
-        g.setColour(StageRecColours::bgPanel);
-        g.fillRoundedRectangle(pill, 12.0f);
-        g.setColour(StageRecColours::border);
-        g.drawRoundedRectangle(pill, 12.0f, 1.0f);
-        g.setColour(bridgeHealthy ? StageRecColours::liveGreen : StageRecColours::vscAmber);
-        g.fillEllipse(pill.getX() + 9.0f, pill.getCentreY() - 4.5f, 9.0f, 9.0f);
-        g.setColour(StageRecColours::textPrimary);
-        g.setFont(juce::Font(juce::FontOptions(11.5f)));
-        g.drawText(bridgeBadgeText, pill.withTrimmedLeft(24.0f).withTrimmedRight(8.0f), juce::Justification::centredLeft, true);
-    }
 
     if (!safetyBannerBounds.isEmpty())
     {
@@ -1378,38 +1606,123 @@ void MainComponent::paint(juce::Graphics& g)
                    txtR, juce::Justification::centredLeft, true);
     }
 
-    // Statusleiste Recorder-Info + Footer
-    auto foot = getLocalBounds().reduced(12, 6).removeFromBottom(24);
+    if (currentTab == AppTab::Recorder)
+    {
+        // Studio-Transport-Deck Hintergrund
+        if (!transportDeckBounds.isEmpty())
+        {
+            g.setColour(StageRecColours::bgPanel);
+            g.fillRoundedRectangle(transportDeckBounds.toFloat(), 8.0f);
+            g.setColour(StageRecColours::border);
+            g.drawRoundedRectangle(transportDeckBounds.toFloat(), 8.0f, 1.0f);
+        }
+
+        // Studio-LCD-Panel (Clock + Bridge LED + Speicher / Restzeit)
+        if (!lcdPanelBounds.isEmpty())
+        {
+            const auto st = recorderEngine.getRecorderStatus();
+            const auto& prof = recConfig.data.getActiveProfileOrDefault();
+
+            g.setColour(StageRecColours::bgLcd);
+            g.fillRoundedRectangle(lcdPanelBounds.toFloat(), 6.0f);
+            g.setColour(st.recording ? StageRecColours::recRed.withAlpha(0.7f) : StageRecColours::border);
+            g.drawRoundedRectangle(lcdPanelBounds.toFloat(), 6.0f, 1.2f);
+
+            auto inner = lcdPanelBounds.reduced(12, 6);
+            auto topRow = inner.removeFromTop(28);
+
+            g.setColour(st.recording ? StageRecColours::recRed : StageRecColours::textPrimary);
+            g.setFont(juce::Font(juce::FontOptions(juce::Font::getDefaultMonospacedFontName(), 22.0f, juce::Font::bold)));
+            g.drawText(formatClockDuration(st.recordedSeconds), topRow.removeFromLeft(128), juce::Justification::centredLeft, false);
+
+            auto statusChip = topRow.reduced(2, 3);
+            g.setColour(bridgeHealthy ? StageRecColours::liveGreen : StageRecColours::vscAmber);
+            g.fillEllipse(static_cast<float>(statusChip.getX()), static_cast<float>(statusChip.getCentreY()) - 4.0f, 8.0f, 8.0f);
+            g.setColour(StageRecColours::textPrimary);
+            g.setFont(juce::Font(juce::FontOptions(12.0f).withStyle("Bold")));
+            g.drawText(bridgeBadgeText, statusChip.withTrimmedLeft(14), juce::Justification::centredLeft, true);
+
+            const double mb = static_cast<double>(st.writtenBytes) / (1024.0 * 1024.0);
+            const double freeGb = static_cast<double>(st.freeDiskBytes) / (1024.0 * 1024.0 * 1024.0);
+            int armedMonoEq = 0;
+            for (const auto& t : prof.tracks)
+                if (t.armed) armedMonoEq += (t.isStereo ? 2 : 1);
+            const double bytesPerSec = std::max(1.0, st.sampleRate * std::max(1, armedMonoEq) * 3.0);
+            const double estHours = static_cast<double>(st.freeDiskBytes) / (bytesPerSec * 3600.0);
+
+            juce::String subLine = st.recording
+                ? (utf8("REC LÄUFT  ·  ") + juce::String(mb, 1) + " MB"
+                   + utf8("  ·  Marker: ") + juce::String(st.markerCount)
+                   + (st.postRollActive ? (utf8("  ·  Post-Roll: ") + juce::String(st.postRollRemainingSec, 1) + " s") : ""))
+                : (formatOutputFormatName(prof.outputFormat)
+                   + utf8("  ·  ") + juce::String(freeGb, 1) + " GB frei (~"
+                   + juce::String(std::min(999.0, estHours), 1) + " Std)");
+
+            g.setColour(st.recording ? StageRecColours::recCoral : StageRecColours::textMuted);
+            g.setFont(juce::Font(juce::FontOptions(11.5f)));
+            g.drawText(subLine, inner, juce::Justification::centredLeft, true);
+        }
+
+        // Fester Spalten- & dB-Skalen-Header direkt über recMatrixViewport
+        if (!matrixHeaderBounds.isEmpty())
+        {
+            g.setColour(StageRecColours::bgCard);
+            g.fillRoundedRectangle(matrixHeaderBounds.toFloat(), 4.0f);
+            auto hdr = matrixHeaderBounds.reduced(8, 2);
+            hdr.removeFromLeft(3);
+            g.setColour(StageRecColours::textMuted);
+            g.setFont(juce::Font(juce::FontOptions(11.0f).withStyle("Bold")));
+            g.drawText("#", hdr.removeFromLeft(26), juce::Justification::centred, false);
+            g.drawText("M/ST", hdr.removeFromLeft(32), juce::Justification::centred, false);
+            hdr.removeFromLeft(6);
+            g.drawText("Spur", hdr.removeFromLeft(175), juce::Justification::centredLeft, false);
+            g.drawText("Rec In", hdr.removeFromLeft(88), juce::Justification::centredLeft, false);
+            g.drawText("VSC Out", hdr.removeFromLeft(88), juce::Justification::centredLeft, false);
+            g.drawText("WING", hdr.removeFromLeft(62), juce::Justification::centredLeft, false);
+            hdr.removeFromRight(76);
+            g.drawText("CLIP", hdr.removeFromRight(36), juce::Justification::centred, false);
+            hdr.removeFromRight(6);
+
+            // dB-Skalenbeschriftung über dem Meter-Bereich
+            for (const auto& mark : { std::pair<float, const char*>(-48.0f, "-48"),
+                                      std::pair<float, const char*>(-36.0f, "-36"),
+                                      std::pair<float, const char*>(-24.0f, "-24"),
+                                      std::pair<float, const char*>(-18.0f, "-18"),
+                                      std::pair<float, const char*>(-12.0f, "-12"),
+                                      std::pair<float, const char*>(-6.0f,  "-6"),
+                                      std::pair<float, const char*>(0.0f,   "0 dB") })
+            {
+                const float norm = (mark.first + 60.0f) / 60.0f;
+                const int tx = hdr.getX() + static_cast<int>(norm * static_cast<float>(hdr.getWidth())) - 16;
+                g.drawText(mark.second, tx, hdr.getY(), 32, hdr.getHeight(), juce::Justification::centred, false);
+            }
+        }
+    }
+
+    // Footer-Statuszeile
+    auto foot = getLocalBounds().reduced(12, 6).removeFromBottom(22);
     g.setColour(StageRecColours::textMuted);
     g.setFont(juce::Font(juce::FontOptions(11.5f)));
     if (currentTab == AppTab::Recorder)
     {
         const auto st = recorderEngine.getRecorderStatus();
-        const double mb = static_cast<double>(st.writtenBytes) / (1024.0 * 1024.0);
-        const double freeGb = static_cast<double>(st.freeDiskBytes) / (1024.0 * 1024.0 * 1024.0);
-        juce::String recInfo = st.recording
-            ? ("REC LAEUFT: " + formatClockDuration(st.recordedSeconds)
-               + "  •  " + juce::String(mb, 1) + " MB"
-               + "  •  Marker: " + juce::String(st.markerCount)
-               + (st.postRollActive ? ("  •  Post-Roll: " + juce::String(st.postRollRemainingSec, 1) + " s") : "")
-               + "  •  Ordner: " + st.sessionFolder.getFullPathName())
-            : ("Bereit (" + formatOutputFormatName(recConfig.data.getActiveProfileOrDefault().outputFormat)
-               + ")  •  Freier Speicher: " + juce::String(freeGb, 1) + " GB"
-               + "  •  " + footerStatusText);
+        juce::String footTxt = st.recording
+            ? (utf8("Aufnahme-Ordner: ") + st.sessionFolder.getFullPathName())
+            : (utf8("Zielordner: ") + recConfig.data.getActiveProfileOrDefault().recordingRootDir + utf8("  ·  ") + footerStatusText);
         if (st.droppedFrames > 0)
-            recInfo += "  •  DROPS: " + juce::String(st.droppedFrames);
-        g.setColour(st.recording ? StageRecColours::recRed : StageRecColours::textMuted);
-        g.drawText(recInfo, foot, juce::Justification::centredLeft, true);
+            footTxt += utf8("  ·  DROPS: ") + juce::String(st.droppedFrames);
+        g.drawText(footTxt, foot, juce::Justification::centredLeft, true);
     }
     else
     {
-        g.drawText(footerStatusText, foot, juce::Justification::centredLeft, true);
+        g.drawText(bridgeBadgeText + utf8("  ·  ") + footerStatusText, foot, juce::Justification::centredLeft, true);
     }
 }
 
 void MainComponent::resized()
 {
     auto area = getLocalBounds().reduced(12, 10);
+    area.removeFromTop(2); // Platz unter der 3-px Akzentlinie
     auto topBar = area.removeFromTop(34);
 
     topBar.removeFromLeft(130);
@@ -1425,7 +1738,7 @@ void MainComponent::resized()
     topBar.removeFromRight(6);
     wingAltBtn.setBounds(topBar.removeFromRight(156));
     topBar.removeFromRight(6);
-    profileBtn.setBounds(topBar.removeFromRight(175));
+    profileBtn.setBounds(topBar.removeFromRight(210));
 
     if (wingSafety.altModeActive)
     {
@@ -1439,32 +1752,48 @@ void MainComponent::resized()
     }
 
     area.removeFromTop(8);
-    area.removeFromBottom(26);
+    area.removeFromBottom(24);
 
     if (currentTab == AppTab::Recorder)
     {
-        auto ctrl = area.removeFromTop(34);
-        recStartStopBtn.setBounds(ctrl.removeFromLeft(120));
-        ctrl.removeFromLeft(12);
-        triggerLbl.setBounds(ctrl.removeFromLeft(56));
-        triggerBox.setBounds(ctrl.removeFromLeft(225));
-        ctrl.removeFromLeft(10);
-        formatLbl.setBounds(ctrl.removeFromLeft(56));
-        formatBox.setBounds(ctrl.removeFromLeft(165));
-        ctrl.removeFromLeft(10);
-        addMarkerBtn.setBounds(ctrl.removeFromLeft(90));
-        ctrl.removeFromRight(4);
-        openRecFolderBtn.setBounds(ctrl.removeFromRight(90));
-        ctrl.removeFromRight(6);
-        clearClipsBtn.setBounds(ctrl.removeFromRight(90));
+        transportDeckBounds = area.removeFromTop(74);
+        auto deckInner = transportDeckBounds.reduced(10, 8);
+
+        recStartStopBtn->setBounds(deckInner.removeFromLeft(122));
+        deckInner.removeFromLeft(12);
+
+        const int lcdW = juce::jlimit(280, 440, deckInner.getWidth() - 470);
+        lcdPanelBounds = deckInner.removeFromLeft(lcdW);
+        deckInner.removeFromLeft(12);
+
+        auto rowTop = deckInner.removeFromTop(27);
+        triggerLbl.setBounds(rowTop.removeFromLeft(52));
+        triggerBox.setBounds(rowTop.removeFromLeft(210));
+        rowTop.removeFromLeft(10);
+        formatLbl.setBounds(rowTop.removeFromLeft(52));
+        formatBox.setBounds(rowTop);
+
+        deckInner.removeFromTop(5);
+        auto rowBot = deckInner;
+        addMarkerBtn.setBounds(rowBot.removeFromLeft(96));
+        rowBot.removeFromLeft(8);
+        clearClipsBtn.setBounds(rowBot.removeFromLeft(96));
+        rowBot.removeFromLeft(8);
+        openRecFolderBtn.setBounds(rowBot.removeFromLeft(96));
 
         area.removeFromTop(8);
+        matrixHeaderBounds = area.removeFromTop(24);
+        area.removeFromTop(4);
         recMatrixViewport.setBounds(area);
         recMatrixContent->setSize(std::max(720, area.getWidth() - 18),
                                   std::max(100, static_cast<int>(recConfig.data.getActiveProfileOrDefault().tracks.size()) * RecMatrixContent::kRowHeight + 6));
     }
     else
     {
+        transportDeckBounds = {};
+        lcdPanelBounds = {};
+        matrixHeaderBounds = {};
+
         auto sBar = area.removeFromTop(30);
         sessionLbl.setBounds(sBar.removeFromLeft(78));
         browseSessionBtn.setBounds(sBar.removeFromRight(130));

@@ -217,9 +217,6 @@ void ProfileEditorContent::rebuildTrackRows()
     rowWidgets.clear();
     rowWidgets.resize(workingProfile.tracks.size());
 
-    constexpr int kRowH = 32;
-    const int contentW = std::max(880, trackViewport.getWidth() - 18);
-
     for (size_t i = 0; i < workingProfile.tracks.size(); ++i)
     {
         auto& t = workingProfile.tracks[i];
@@ -294,7 +291,19 @@ void ProfileEditorContent::rebuildTrackRows()
             juce::MessageManager::callAsync([this]() { rebuildTrackRows(); });
         };
         trackListContainer->addAndMakeVisible(*w.delBtn);
+    }
 
+    layoutTrackRows();
+}
+
+void ProfileEditorContent::layoutTrackRows()
+{
+    constexpr int kRowH = 32;
+    const int contentW = std::max(880, trackViewport.getWidth() - 18);
+
+    for (size_t i = 0; i < rowWidgets.size(); ++i)
+    {
+        auto& w = rowWidgets[i];
         auto row = juce::Rectangle<int>(4, static_cast<int>(i) * kRowH + 2, contentW - 8, kRowH - 4);
         w.idxLabel->setBounds(row.removeFromLeft(34));
         row.removeFromLeft(4);
@@ -317,7 +326,7 @@ void ProfileEditorContent::rebuildTrackRows()
         w.nameEdit->setBounds(row);
     }
 
-    trackListContainer->setSize(contentW, std::max(100, static_cast<int>(workingProfile.tracks.size()) * kRowH + 8));
+    trackListContainer->setSize(contentW, std::max(100, static_cast<int>(rowWidgets.size()) * kRowH + 8));
 }
 
 void ProfileEditorContent::paint(juce::Graphics& g)
@@ -388,7 +397,7 @@ void ProfileEditorContent::resized()
 
     area.removeFromBottom(8);
     trackViewport.setBounds(area);
-    rebuildTrackRows();
+    layoutTrackRows();
 }
 
 void ProfileEditorDialog::show(juce::Component* parentComponent,

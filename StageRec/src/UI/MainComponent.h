@@ -35,6 +35,7 @@ private:
         VirtualSoundcheck = 1
     };
 
+    class RecTransportButton;
     class RecMatrixContent;
     class VscTimelineComponent;
     class VscMixerContent;
@@ -76,14 +77,18 @@ private:
     WingSafetyWatchdogState wingSafety;
 
     AppTab currentTab { AppTab::Recorder };
-    bool wingBannerDismissed { false };
     int64_t lastAutomationTickMs { 0 };
-    int64_t lastUiRefreshMs { 0 };
+    int64_t lastLcdRefreshMs { 0 };
+    int64_t lastDisplayedClockSec { -1 };
+    bool lastDisplayedRecording { false };
+    bool lastBridgeHealthy { false };
+    juce::String lastDisplayedBridgeText;
+    juce::String lastDisplayedFooterText;
 
     // Kopfleiste
     juce::TextButton tabRecBtn { "RECORDER" };
     juce::TextButton tabVscBtn { "VIRTUAL SOUNDCHECK" };
-    juce::TextButton profileBtn { utf8("Profil ▾") };
+    juce::TextButton profileBtn { utf8("Profil \xE2\x96\xBE") };
     juce::TextButton wingAltBtn { "WING: LIVE (MAIN)" };
     juce::TextButton audioSetupBtn { "Audio-Setup..." };
     juce::TextButton editProfileBtn { utf8("Profil & Kanäle...") };
@@ -91,10 +96,13 @@ private:
 
     // Rotes Sicherheitsbanner bei aktivem WING ALT
     juce::Rectangle<int> safetyBannerBounds;
-    juce::TextButton safetyRevertNowBtn { "SOFORT ZURUECK AUF LIVE (MAIN)" };
+    juce::TextButton safetyRevertNowBtn { utf8("SOFORT ZURÜCK AUF LIVE (MAIN)") };
 
-    // Recorder-Ansicht
-    juce::TextButton recStartStopBtn { "● REC" };
+    // Studio-Transport-Deck & Recorder-Ansicht
+    juce::Rectangle<int> transportDeckBounds;
+    juce::Rectangle<int> lcdPanelBounds;
+    juce::Rectangle<int> matrixHeaderBounds;
+    std::unique_ptr<RecTransportButton> recStartStopBtn;
     juce::Label triggerLbl { {}, "Modus:" };
     juce::ComboBox triggerBox;
     juce::Label formatLbl { {}, "Format:" };
