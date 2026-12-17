@@ -447,7 +447,7 @@ bool FileHasher::copyFileAtomicPreservingTime(const juce::File& src,
     const int inFd = ::open(srcPath.c_str(), O_RDONLY);
     if (inFd < 0)
     {
-        outError = utf8("Quelldatei konnte nicht geoeffnet werden (") + src.getFileName() + "): " + std::strerror(errno);
+        outError = utf8("Quelldatei konnte nicht geoeffnet werden (") + src.getFileName() + "): " + juce::String::fromUTF8(std::strerror(errno));
         return false;
     }
 
@@ -461,7 +461,7 @@ bool FileHasher::copyFileAtomicPreservingTime(const juce::File& src,
     {
         const int err = errno;
         ::close(inFd);
-        outError = utf8("Temporaere Zieldatei konnte nicht erstellt werden (") + dst.getFileName() + "): " + std::strerror(err);
+        outError = utf8("Temporaere Zieldatei konnte nicht erstellt werden (") + dst.getFileName() + "): " + juce::String::fromUTF8(std::strerror(err));
         return false;
     }
 
@@ -508,7 +508,7 @@ bool FileHasher::copyFileAtomicPreservingTime(const juce::File& src,
     if (!ok)
     {
         ::unlink(tmpPath.c_str());
-        outError = utf8("Kopieren fehlgeschlagen (") + src.getFileName() + "): " + std::strerror(savedErr);
+        outError = utf8("Kopieren fehlgeschlagen (") + src.getFileName() + "): " + juce::String::fromUTF8(std::strerror(savedErr));
         return false;
     }
 
@@ -519,7 +519,7 @@ bool FileHasher::copyFileAtomicPreservingTime(const juce::File& src,
     {
         const int err = errno;
         ::unlink(tmpPath.c_str());
-        outError = utf8("Zieldatei konnte nicht ersetzt werden (") + dst.getFileName() + "): " + std::strerror(err);
+        outError = utf8("Zieldatei konnte nicht ersetzt werden (") + dst.getFileName() + "): " + juce::String::fromUTF8(std::strerror(err));
         return false;
     }
 

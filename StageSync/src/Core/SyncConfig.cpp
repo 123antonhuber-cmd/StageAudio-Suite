@@ -189,7 +189,7 @@ bool SyncConfig::load()
                     dst.warnAfterDays = juce::jlimit(0, 365, static_cast<int>(tObj->getProperty("warnAfterDays")));
                 dst.lastSyncIso = tObj->getProperty("lastSyncIso").toString();
                 dst.lastSyncNote = tObj->getProperty("lastSyncNote").toString();
-                dst.lastTotalBytes = static_cast<int64_t>(tObj->getProperty("lastTotalBytes"));
+                dst.lastTotalBytes = static_cast<int64_t>(static_cast<juce::int64>(tObj->getProperty("lastTotalBytes")));
                 dst.lastTotalFiles = static_cast<int>(tObj->getProperty("lastTotalFiles"));
 
                 if (const auto* customObj = tObj->getProperty("customBackupPcGroupPaths").getDynamicObject())

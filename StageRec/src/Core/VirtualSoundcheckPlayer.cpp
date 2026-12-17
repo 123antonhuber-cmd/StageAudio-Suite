@@ -234,7 +234,7 @@ bool VirtualSoundcheckPlayer::loadSession(const juce::File& sessionFolderOrJson,
     int64_t maxSamples = 0;
     for (const auto& re : newReaders)
     {
-        maxSamples = std::max(maxSamples, re.reader->lengthInSamples);
+        maxSamples = std::max<int64_t>(maxSamples, static_cast<int64_t>(re.reader->lengthInSamples));
         if (re.reader->sampleRate > 8000.0)
             sr = re.reader->sampleRate;
     }

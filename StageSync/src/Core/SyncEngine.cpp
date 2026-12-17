@@ -1063,7 +1063,7 @@ std::vector<VersionRunInfo> SyncEngine::listVersions(const TargetConfig& target)
                 info.addedCount = static_cast<int>(obj->getProperty("addedCount"));
                 info.modifiedCount = static_cast<int>(obj->getProperty("modifiedCount"));
                 info.deletedCount = static_cast<int>(obj->getProperty("deletedCount"));
-                info.totalBytes = static_cast<int64_t>(obj->getProperty("totalBytes"));
+                info.totalBytes = static_cast<int64_t>(static_cast<juce::int64>(obj->getProperty("totalBytes")));
             }
         }
 

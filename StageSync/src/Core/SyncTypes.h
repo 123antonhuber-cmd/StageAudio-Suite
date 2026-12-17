@@ -313,7 +313,7 @@ inline std::array<TargetConfig, 3> createDefaultTargets()
 inline juce::String formatByteSize(int64_t bytes)
 {
     if (bytes < 1024LL)
-        return juce::String(bytes) + " B";
+        return juce::String(static_cast<juce::int64>(bytes)) + " B";
     if (bytes < 1024LL * 1024LL)
         return juce::String(static_cast<double>(bytes) / 1024.0, 1) + " KB";
     if (bytes < 1024LL * 1024LL * 1024LL)
