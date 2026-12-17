@@ -106,7 +106,10 @@ jobs:
             libxinerama-dev \
             libxcursor-dev \
             libxcomposite-dev \
+            libxrender-dev \
+            libxi-dev \
             libgl1-mesa-dev \
+            xvfb \
             unzip
 
       - name: Build, Test & Package Linux Suite

@@ -1,5 +1,6 @@
 #include "SourceSettingsDialog.h"
 #include "StageSyncLookAndFeel.h"
+#include <algorithm>
 
 namespace stagesync
 {

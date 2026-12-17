@@ -124,7 +124,9 @@ void DmxEngine::stop()
 
 void DmxEngine::renderLoop()
 {
+#ifdef _WIN32
     timeBeginPeriod(1);
+#endif
 
     int fps = 40;
     {
@@ -201,7 +203,9 @@ void DmxEngine::renderLoop()
             nextTick = afterWork;
     }
 
+#ifdef _WIN32
     timeEndPeriod(1);
+#endif
 }
 
 void DmxEngine::renderFrameLocked()

@@ -106,7 +106,7 @@ void openBrowserDetached(int port)
             if (devNull > STDERR_FILENO)
                 ::close(devNull);
         }
-        ::execlp("xdg-open", "xdg-open", url.c_str(), nullptr);
+        ::execlp("xdg-open", "xdg-open", url.c_str(), static_cast<char*>(nullptr));
         ::_exit(127);
     }
 }

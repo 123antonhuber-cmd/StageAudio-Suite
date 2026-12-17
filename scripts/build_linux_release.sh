@@ -38,6 +38,14 @@ find_built_binary() {
   return 1
 }
 
+run_headless_test() {
+  if [[ -z "${DISPLAY:-}" ]] && command -v xvfb-run >/dev/null 2>&1; then
+    xvfb-run -a "$@"
+  else
+    "$@"
+  fi
+}
+
 if [[ "$CLEAN_BUILD" -eq 1 ]]; then
   echo "Bereinige bestehende build-Ordner..."
   rm -rf "$ROOT_DIR/StagePlayerPro/build" \
@@ -107,7 +115,7 @@ if [[ "$SKIP_TESTS" -eq 0 ]]; then
   echo "=== Fuehre Unit-Tests aus ==="
 
   echo "--- StagePlayerProTests ---"
-  "$PLAYER_TEST_BIN"
+  run_headless_test "$PLAYER_TEST_BIN"
 
   echo "--- StageLightTests & --check ---"
   (
@@ -117,10 +125,10 @@ if [[ "$SKIP_TESTS" -eq 0 ]]; then
   )
 
   echo "--- StageSyncTests ---"
-  "$SYNC_TEST_BIN"
+  run_headless_test "$SYNC_TEST_BIN"
 
   echo "--- StageRecTests ---"
-  "$REC_TEST_BIN"
+  run_headless_test "$REC_TEST_BIN"
 fi
 
 echo ""

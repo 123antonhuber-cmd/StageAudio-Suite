@@ -1088,7 +1088,7 @@ bool DmxControl3Importer::importFromFile(
         }
         if (pid == 0)
         {
-            ::execlp("unzip", "unzip", "-q", "-o", zipStr.c_str(), "-d", dstStr.c_str(), nullptr);
+            ::execlp("unzip", "unzip", "-q", "-o", zipStr.c_str(), "-d", dstStr.c_str(), static_cast<char*>(nullptr));
             ::_exit(127);
         }
         int status = 0;
