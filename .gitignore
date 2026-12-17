@@ -2,6 +2,7 @@
 build/
 dist/
 StageAudio_Releases/
+StageAudio_Releases_Linux/
 cmake-build-*/
 .tools/
 *.obj

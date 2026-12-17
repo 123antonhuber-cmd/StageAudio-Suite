@@ -3,6 +3,7 @@
 #include "Core/SyncEngine.h"
 #include "Core/UsbDriveDetector.h"
 
+#ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -10,7 +11,11 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#else
+#include <sys/stat.h>
+#endif
 
+#include <cstdint>
 #include <iostream>
 #include <stdexcept>
 #include <vector>
@@ -45,18 +50,39 @@ bool writeBinaryFileWithTime(const juce::File& f, size_t sizeBytes, uint8_t seed
     return f.setLastModificationTime(t);
 }
 
-BY_HANDLE_FILE_INFORMATION getWin32FileInfo(const juce::File& f)
+struct FileIdentity
 {
+    uint64_t volumeOrDev { 0 };
+    uint64_t indexOrInode { 0 };
+    uint64_t linkCount { 0 };
+};
+
+FileIdentity getFileIdentity(const juce::File& f)
+{
+#ifdef _WIN32
     BY_HANDLE_FILE_INFORMATION info {};
     HANDLE h = ::CreateFileW(f.getFullPathName().toWideCharPointer(),
                              GENERIC_READ,
                              FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                              nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-    require(h != INVALID_HANDLE_VALUE, "CreateFileW failed in getWin32FileInfo");
+    require(h != INVALID_HANDLE_VALUE, "CreateFileW failed in getFileIdentity");
     const BOOL ok = ::GetFileInformationByHandle(h, &info);
     ::CloseHandle(h);
     require(ok != FALSE, "GetFileInformationByHandle failed");
-    return info;
+    FileIdentity id;
+    id.volumeOrDev = static_cast<uint64_t>(info.dwVolumeSerialNumber);
+    id.indexOrInode = (static_cast<uint64_t>(info.nFileIndexHigh) << 32) | static_cast<uint64_t>(info.nFileIndexLow);
+    id.linkCount = static_cast<uint64_t>(info.nNumberOfLinks);
+    return id;
+#else
+    struct stat st {};
+    require(::stat(f.getFullPathName().toRawUTF8(), &st) == 0, "stat failed in getFileIdentity");
+    FileIdentity id;
+    id.volumeOrDev = static_cast<uint64_t>(st.st_dev);
+    id.indexOrInode = static_cast<uint64_t>(st.st_ino);
+    id.linkCount = static_cast<uint64_t>(st.st_nlink);
+    return id;
+#endif
 }
 
 std::vector<stagesync::SourceGroup> makeTestGroups(const juce::File& srcRoot)
@@ -192,14 +218,13 @@ void testUsbSsdHardlinkSnapshotsAndGuid(const juce::File& sandbox)
 
     const juce::File mp3Snap1 = usbRoot.getChildFile("Snapshots").getChildFile(snap1.runId).getChildFile("Stageplayer/Songs/SongA/track.mp3");
     const juce::File mp3Snap2 = usbRoot.getChildFile("Snapshots").getChildFile(snap2.runId).getChildFile("Stageplayer/Songs/SongA/track.mp3");
-    const auto info1 = getWin32FileInfo(mp3Snap1);
-    const auto info2 = getWin32FileInfo(mp3Snap2);
+    const auto info1 = getFileIdentity(mp3Snap1);
+    const auto info2 = getFileIdentity(mp3Snap2);
 
-    require(info1.nNumberOfLinks >= 2 && info2.nNumberOfLinks >= 2, "NTFS link count >= 2");
-    require(info1.dwVolumeSerialNumber == info2.dwVolumeSerialNumber
-            && info1.nFileIndexHigh == info2.nFileIndexHigh
-            && info1.nFileIndexLow == info2.nFileIndexLow,
-            "NTFS file index must match across hardlinked snapshots");
+    require(info1.linkCount >= 2 && info2.linkCount >= 2, "Hardlink count >= 2");
+    require(info1.volumeOrDev == info2.volumeOrDev
+            && info1.indexOrInode == info2.indexOrInode,
+            "File inode/index must match across hardlinked snapshots");
 
     std::cout << "[PASS] Test 2: USB-SSD NTFS Hardlink Snapshots & GUID Resolution\n";
 }

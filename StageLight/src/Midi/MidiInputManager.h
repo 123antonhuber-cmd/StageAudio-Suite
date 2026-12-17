@@ -2,11 +2,17 @@
 
 #include "Util/PlatformWin32.h"
 
+#include <atomic>
 #include <cstdint>
 #include <deque>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
+
+#ifndef _WIN32
+#include <alsa/asoundlib.h>
+#endif
 
 namespace stagelight::midi
 {
@@ -70,17 +76,28 @@ public:
     uint64_t rxCount() const;
 
 private:
+#ifdef _WIN32
     static void CALLBACK midiInProc(
         HMIDIIN hMidiIn,
         UINT wMsg,
         DWORD_PTR dwInstance,
         DWORD_PTR dwParam1,
         DWORD_PTR dwParam2);
+#else
+    void readerLoop();
+#endif
 
     void handleShortMessage(uint32_t rawMsg);
 
     mutable std::mutex mutex_;
+#ifdef _WIN32
     HMIDIIN handle_ { nullptr };
+#else
+    snd_seq_t* seq_ { nullptr };
+    int localPort_ { -1 };
+    std::atomic<bool> stopThread_ { false };
+    std::thread readerThread_;
+#endif
     std::string activeDeviceName_;
     std::string lastEvent_;
     std::string lastError_;

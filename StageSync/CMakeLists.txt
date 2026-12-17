@@ -98,11 +98,16 @@ target_link_libraries(StageSync PRIVATE
     juce::juce_gui_basics
     juce::juce_gui_extra
     juce::juce_recommended_config_flags
-    bcrypt
-    shell32
-    user32
-    advapi32
 )
+
+if(WIN32)
+    target_link_libraries(StageSync PRIVATE
+        bcrypt
+        shell32
+        user32
+        advapi32
+    )
+endif()
 
 juce_add_console_app(StageSyncTests
     PRODUCT_NAME "StageSyncTests"
@@ -130,8 +135,13 @@ target_link_libraries(StageSyncTests PRIVATE
     juce::juce_data_structures
     juce::juce_events
     juce::juce_recommended_config_flags
-    bcrypt
-    shell32
-    user32
-    advapi32
 )
+
+if(WIN32)
+    target_link_libraries(StageSyncTests PRIVATE
+        bcrypt
+        shell32
+        user32
+        advapi32
+    )
+endif()

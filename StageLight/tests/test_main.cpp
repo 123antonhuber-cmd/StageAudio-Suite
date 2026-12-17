@@ -208,9 +208,11 @@ int main()
 
     // 6. Winsock2 + DmxEngine 40 Hz render loop sanity
     {
+#ifdef _WIN32
         WSADATA wsa {};
         const int wsaRc = WSAStartup(MAKEWORD(2, 2), &wsa);
         expect(wsaRc == 0, "Winsock2 WSAStartup(2.2) succeeds", failures);
+#endif
 
         auto directCfg = appCfg;
         directCfg.autoStart.enabled = false;
@@ -232,8 +234,10 @@ int main()
         expect(frames >= 2, "DmxEngine render loop runs >= 2 frames in 90ms", failures);
         expect(uni[0] == 255 && uni[3] == 255, "DmxEngine outputs par_1 red=255, dimmer=255", failures);
 
+#ifdef _WIN32
         if (wsaRc == 0)
             WSACleanup();
+#endif
     }
 
     // 7. Phase 2: LayerController (Auto-Start, 2-Layer Isolation, Announce, Blinder, Soft/Hard Blackout)

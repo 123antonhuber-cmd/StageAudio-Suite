@@ -37,12 +37,19 @@ set(STAGELIGHT_CORE_SOURCES
     src/Web/HttpWsServer.cpp
 )
 
-add_executable(StageLight WIN32
-    src/main.cpp
-    src/Win/TrayApp.cpp
-    resources/StageLight.rc
-    ${STAGELIGHT_CORE_SOURCES}
-)
+if(WIN32)
+    add_executable(StageLight WIN32
+        src/main.cpp
+        src/Win/TrayApp.cpp
+        resources/StageLight.rc
+        ${STAGELIGHT_CORE_SOURCES}
+    )
+else()
+    add_executable(StageLight
+        src/main.cpp
+        ${STAGELIGHT_CORE_SOURCES}
+    )
+endif()
 
 target_include_directories(StageLight PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
@@ -53,6 +60,8 @@ target_compile_definitions(StageLight PRIVATE ${STAGELIGHT_COMPILE_DEFS})
 if(MSVC)
     target_compile_options(StageLight PRIVATE /W4 /utf-8 /permissive-)
     target_link_options(StageLight PRIVATE /ENTRY:mainCRTStartup)
+elseif(UNIX AND NOT APPLE)
+    target_compile_options(StageLight PRIVATE -Wall -Wextra)
 endif()
 
 if(WIN32)
@@ -65,6 +74,13 @@ if(WIN32)
         user32
         gdi32
         advapi32
+    )
+elseif(UNIX AND NOT APPLE)
+    find_package(Threads REQUIRED)
+    find_package(ALSA REQUIRED)
+    target_link_libraries(StageLight PRIVATE
+        Threads::Threads
+        ALSA::ALSA
     )
 endif()
 
@@ -81,6 +97,8 @@ target_compile_definitions(StageLightTests PRIVATE ${STAGELIGHT_COMPILE_DEFS})
 
 if(MSVC)
     target_compile_options(StageLightTests PRIVATE /W4 /utf-8 /permissive-)
+elseif(UNIX AND NOT APPLE)
+    target_compile_options(StageLightTests PRIVATE -Wall -Wextra)
 endif()
 
 if(WIN32)
@@ -89,6 +107,11 @@ if(WIN32)
         setupapi
         ws2_32
         winmm
+    )
+elseif(UNIX AND NOT APPLE)
+    target_link_libraries(StageLightTests PRIVATE
+        Threads::Threads
+        ALSA::ALSA
     )
 endif()
 

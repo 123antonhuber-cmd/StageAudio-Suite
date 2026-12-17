@@ -6,6 +6,11 @@
 #if JUCE_WINDOWS
  #include <windows.h>
  #include <dbghelp.h>
+#elif JUCE_LINUX
+ #include <fstream>
+ #include <pthread.h>
+ #include <sched.h>
+ #include <string>
 #endif
 
 namespace stage
@@ -263,6 +268,21 @@ bool RuntimeHardening::registerCurrentThreadAsProAudio() noexcept
 {
 #if JUCE_WINDOWS
     return tAvrtGuard.ensureRegistered();
+#elif JUCE_LINUX
+    thread_local bool tChecked { false };
+    thread_local bool tRegistered { false };
+    if (tChecked)
+        return tRegistered;
+    tChecked = true;
+
+    sched_param sp {};
+    sp.sched_priority = 65;
+    if (::pthread_setschedparam(::pthread_self(), SCHED_FIFO, &sp) == 0)
+    {
+        tRegistered = true;
+        gAudioProAudioRegistered.store(true, std::memory_order_release);
+    }
+    return tRegistered;
 #else
     return false;
 #endif
@@ -363,6 +383,31 @@ RuntimeHardening::SystemMemoryInfo RuntimeHardening::querySystemMemoryInfo()
         info.totalPhysicalMb = static_cast<uint64_t>(st.ullTotalPhys / (1024ULL * 1024ULL));
         info.availablePhysicalMb = static_cast<uint64_t>(st.ullAvailPhys / (1024ULL * 1024ULL));
         return info;
+    }
+#elif JUCE_LINUX
+    std::ifstream meminfo("/proc/meminfo");
+    if (meminfo.is_open())
+    {
+        std::string key;
+        uint64_t valueKb = 0;
+        std::string unit;
+        uint64_t totalKb = 0;
+        uint64_t availKb = 0;
+        while (meminfo >> key >> valueKb >> unit)
+        {
+            if (key == "MemTotal:")
+                totalKb = valueKb;
+            else if (key == "MemAvailable:")
+                availKb = valueKb;
+            if (totalKb > 0 && availKb > 0)
+                break;
+        }
+        if (totalKb > 0)
+        {
+            info.totalPhysicalMb = totalKb / 1024ULL;
+            info.availablePhysicalMb = (availKb > 0) ? (availKb / 1024ULL) : (info.totalPhysicalMb / 2ULL);
+            return info;
+        }
     }
 #endif
     const auto totalMb = static_cast<uint64_t>(std::max(0, juce::SystemStats::getMemorySizeInMegabytes()));

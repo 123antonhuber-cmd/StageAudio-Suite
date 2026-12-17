@@ -10,6 +10,9 @@
 #include <cstring>
 #include <fstream>
 #include <sstream>
+#ifndef _WIN32
+#include <ifaddrs.h>
+#endif
 
 namespace stagelight::web
 {
@@ -228,7 +231,7 @@ bool recvExact(SOCKET sock, uint8_t* buf, size_t len, int timeoutMs)
         tv.tv_sec = timeoutMs / 1000;
         tv.tv_usec = (timeoutMs % 1000) * 1000;
 
-        const int ready = select(0, &readSet, nullptr, nullptr, &tv);
+        const int ready = select(static_cast<int>(sock) + 1, &readSet, nullptr, nullptr, &tv);
         if (ready <= 0)
             return false;
 
@@ -256,6 +259,7 @@ std::string HttpWsServer::computeWebSocketAccept(const std::string& clientKey)
 std::vector<std::string> HttpWsServer::listLocalIpv4Addresses()
 {
     std::vector<std::string> ips;
+#ifdef _WIN32
     char hostName[256] {};
     if (gethostname(hostName, sizeof(hostName)) != 0)
         return ips;
@@ -282,6 +286,26 @@ std::vector<std::string> HttpWsServer::listLocalIpv4Addresses()
         }
     }
     freeaddrinfo(res);
+#else
+    ifaddrs* ifAddrList = nullptr;
+    if (::getifaddrs(&ifAddrList) == 0 && ifAddrList != nullptr)
+    {
+        for (ifaddrs* ifa = ifAddrList; ifa != nullptr; ifa = ifa->ifa_next)
+        {
+            if (ifa->ifa_addr == nullptr || ifa->ifa_addr->sa_family != AF_INET)
+                continue;
+            const auto* addr = reinterpret_cast<const sockaddr_in*>(ifa->ifa_addr);
+            char ipStr[INET_ADDRSTRLEN] {};
+            if (inet_ntop(AF_INET, &(addr->sin_addr), ipStr, sizeof(ipStr)) != nullptr)
+            {
+                const std::string s(ipStr);
+                if (s != "127.0.0.1" && std::find(ips.begin(), ips.end(), s) == ips.end())
+                    ips.push_back(s);
+            }
+        }
+        ::freeifaddrs(ifAddrList);
+    }
+#endif
     return ips;
 }
 
@@ -303,7 +327,7 @@ bool HttpWsServer::start(
     if (sock == INVALID_SOCKET)
         return false;
 
-    BOOL reuseAddr = TRUE;
+    int reuseAddr = 1;
     setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&reuseAddr), sizeof(reuseAddr));
 
     sockaddr_in addr {};
@@ -404,7 +428,7 @@ void HttpWsServer::acceptLoop()
         tv.tv_sec = 0;
         tv.tv_usec = 200000;
 
-        const int ready = select(0, &readSet, nullptr, nullptr, &tv);
+        const int ready = select(static_cast<int>(listenSocket_) + 1, &readSet, nullptr, nullptr, &tv);
         if (ready <= 0)
             continue;
 
@@ -412,7 +436,7 @@ void HttpWsServer::acceptLoop()
         if (clientSock == INVALID_SOCKET)
             continue;
 
-        BOOL noDelay = TRUE;
+        int noDelay = 1;
         setsockopt(clientSock, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char*>(&noDelay), sizeof(noDelay));
 
         std::lock_guard<std::mutex> lock(clientsMutex_);
@@ -444,7 +468,7 @@ void HttpWsServer::handleClient(ClientSession* session)
         tv.tv_sec = 2;
         tv.tv_usec = 0;
 
-        const int ready = select(0, &readSet, nullptr, nullptr, &tv);
+        const int ready = select(static_cast<int>(sock) + 1, &readSet, nullptr, nullptr, &tv);
         if (ready <= 0)
             break;
 
@@ -536,7 +560,7 @@ void HttpWsServer::handleClient(ClientSession* session)
                 timeval bodyTv {};
                 bodyTv.tv_sec = 5;
                 bodyTv.tv_usec = 0;
-                if (select(0, &bodyReadSet, nullptr, nullptr, &bodyTv) <= 0)
+                if (select(static_cast<int>(sock) + 1, &bodyReadSet, nullptr, nullptr, &bodyTv) <= 0)
                     break;
 
                 const int n = recv(sock, chunk, sizeof(chunk), 0);
@@ -927,7 +951,7 @@ void HttpWsServer::handleWebSocket(SOCKET clientSock)
         tv.tv_sec = 0;
         tv.tv_usec = 40000; // 40 ms poll cadence (~25 Hz state push)
 
-        const int ready = select(0, &readSet, nullptr, nullptr, &tv);
+        const int ready = select(static_cast<int>(clientSock) + 1, &readSet, nullptr, nullptr, &tv);
         if (ready < 0)
             break;
 
@@ -1009,7 +1033,7 @@ void HttpWsServer::handleStagePlayerWebSocket(SOCKET clientSock)
         tv.tv_sec = 0;
         tv.tv_usec = 50000; // 50 ms poll cadence
 
-        const int ready = select(0, &readSet, nullptr, nullptr, &tv);
+        const int ready = select(static_cast<int>(clientSock) + 1, &readSet, nullptr, nullptr, &tv);
         if (ready < 0)
             break;
 
@@ -1086,9 +1110,14 @@ void HttpWsServer::handleStagePlayerWebSocket(SOCKET clientSock)
 bool HttpWsServer::sendAll(SOCKET sock, const char* data, size_t len)
 {
     size_t sent = 0;
+#ifdef MSG_NOSIGNAL
+    constexpr int flags = MSG_NOSIGNAL;
+#else
+    constexpr int flags = 0;
+#endif
     while (sent < len)
     {
-        const int n = send(sock, data + sent, static_cast<int>(len - sent), 0);
+        const int n = send(sock, data + sent, static_cast<int>(len - sent), flags);
         if (n <= 0)
             return false;
         sent += static_cast<size_t>(n);

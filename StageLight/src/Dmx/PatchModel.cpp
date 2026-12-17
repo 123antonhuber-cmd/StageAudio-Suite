@@ -80,12 +80,8 @@ bool writeJsonAtomic(const std::filesystem::path& path, const util::Json& doc, c
         }
     }
 
-    if (!MoveFileExW(tmpPath.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
-    {
-        if (errOut)
-            *errOut = std::string("Atomares Ersetzen von ") + label + " fehlgeschlagen (Win32 " + std::to_string(GetLastError()) + ")";
+    if (!stagelight::util::atomicReplaceFile(tmpPath, path, errOut, label))
         return false;
-    }
     return true;
 }
 

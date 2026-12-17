@@ -64,7 +64,11 @@ private:
     void disconnectLocked();
 
     mutable std::mutex mutex_;
+#ifdef _WIN32
     HANDLE handle_ { INVALID_HANDLE_VALUE };
+#else
+    int fd_ { -1 };
+#endif
     uint16_t vendorId_ { kDefaultVendorId };
     uint16_t productId_ { kDefaultProductId };
     uint8_t mode_ { 2 };

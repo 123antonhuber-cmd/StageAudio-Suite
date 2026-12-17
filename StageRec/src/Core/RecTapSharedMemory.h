@@ -14,12 +14,54 @@
     #define NOMINMAX
   #endif
   #include <windows.h>
+#elif defined(__linux__) || defined(__unix__)
+  #include <cerrno>
+  #include <fcntl.h>
+  #include <string>
+  #include <sys/mman.h>
+  #include <sys/stat.h>
+  #include <unistd.h>
 #endif
 
 namespace stage
 {
 
 inline constexpr const wchar_t* kRecTapDefaultMappingName = L"Local\\StageAudio_RecTap_v1";
+
+#if !defined(_WIN32) && (defined(__linux__) || defined(__unix__))
+namespace detail
+{
+inline std::string normalizePosixShmName(const wchar_t* customName)
+{
+    std::string raw;
+    if (customName != nullptr && customName[0] != L'\0')
+    {
+        for (size_t i = 0; customName[i] != L'\0'; ++i)
+        {
+            const wchar_t ch = customName[i];
+            if (ch >= 32 && ch < 127)
+                raw.push_back(static_cast<char>(ch));
+        }
+    }
+    if (raw.empty())
+        raw = "StageAudio_RecTap_v1";
+
+    if (raw.rfind("Local\\", 0) == 0 || raw.rfind("Local/", 0) == 0)
+        raw.erase(0, 6);
+    else if (raw.rfind("Global\\", 0) == 0 || raw.rfind("Global/", 0) == 0)
+        raw.erase(0, 7);
+
+    for (char& c : raw)
+    {
+        if (c == '\\' || c == '/')
+            c = '_';
+    }
+    if (raw.empty())
+        raw = "StageAudio_RecTap_v1";
+    return "/" + raw;
+}
+} // namespace detail
+#endif
 
 struct RecTapTransportSnapshot
 {
@@ -119,6 +161,49 @@ public:
 
         layout->producerActive.store(1u, std::memory_order_release);
         return true;
+#elif defined(__linux__) || defined(__unix__)
+        const std::string name = detail::normalizePosixShmName(customMappingName);
+        const int fd = ::shm_open(name.c_str(), O_CREAT | O_RDWR, 0666);
+        if (fd < 0)
+            return false;
+
+        struct stat st {};
+        bool alreadyExisted = false;
+        if (::fstat(fd, &st) == 0 && st.st_size == static_cast<off_t>(sizeof(RecTapSharedLayout)))
+        {
+            alreadyExisted = true;
+        }
+        else
+        {
+            if (::ftruncate(fd, static_cast<off_t>(sizeof(RecTapSharedLayout))) != 0)
+            {
+                ::close(fd);
+                return false;
+            }
+        }
+
+        void* view = ::mmap(nullptr, sizeof(RecTapSharedLayout), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+        if (view == MAP_FAILED)
+        {
+            ::close(fd);
+            return false;
+        }
+
+        shmFd = fd;
+        shmName = name;
+        layout = static_cast<RecTapSharedLayout*>(view);
+        if (!alreadyExisted
+            || layout->magic != RecTapSharedLayout::kMagic
+            || layout->version != RecTapSharedLayout::kVersion)
+        {
+            std::memset(layout, 0, sizeof(RecTapSharedLayout));
+            layout->magic = RecTapSharedLayout::kMagic;
+            layout->version = RecTapSharedLayout::kVersion;
+            layout->sampleRateHz.store(48000, std::memory_order_relaxed);
+        }
+
+        layout->producerActive.store(1u, std::memory_order_release);
+        return true;
 #else
         (void) customMappingName;
         return false;
@@ -138,6 +223,23 @@ public:
         {
             ::CloseHandle(mappingHandle);
             mappingHandle = nullptr;
+        }
+#elif defined(__linux__) || defined(__unix__)
+        if (layout != nullptr)
+        {
+            layout->producerActive.store(0u, std::memory_order_release);
+            ::munmap(layout, sizeof(RecTapSharedLayout));
+            layout = nullptr;
+        }
+        if (shmFd >= 0)
+        {
+            ::close(shmFd);
+            shmFd = -1;
+        }
+        if (!shmName.empty())
+        {
+            ::shm_unlink(shmName.c_str());
+            shmName.clear();
         }
 #endif
     }
@@ -240,6 +342,9 @@ private:
 
 #ifdef _WIN32
     HANDLE mappingHandle { nullptr };
+#elif defined(__linux__) || defined(__unix__)
+    int shmFd { -1 };
+    std::string shmName;
 #endif
     RecTapSharedLayout* layout { nullptr };
     char lastFolder[256] {};
@@ -286,6 +391,39 @@ public:
         layout = candidate;
         readFrameCursor = layout->writeFrame.load(std::memory_order_acquire);
         return true;
+#elif defined(__linux__) || defined(__unix__)
+        const std::string name = detail::normalizePosixShmName(customMappingName);
+        const int fd = ::shm_open(name.c_str(), O_RDONLY, 0);
+        if (fd < 0)
+            return false;
+
+        struct stat st {};
+        if (::fstat(fd, &st) != 0 || st.st_size < static_cast<off_t>(sizeof(RecTapSharedLayout)))
+        {
+            ::close(fd);
+            return false;
+        }
+
+        void* view = ::mmap(nullptr, sizeof(RecTapSharedLayout), PROT_READ, MAP_SHARED, fd, 0);
+        if (view == MAP_FAILED)
+        {
+            ::close(fd);
+            return false;
+        }
+
+        const auto* candidate = static_cast<const RecTapSharedLayout*>(view);
+        if (candidate->magic != RecTapSharedLayout::kMagic
+            || candidate->version != RecTapSharedLayout::kVersion)
+        {
+            ::munmap(view, sizeof(RecTapSharedLayout));
+            ::close(fd);
+            return false;
+        }
+
+        shmFd = fd;
+        layout = candidate;
+        readFrameCursor = layout->writeFrame.load(std::memory_order_acquire);
+        return true;
 #else
         (void) customMappingName;
         return false;
@@ -304,6 +442,17 @@ public:
         {
             ::CloseHandle(mappingHandle);
             mappingHandle = nullptr;
+        }
+#elif defined(__linux__) || defined(__unix__)
+        if (layout != nullptr)
+        {
+            ::munmap(const_cast<RecTapSharedLayout*>(layout), sizeof(RecTapSharedLayout));
+            layout = nullptr;
+        }
+        if (shmFd >= 0)
+        {
+            ::close(shmFd);
+            shmFd = -1;
         }
 #endif
         readFrameCursor = 0;
@@ -409,6 +558,8 @@ public:
 private:
 #ifdef _WIN32
     HANDLE mappingHandle { nullptr };
+#elif defined(__linux__) || defined(__unix__)
+    int shmFd { -1 };
 #endif
     const RecTapSharedLayout* layout { nullptr };
     uint64_t readFrameCursor { 0 };

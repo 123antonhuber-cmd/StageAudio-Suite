@@ -446,12 +446,8 @@ bool SceneEngine::saveToFile(const std::filesystem::path& path, std::string* err
         }
     }
 
-    if (!MoveFileExW(tmpPath.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
-    {
-        if (errOut)
-            *errOut = "Atomares Speichern von scenes.json fehlgeschlagen (Win32 " + std::to_string(GetLastError()) + ")";
+    if (!stagelight::util::atomicReplaceFile(tmpPath, path, errOut, "scenes.json"))
         return false;
-    }
 
     scenesPath_ = path;
     std::error_code ec;

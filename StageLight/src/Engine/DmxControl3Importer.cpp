@@ -10,6 +10,10 @@
 #include <map>
 #include <set>
 #include <sstream>
+#ifndef _WIN32
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 
 namespace stagelight::engine
 {
@@ -95,6 +99,7 @@ std::string base64EncodeBytes(const uint8_t* data, size_t len)
     return out;
 }
 
+#ifdef _WIN32
 std::wstring encodePowerShellCommandBase64(const std::wstring& script)
 {
     std::vector<uint8_t> bytes;
@@ -108,6 +113,7 @@ std::wstring encodePowerShellCommandBase64(const std::wstring& script)
     const std::string b64 = base64EncodeBytes(bytes.data(), bytes.size());
     return std::wstring(b64.begin(), b64.end());
 }
+#endif
 
 std::string extractAttr(const std::string& block, const std::vector<std::string>& keys)
 {
@@ -1007,6 +1013,7 @@ bool DmxControl3Importer::importFromFile(
         std::error_code ec;
         std::filesystem::create_directories(tempDir, ec);
 
+#ifdef _WIN32
         auto escapePsSingle = [](const std::wstring& w) {
             std::wstring out;
             for (wchar_t c : w)
@@ -1068,6 +1075,32 @@ bool DmxControl3Importer::importFromFile(
                 *errOut = "ZIP-Archiv konnte nicht entpackt werden (ExitCode " + std::to_string(exitCode) + ")";
             return false;
         }
+#else
+        const std::string zipStr = filePath.string();
+        const std::string dstStr = tempDir.string();
+        const pid_t pid = ::fork();
+        if (pid < 0)
+        {
+            std::filesystem::remove_all(tempDir, ec);
+            if (errOut)
+                *errOut = "fork() fuer ZIP-Extraktion fehlgeschlagen";
+            return false;
+        }
+        if (pid == 0)
+        {
+            ::execlp("unzip", "unzip", "-q", "-o", zipStr.c_str(), "-d", dstStr.c_str(), nullptr);
+            ::_exit(127);
+        }
+        int status = 0;
+        if (::waitpid(pid, &status, 0) < 0 || !WIFEXITED(status) || WEXITSTATUS(status) != 0)
+        {
+            const int exitCode = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+            std::filesystem::remove_all(tempDir, ec);
+            if (errOut)
+                *errOut = "ZIP-Archiv konnte nicht mit 'unzip' entpackt werden (ExitCode " + std::to_string(exitCode) + ")";
+            return false;
+        }
+#endif
 
         const std::filesystem::path presetsPath = tempDir / "Config" / "Presets.xml";
         const std::filesystem::path sceneListsPath = tempDir / "Config" / "SceneLists.xml";

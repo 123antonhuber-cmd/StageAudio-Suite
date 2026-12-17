@@ -79,6 +79,11 @@ if(WIN32)
         NOMINMAX=1
         WIN32_LEAN_AND_MEAN=1
     )
+elseif(UNIX AND NOT APPLE)
+    list(APPEND STAGEREC_COMPILE_DEFS
+        JUCE_ALSA=1
+        JUCE_JACK=1
+    )
 endif()
 
 juce_add_gui_app(StageRec
@@ -128,6 +133,10 @@ target_link_libraries(StageRec PRIVATE
     juce::juce_recommended_config_flags
 )
 
+if(UNIX AND NOT APPLE)
+    target_link_libraries(StageRec PRIVATE rt)
+endif()
+
 juce_add_console_app(StageRecTests
     PRODUCT_NAME "StageRecTests"
 )
@@ -165,3 +174,7 @@ target_link_libraries(StageRecTests PRIVATE
     juce::juce_events
     juce::juce_recommended_config_flags
 )
+
+if(UNIX AND NOT APPLE)
+    target_link_libraries(StageRecTests PRIVATE rt)
+endif()

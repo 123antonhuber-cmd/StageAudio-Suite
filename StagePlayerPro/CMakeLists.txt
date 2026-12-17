@@ -137,6 +137,11 @@ if(WIN32)
         NOMINMAX=1
         WIN32_LEAN_AND_MEAN=1
     )
+elseif(UNIX AND NOT APPLE)
+    list(APPEND STAGEPLAYER_COMPILE_DEFS
+        JUCE_ALSA=1
+        JUCE_JACK=1
+    )
 endif()
 
 juce_add_gui_app(StagePlayerPro
@@ -187,6 +192,10 @@ target_link_libraries(StagePlayerPro PRIVATE
     juce::juce_recommended_lto_flags
 )
 
+if(UNIX AND NOT APPLE)
+    target_link_libraries(StagePlayerPro PRIVATE rt)
+endif()
+
 if(STAGEPLAYER_BUILD_TESTS)
     juce_add_console_app(StagePlayerProTests
         PRODUCT_NAME "StagePlayerProTests"
@@ -223,4 +232,8 @@ if(STAGEPLAYER_BUILD_TESTS)
         juce::juce_events
         juce::juce_recommended_config_flags
     )
+
+    if(UNIX AND NOT APPLE)
+        target_link_libraries(StagePlayerProTests PRIVATE rt)
+    endif()
 endif()

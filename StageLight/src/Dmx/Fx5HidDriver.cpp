@@ -2,6 +2,16 @@
 
 #include <algorithm>
 #include <cstring>
+#ifndef _WIN32
+#include <cerrno>
+#include <cstdio>
+#include <dirent.h>
+#include <fcntl.h>
+#include <fstream>
+#include <linux/hidraw.h>
+#include <sys/ioctl.h>
+#include <unistd.h>
+#endif
 
 namespace stagelight::dmx
 {
@@ -9,6 +19,7 @@ namespace stagelight::dmx
 namespace
 {
 
+#ifdef _WIN32
 std::string wideToUtf8(const std::wstring& wide)
 {
     if (wide.empty())
@@ -47,6 +58,16 @@ std::string formatWin32Error(DWORD err)
         LocalFree(msgBuf);
     return result;
 }
+#else
+std::string narrowPathFromWide(const std::wstring& wide)
+{
+    std::string out;
+    out.reserve(wide.size());
+    for (wchar_t ch : wide)
+        out.push_back(static_cast<char>(ch & 0x7F));
+    return out;
+}
+#endif
 
 } // namespace
 
@@ -68,6 +89,7 @@ std::vector<HidDeviceInfo> Fx5HidDriver::scanDevices(uint16_t vendorId, uint16_t
 {
     std::vector<HidDeviceInfo> found;
 
+#ifdef _WIN32
     GUID hidGuid {};
     HidD_GetHidGuid(&hidGuid);
 
@@ -123,6 +145,49 @@ std::vector<HidDeviceInfo> Fx5HidDriver::scanDevices(uint16_t vendorId, uint16_t
     }
 
     SetupDiDestroyDeviceInfoList(devInfo);
+#else
+    DIR* dir = ::opendir("/sys/class/hidraw");
+    if (dir == nullptr)
+        return found;
+
+    struct dirent* ent = nullptr;
+    while ((ent = ::readdir(dir)) != nullptr)
+    {
+        if (std::strncmp(ent->d_name, "hidraw", 6) != 0)
+            continue;
+
+        const std::string ueventPath = std::string("/sys/class/hidraw/") + ent->d_name + "/device/uevent";
+        std::ifstream ueventFile(ueventPath);
+        if (!ueventFile.is_open())
+            continue;
+
+        std::string line;
+        while (std::getline(ueventFile, line))
+        {
+            if (line.rfind("HID_ID=", 0) == 0)
+            {
+                unsigned int bus = 0;
+                unsigned int vid = 0;
+                unsigned int pid = 0;
+                if (std::sscanf(line.c_str() + 7, "%x:%x:%x", &bus, &vid, &pid) == 3)
+                {
+                    if (vid == vendorId && pid == productId)
+                    {
+                        const std::string devPath = std::string("/dev/") + ent->d_name;
+                        HidDeviceInfo info;
+                        info.path = std::wstring(devPath.begin(), devPath.end());
+                        info.vendorId = static_cast<uint16_t>(vid);
+                        info.productId = static_cast<uint16_t>(pid);
+                        info.versionNumber = 0;
+                        found.push_back(std::move(info));
+                    }
+                }
+                break;
+            }
+        }
+    }
+    ::closedir(dir);
+#endif
     return found;
 }
 
@@ -156,8 +221,13 @@ bool Fx5HidDriver::connect()
 
 bool Fx5HidDriver::connectLocked()
 {
+#ifdef _WIN32
     if (connected_ && handle_ != INVALID_HANDLE_VALUE)
         return true;
+#else
+    if (connected_ && fd_ >= 0)
+        return true;
+#endif
 
     lastConnectAttempt_ = std::chrono::steady_clock::now();
     const bool wasReconnect = hasAttemptedInitialConnect_;
@@ -172,6 +242,7 @@ bool Fx5HidDriver::connectLocked()
 
     for (const auto& dev : devices)
     {
+#ifdef _WIN32
         HANDLE h = CreateFileW(
             dev.path.c_str(),
             GENERIC_READ | GENERIC_WRITE,
@@ -201,6 +272,23 @@ bool Fx5HidDriver::connectLocked()
         outputReportLength_ = reportLen;
         devicePathUtf8_ = wideToUtf8(dev.path);
         connected_ = true;
+#else
+        const std::string pathUtf8 = narrowPathFromWide(dev.path);
+        const int fd = ::open(pathUtf8.c_str(), O_RDWR | O_CLOEXEC);
+        if (fd < 0)
+        {
+            if (errno == EACCES || errno == EPERM)
+                lastError_ = "Kein Schreibzugriff auf " + pathUtf8 + " (udev-Regel 99-fx5-dmx.rules installieren)";
+            else
+                lastError_ = "Fehler beim Oeffnen von " + pathUtf8 + ": " + std::strerror(errno);
+            continue;
+        }
+
+        fd_ = fd;
+        outputReportLength_ = static_cast<uint16_t>(kReportSize);
+        devicePathUtf8_ = pathUtf8;
+        connected_ = true;
+#endif
 
         // Send FX5 Mode handshake (Mode 2 = PC Out -> DMX Out).
         if (!writeReportLocked(buildModePacket(mode_)))
@@ -227,17 +315,26 @@ void Fx5HidDriver::disconnect()
 
 void Fx5HidDriver::disconnectLocked()
 {
+#ifdef _WIN32
     if (handle_ != INVALID_HANDLE_VALUE)
     {
         CloseHandle(handle_);
         handle_ = INVALID_HANDLE_VALUE;
     }
+#else
+    if (fd_ >= 0)
+    {
+        ::close(fd_);
+        fd_ = -1;
+    }
+#endif
     connected_ = false;
     forceFullPush_ = true;
 }
 
 bool Fx5HidDriver::writeReportLocked(const std::array<uint8_t, kReportSize>& packet)
 {
+#ifdef _WIN32
     if (handle_ == INVALID_HANDLE_VALUE)
         return false;
 
@@ -257,6 +354,20 @@ bool Fx5HidDriver::writeReportLocked(const std::array<uint8_t, kReportSize>& pac
         lastError_ = formatWin32Error(GetLastError());
         return false;
     }
+#else
+    if (fd_ < 0)
+        return false;
+
+    std::vector<uint8_t> txBuf(std::max<size_t>(outputReportLength_, kReportSize), 0);
+    std::memcpy(txBuf.data(), packet.data(), kReportSize);
+
+    const ssize_t written = ::write(fd_, txBuf.data(), txBuf.size());
+    if (written <= 0)
+    {
+        lastError_ = std::string("HID Write fehlgeschlagen: ") + std::strerror(errno);
+        return false;
+    }
+#endif
 
     ++txPacketCount_;
     return true;
@@ -266,7 +377,12 @@ bool Fx5HidDriver::sendUniverse(const std::array<uint8_t, kDmxUniverseSize>& uni
 {
     std::lock_guard<std::mutex> lock(mutex_);
 
-    if (!connected_ || handle_ == INVALID_HANDLE_VALUE)
+#ifdef _WIN32
+    const bool handleInvalid = (handle_ == INVALID_HANDLE_VALUE);
+#else
+    const bool handleInvalid = (fd_ < 0);
+#endif
+    if (!connected_ || handleInvalid)
     {
         const auto now = std::chrono::steady_clock::now();
         const auto elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(now - lastConnectAttempt_).count();

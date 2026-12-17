@@ -260,10 +260,8 @@ bool BackupManager::writeJsonFileAtomic(const fs::path& path, const Json& doc, s
         }
     }
 
-    if (!MoveFileExW(tmpPath.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+    if (!stagelight::util::atomicReplaceFile(tmpPath, path, errOut, "Backup"))
     {
-        if (errOut)
-            *errOut = "Atomares Ersetzen fehlgeschlagen (Win32 " + std::to_string(GetLastError()) + ")";
         fs::remove(tmpPath, ec);
         return false;
     }
