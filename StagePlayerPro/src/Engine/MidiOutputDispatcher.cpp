@@ -1,5 +1,6 @@
 #include "MidiOutputDispatcher.h"
 #include <algorithm>
+#include <cstring>
 #include <thread>
 
 namespace stage

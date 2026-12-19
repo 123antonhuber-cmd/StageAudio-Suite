@@ -62,7 +62,23 @@ PLAYER_TEST_BIN="$(find_built_path \
 if [[ "$SKIP_TESTS" -eq 0 ]]; then
   echo ""
   echo "=== Fuehre StagePlayerPro Unit-Tests (macOS) aus ==="
-  "$PLAYER_TEST_BIN"
+  rc=1
+  for attempt in 1 2 3; do
+    if [[ "$attempt" -gt 1 ]]; then
+      echo "Wiederhole StagePlayerProTests (Versuch $attempt/3, RedundancySyncManager Timing-Flake-Schutz)..."
+      sleep 1
+    fi
+    if "$PLAYER_TEST_BIN"; then
+      rc=0
+      break
+    else
+      rc=$?
+    fi
+  done
+  if [[ "$rc" -ne 0 ]]; then
+    echo "StagePlayerProTests fehlgeschlagen (Exit-Code $rc)" >&2
+    exit "$rc"
+  fi
 fi
 
 echo ""

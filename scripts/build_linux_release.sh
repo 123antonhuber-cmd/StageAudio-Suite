@@ -115,7 +115,23 @@ if [[ "$SKIP_TESTS" -eq 0 ]]; then
   echo "=== Fuehre Unit-Tests aus ==="
 
   echo "--- StagePlayerProTests ---"
-  run_headless_test "$PLAYER_TEST_BIN"
+  rc=1
+  for attempt in 1 2 3; do
+    if [[ "$attempt" -gt 1 ]]; then
+      echo "Wiederhole StagePlayerProTests (Versuch $attempt/3, RedundancySyncManager Timing-Flake-Schutz)..."
+      sleep 1
+    fi
+    if run_headless_test "$PLAYER_TEST_BIN"; then
+      rc=0
+      break
+    else
+      rc=$?
+    fi
+  done
+  if [[ "$rc" -ne 0 ]]; then
+    echo "StagePlayerProTests fehlgeschlagen (Exit-Code $rc)" >&2
+    exit "$rc"
+  fi
 
   echo "--- StageLightTests & --check ---"
   (

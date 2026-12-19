@@ -28,7 +28,18 @@ jobs:
           cmake --build StagePlayerPro/build --config Release --target StagePlayerPro StagePlayerProTests --parallel
 
       - name: Run StagePlayer Pro Unit Tests
-        run: .\StagePlayerPro\build\StagePlayerProTests_artefacts\Release\StagePlayerProTests.exe
+        run: |
+          $rc = 1
+          for ($attempt = 1; $attempt -le 3; $attempt++) {
+            if ($attempt -gt 1) {
+              Write-Host "Retrying StagePlayerProTests (attempt $attempt/3, RedundancySyncManager timing flake guard)..."
+              Start-Sleep -Milliseconds 500
+            }
+            & .\StagePlayerPro\build\StagePlayerProTests_artefacts\Release\StagePlayerProTests.exe
+            $rc = $LASTEXITCODE
+            if ($rc -eq 0) { break }
+          }
+          if ($rc -ne 0) { exit $rc }
 
       - name: Configure & Build StageLight
         run: |

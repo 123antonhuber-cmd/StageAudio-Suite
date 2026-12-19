@@ -2573,7 +2573,12 @@ int main()
             std::atomic<float> mockBus14Db { -10.0f };
             std::atomic<float> mockBus15Db { -12.5f };
             std::atomic<float> mockDelayRx { 0.0f };
-            std::array<std::atomic<float>, 5> mockChFdrDb { { -1.3f, 1.1f, -0.3f, 0.1f, 0.4f } };
+            std::array<std::atomic<float>, 5> mockChFdrDb;
+            mockChFdrDb[0].store(-1.3f);
+            mockChFdrDb[1].store(1.1f);
+            mockChFdrDb[2].store(-0.3f);
+            mockChFdrDb[3].store(0.1f);
+            mockChFdrDb[4].store(0.4f);
 
             std::thread mockThread([&]()
             {

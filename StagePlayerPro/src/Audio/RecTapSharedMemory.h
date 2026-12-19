@@ -173,7 +173,7 @@ public:
 
         struct stat st {};
         bool alreadyExisted = false;
-        if (::fstat(fd, &st) == 0 && st.st_size == static_cast<off_t>(sizeof(RecTapSharedLayout)))
+        if (::fstat(fd, &st) == 0 && st.st_size >= static_cast<off_t>(sizeof(RecTapSharedLayout)))
         {
             alreadyExisted = true;
         }
