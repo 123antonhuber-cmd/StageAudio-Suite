@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(StagePlayerPro VERSION 2.0.0 LANGUAGES C CXX)
+project(StagePlayerPro VERSION 2.2.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -145,6 +145,7 @@ elseif(UNIX AND NOT APPLE)
 endif()
 
 juce_add_gui_app(StagePlayerPro
+    VERSION "${PROJECT_VERSION}"
     PRODUCT_NAME "StagePlayerPro"
     COMPANY_NAME "StageAudio"
     BUNDLE_ID "com.stageaudio.stageplayerpro"

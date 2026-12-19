@@ -1,7 +1,9 @@
 #pragma once
 
 #include <juce_core/juce_core.h>
+#include <array>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <vector>
@@ -25,6 +27,12 @@ struct WingFxSlotInfo
     juce::String recommendedDelayParam;
 };
 
+struct WingChannelInfo
+{
+    int channel { 0 };
+    juce::String name;
+};
+
 struct WingOscStatus
 {
     bool enabled { false };
@@ -36,6 +44,12 @@ struct WingOscStatus
     bool mg1Muted { false };
     bool mg2Muted { false };
     bool boostActive { false };
+    bool micBoostAutoEnabled { false };
+    float micBoostDb { 3.0f };
+    std::array<int, 4> micBoostChannels { 1, 0, 0, 0 };
+    bool micBoostActive { false };
+    bool micBoostError { false };
+    juce::String micBoostLastError;
     double lastDelayMs { 0.0 };
     uint64_t txCount { 0 };
     uint64_t rxCount { 0 };
@@ -67,6 +81,13 @@ public:
     bool toggleBus1415Boost(bool* outBoostActive = nullptr);
     void resetSongAutomationStates() noexcept;
     void executeCueAction(const juce::String& action);
+
+    void configureMicBoost(bool autoEnabled, float boostDb, const std::array<int, 4>& channels);
+    bool setMicBoostActive(bool active, bool* outNewActive = nullptr);
+    bool toggleMicBoost(bool* outNewActive = nullptr);
+    void resetMicBoostStateWithoutMovingFaders() noexcept;
+    std::vector<WingChannelInfo> scanChannelNames(int maxChannel = 40);
+    juce::String getMicBoostChannelsSummary() const;
 
     std::vector<WingFxSlotInfo> scanFxSlotDetails();
     std::vector<juce::String> scanFxSlots();
@@ -100,6 +121,7 @@ private:
     mutable std::mutex mutex;
     std::unique_ptr<juce::DatagramSocket> socket;
     WingOscStatus status;
+    std::map<int, float> appliedMicBoostDeltasDb;
 };
 
 } // namespace stage

@@ -387,6 +387,232 @@ void WingOscClient::executeCueAction(const juce::String& action)
         toggleBus1415Boost();
 }
 
+void WingOscClient::configureMicBoost(bool autoEnabled, float boostDb, const std::array<int, 4>& channels)
+{
+    std::lock_guard<std::mutex> lk(mutex);
+    status.micBoostAutoEnabled = autoEnabled;
+    status.micBoostDb = juce::jlimit(0.5f, 10.0f, boostDb);
+    for (size_t i = 0; i < status.micBoostChannels.size(); ++i)
+        status.micBoostChannels[i] = juce::jlimit(0, 40, channels[i]);
+}
+
+juce::String WingOscClient::getMicBoostChannelsSummary() const
+{
+    std::lock_guard<std::mutex> lk(mutex);
+    std::vector<int> uniqueCh;
+    for (int ch : status.micBoostChannels)
+    {
+        if (ch >= 1 && ch <= 40 && std::find(uniqueCh.begin(), uniqueCh.end(), ch) == uniqueCh.end())
+            uniqueCh.push_back(ch);
+    }
+    if (uniqueCh.empty())
+        return "Kein Kanal";
+    juce::StringArray parts;
+    for (int ch : uniqueCh)
+        parts.add(juce::String(ch));
+    return "CH " + parts.joinIntoString(", ");
+}
+
+void WingOscClient::resetMicBoostStateWithoutMovingFaders() noexcept
+{
+    std::lock_guard<std::mutex> lk(mutex);
+    status.micBoostActive = false;
+    status.micBoostError = false;
+    status.micBoostLastError.clear();
+    appliedMicBoostDeltasDb.clear();
+    status.lastMessage = juce::String::fromUTF8("Ansage-Boost Status auf Normal zur\xc3\xbc""ckgesetzt (Fader unver\xc3\xa4ndert)");
+}
+
+bool WingOscClient::setMicBoostActive(bool active, bool* outNewActive)
+{
+    std::lock_guard<std::mutex> lk(mutex);
+    if (!status.enabled)
+    {
+        status.lastMessage = "WING OSC deaktiviert";
+        if (outNewActive)
+            *outNewActive = status.micBoostActive;
+        return false;
+    }
+
+    std::vector<int> targetChannels;
+    if (!active && !appliedMicBoostDeltasDb.empty())
+    {
+        for (const auto& kv : appliedMicBoostDeltasDb)
+        {
+            if (kv.first >= 1 && kv.first <= 40)
+                targetChannels.push_back(kv.first);
+        }
+    }
+    else
+    {
+        for (int ch : status.micBoostChannels)
+        {
+            if (ch >= 1 && ch <= 40 && std::find(targetChannels.begin(), targetChannels.end(), ch) == targetChannels.end())
+                targetChannels.push_back(ch);
+        }
+    }
+
+    if (targetChannels.empty())
+    {
+        status.micBoostActive = false;
+        status.micBoostError = false;
+        status.micBoostLastError.clear();
+        appliedMicBoostDeltasDb.clear();
+        status.lastMessage = juce::String::fromUTF8("Ansage-Boost \xc3\xbc""bersprungen: Kein Mikrofon-Kanal gew\xc3\xa4hlt");
+        if (outNewActive)
+            *outNewActive = false;
+        return false;
+    }
+
+    if (status.micBoostActive == active && !status.micBoostError)
+    {
+        if (outNewActive)
+            *outNewActive = status.micBoostActive;
+        return true;
+    }
+
+    int repliedCount = 0;
+    juce::StringArray failedChannels;
+    std::map<int, float> nextDeltas = appliedMicBoostDeltasDb;
+
+    for (int ch : targetChannels)
+    {
+        const juce::String addr = "/ch/" + juce::String(ch) + "/fdr";
+        float curDb = 0.0f;
+        int32_t dummyI = 0;
+        juce::String dummyS;
+        char argType = '\0';
+
+        bool got = false;
+        for (int attempt = 0; attempt < 2 && !got; ++attempt)
+        {
+            if (queryParameterLocked(addr, 85, curDb, dummyI, dummyS, argType)
+                && (argType == 'f' || argType == 'i'))
+            {
+                got = true;
+            }
+        }
+
+        if (!got)
+        {
+            failedChannels.add("CH " + juce::String(ch));
+            continue;
+        }
+
+        ++repliedCount;
+
+        float newDb = curDb;
+        if (active)
+        {
+            newDb = juce::jlimit(-144.0f, 10.0f, curDb + status.micBoostDb);
+            const float actualDelta = newDb - curDb;
+            if (!sendPacketLocked(buildOscFloat(addr, newDb)))
+            {
+                failedChannels.add("CH " + juce::String(ch));
+                continue;
+            }
+            nextDeltas[ch] = actualDelta;
+        }
+        else
+        {
+            float delta = status.micBoostDb;
+            const auto it = appliedMicBoostDeltasDb.find(ch);
+            if (it != appliedMicBoostDeltasDb.end())
+                delta = it->second;
+            newDb = juce::jlimit(-144.0f, 10.0f, curDb - delta);
+            if (!sendPacketLocked(buildOscFloat(addr, newDb)))
+            {
+                failedChannels.add("CH " + juce::String(ch));
+                continue;
+            }
+            nextDeltas.erase(ch);
+        }
+    }
+
+    if (repliedCount == 0)
+    {
+        status.micBoostError = true;
+        status.micBoostLastError = "WING antwortet nicht auf /ch/.../fdr";
+        status.lastMessage = juce::String::fromUTF8("Ansage-Boost fehlgeschlagen: ") + status.micBoostLastError;
+        if (outNewActive)
+            *outNewActive = status.micBoostActive;
+        return false;
+    }
+
+    status.micBoostActive = active;
+    if (active)
+        appliedMicBoostDeltasDb = std::move(nextDeltas);
+    else
+        appliedMicBoostDeltasDb = std::move(nextDeltas);
+
+    if (failedChannels.isEmpty())
+    {
+        status.micBoostError = false;
+        status.micBoostLastError.clear();
+        status.lastMessage = active
+            ? ("Ansage-Boost AN (+" + juce::String(status.micBoostDb, 1) + " dB)")
+            : "Ansage-Boost AUS (Mic Normal)";
+    }
+    else
+    {
+        status.micBoostError = true;
+        status.micBoostLastError = "Keine Antwort von " + failedChannels.joinIntoString(", ");
+        status.lastMessage = "Ansage-Boost Teilfehler: " + status.micBoostLastError;
+    }
+
+    if (outNewActive)
+        *outNewActive = status.micBoostActive;
+    return failedChannels.isEmpty();
+}
+
+bool WingOscClient::toggleMicBoost(bool* outNewActive)
+{
+    bool currentActive = false;
+    {
+        std::lock_guard<std::mutex> lk(mutex);
+        currentActive = status.micBoostActive;
+    }
+    return setMicBoostActive(!currentActive, outNewActive);
+}
+
+std::vector<WingChannelInfo> WingOscClient::scanChannelNames(int maxChannel)
+{
+    std::vector<WingChannelInfo> result;
+    const int limit = juce::jlimit(1, 40, maxChannel);
+    std::lock_guard<std::mutex> lk(mutex);
+    if (!status.enabled)
+        return result;
+
+    for (int ch = 1; ch <= limit; ++ch)
+    {
+        float f = 0.0f;
+        int32_t iVal = 0;
+        juce::String strVal;
+        char argType = '\0';
+
+        bool got = false;
+        if (queryParameterLocked("/ch/" + juce::String(ch) + "/$name", 28, f, iVal, strVal, argType)
+            && argType == 's' && strVal.trim().isNotEmpty())
+        {
+            got = true;
+        }
+        else if (queryParameterLocked("/ch/" + juce::String(ch) + "/name", 28, f, iVal, strVal, argType)
+                 && argType == 's')
+        {
+            got = true;
+        }
+
+        if (got)
+        {
+            WingChannelInfo info;
+            info.channel = ch;
+            info.name = strVal.trim();
+            result.push_back(std::move(info));
+        }
+    }
+    return result;
+}
+
 juce::String WingOscClient::recommendedDelayParamForModel(const juce::String& model)
 {
     const juce::String up = model.trim().toUpperCase();

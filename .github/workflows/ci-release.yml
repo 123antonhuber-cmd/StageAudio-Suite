@@ -129,3 +129,28 @@ jobs:
           files: |
             StageAudio_Releases_Linux/*.tar.gz
             StageAudio_Releases_Linux/SHA256SUMS-linux.txt
+
+  build-test-release-macos:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build, Test & Package StagePlayer Pro (macOS)
+        run: bash scripts/build_macos_release.sh
+
+      - name: Upload macOS Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: StagePlayerPro-macOS
+          path: StageAudio_Releases_macOS/*
+          retention-days: 30
+
+      - name: Upload macOS GitHub Release Assets
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            StageAudio_Releases_macOS/*.zip
+            StageAudio_Releases_macOS/SHA256SUMS-macos.txt

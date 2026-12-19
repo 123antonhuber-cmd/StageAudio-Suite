@@ -14,7 +14,7 @@
     #define NOMINMAX
   #endif
   #include <windows.h>
-#elif defined(__linux__) || defined(__unix__)
+#elif defined(__linux__) || defined(__unix__) || defined(__APPLE__)
   #include <cerrno>
   #include <fcntl.h>
   #include <string>
@@ -28,7 +28,7 @@ namespace stage
 
 inline constexpr const wchar_t* kRecTapDefaultMappingName = L"Local\\StageAudio_RecTap_v1";
 
-#if !defined(_WIN32) && (defined(__linux__) || defined(__unix__))
+#if !defined(_WIN32) && (defined(__linux__) || defined(__unix__) || defined(__APPLE__))
 namespace detail
 {
 inline std::string normalizePosixShmName(const wchar_t* customName)
@@ -58,6 +58,10 @@ inline std::string normalizePosixShmName(const wchar_t* customName)
     }
     if (raw.empty())
         raw = "StageAudio_RecTap_v1";
+#ifdef __APPLE__
+    if (raw.size() > 30)
+        raw.resize(30);
+#endif
     return "/" + raw;
 }
 } // namespace detail
@@ -161,7 +165,7 @@ public:
 
         layout->producerActive.store(1u, std::memory_order_release);
         return true;
-#elif defined(__linux__) || defined(__unix__)
+#elif defined(__linux__) || defined(__unix__) || defined(__APPLE__)
         const std::string name = detail::normalizePosixShmName(customMappingName);
         const int fd = ::shm_open(name.c_str(), O_CREAT | O_RDWR, 0666);
         if (fd < 0)
@@ -224,7 +228,7 @@ public:
             ::CloseHandle(mappingHandle);
             mappingHandle = nullptr;
         }
-#elif defined(__linux__) || defined(__unix__)
+#elif defined(__linux__) || defined(__unix__) || defined(__APPLE__)
         if (layout != nullptr)
         {
             layout->producerActive.store(0u, std::memory_order_release);
@@ -342,7 +346,7 @@ private:
 
 #ifdef _WIN32
     HANDLE mappingHandle { nullptr };
-#elif defined(__linux__) || defined(__unix__)
+#elif defined(__linux__) || defined(__unix__) || defined(__APPLE__)
     int shmFd { -1 };
     std::string shmName;
 #endif
@@ -391,7 +395,7 @@ public:
         layout = candidate;
         readFrameCursor = layout->writeFrame.load(std::memory_order_acquire);
         return true;
-#elif defined(__linux__) || defined(__unix__)
+#elif defined(__linux__) || defined(__unix__) || defined(__APPLE__)
         const std::string name = detail::normalizePosixShmName(customMappingName);
         const int fd = ::shm_open(name.c_str(), O_RDONLY, 0);
         if (fd < 0)
@@ -443,7 +447,7 @@ public:
             ::CloseHandle(mappingHandle);
             mappingHandle = nullptr;
         }
-#elif defined(__linux__) || defined(__unix__)
+#elif defined(__linux__) || defined(__unix__) || defined(__APPLE__)
         if (layout != nullptr)
         {
             ::munmap(const_cast<RecTapSharedLayout*>(layout), sizeof(RecTapSharedLayout));
@@ -558,7 +562,7 @@ public:
 private:
 #ifdef _WIN32
     HANDLE mappingHandle { nullptr };
-#elif defined(__linux__) || defined(__unix__)
+#elif defined(__linux__) || defined(__unix__) || defined(__APPLE__)
     int shmFd { -1 };
 #endif
     const RecTapSharedLayout* layout { nullptr };

@@ -81,6 +81,12 @@ juce::var serializeHardwareProfile(const HardwareProfile& p)
     obj->setProperty("wingDelayFxSlot", p.wingDelayFxSlot);
     obj->setProperty("wingDelayParam", p.wingDelayParam);
     obj->setProperty("wingBusBoostDb", static_cast<double>(p.wingBusBoostDb));
+    obj->setProperty("wingMicBoostAutoEnabled", p.wingMicBoostAutoEnabled);
+    obj->setProperty("wingMicBoostDb", static_cast<double>(p.wingMicBoostDb));
+    juce::Array<juce::var> micChArr;
+    for (int ch : p.wingMicBoostChannels)
+        micChArr.add(ch);
+    obj->setProperty("wingMicBoostChannels", micChArr);
 
     return juce::var(obj.get());
 }
@@ -152,6 +158,15 @@ HardwareProfile parseHardwareProfile(const juce::DynamicObject& obj)
     }
     if (obj.hasProperty("wingBusBoostDb"))
         p.wingBusBoostDb = juce::jlimit(0.5f, 12.0f, static_cast<float>(static_cast<double>(obj.getProperty("wingBusBoostDb"))));
+    if (obj.hasProperty("wingMicBoostAutoEnabled"))
+        p.wingMicBoostAutoEnabled = static_cast<bool>(obj.getProperty("wingMicBoostAutoEnabled"));
+    if (obj.hasProperty("wingMicBoostDb"))
+        p.wingMicBoostDb = juce::jlimit(0.5f, 10.0f, static_cast<float>(static_cast<double>(obj.getProperty("wingMicBoostDb"))));
+    if (const auto* micArr = obj.getProperty("wingMicBoostChannels").getArray())
+    {
+        for (size_t i = 0; i < kMaxMicBoostChannels && i < static_cast<size_t>(micArr->size()); ++i)
+            p.wingMicBoostChannels[i] = juce::jlimit(0, 40, static_cast<int>((*micArr)[static_cast<int>(i)]));
+    }
 
     return p;
 }
@@ -203,6 +218,9 @@ HardwareProfile AppConfigData::captureCurrentHardwareProfile(const juce::String&
     p.wingDelayFxSlot      = wingDelayFxSlot;
     p.wingDelayParam       = wingDelayParam;
     p.wingBusBoostDb       = wingBusBoostDb;
+    p.wingMicBoostAutoEnabled = wingMicBoostAutoEnabled;
+    p.wingMicBoostDb       = wingMicBoostDb;
+    p.wingMicBoostChannels = wingMicBoostChannels;
     return p;
 }
 
@@ -228,6 +246,9 @@ void AppConfigData::applyHardwareProfileToData(const HardwareProfile& profile)
     wingDelayFxSlot       = profile.wingDelayFxSlot;
     wingDelayParam        = profile.wingDelayParam;
     wingBusBoostDb        = profile.wingBusBoostDb;
+    wingMicBoostAutoEnabled = profile.wingMicBoostAutoEnabled;
+    wingMicBoostDb        = profile.wingMicBoostDb;
+    wingMicBoostChannels  = profile.wingMicBoostChannels;
 }
 
 const HardwareProfile* AppConfigData::findHardwareProfileById(const juce::String& id) const
@@ -320,7 +341,10 @@ bool AppConfigData::isCurrentHardwareMatchingProfile(const HardwareProfile& prof
         || wingPort != profile.wingPort
         || wingDelayFxSlot != profile.wingDelayFxSlot
         || wingDelayParam != profile.wingDelayParam
-        || std::abs(wingBusBoostDb - profile.wingBusBoostDb) > 0.05f)
+        || std::abs(wingBusBoostDb - profile.wingBusBoostDb) > 0.05f
+        || wingMicBoostAutoEnabled != profile.wingMicBoostAutoEnabled
+        || std::abs(wingMicBoostDb - profile.wingMicBoostDb) > 0.05f
+        || wingMicBoostChannels != profile.wingMicBoostChannels)
         return false;
 
     return true;
@@ -812,6 +836,12 @@ void AppConfig::writeHardwareProperties(juce::DynamicObject& root) const
     root.setProperty("wingDelayFxSlot",           data.wingDelayFxSlot);
     root.setProperty("wingDelayParam",            data.wingDelayParam);
     root.setProperty("wingBusBoostDb",            data.wingBusBoostDb);
+    root.setProperty("wingMicBoostAutoEnabled",   data.wingMicBoostAutoEnabled);
+    root.setProperty("wingMicBoostDb",            static_cast<double>(data.wingMicBoostDb));
+    juce::Array<juce::var> micChArr;
+    for (int ch : data.wingMicBoostChannels)
+        micChArr.add(ch);
+    root.setProperty("wingMicBoostChannels",      micChArr);
     root.setProperty("preventSystemSleepEnabled", data.preventSystemSleepEnabled);
     root.setProperty("highPriorityAudioEnabled",  data.highPriorityAudioEnabled);
     root.setProperty("outputSoftLimiterEnabled",  data.outputSoftLimiterEnabled);
@@ -979,6 +1009,15 @@ void AppConfig::readHardwareProperties(const juce::DynamicObject& obj, int saved
     }
     if (obj.hasProperty("wingBusBoostDb"))
         data.wingBusBoostDb = juce::jlimit(0.5f, 12.0f, static_cast<float>(obj.getProperty("wingBusBoostDb")));
+    if (obj.hasProperty("wingMicBoostAutoEnabled"))
+        data.wingMicBoostAutoEnabled = static_cast<bool>(obj.getProperty("wingMicBoostAutoEnabled"));
+    if (obj.hasProperty("wingMicBoostDb"))
+        data.wingMicBoostDb = juce::jlimit(0.5f, 10.0f, static_cast<float>(obj.getProperty("wingMicBoostDb")));
+    if (const auto* micArr = obj.getProperty("wingMicBoostChannels").getArray())
+    {
+        for (size_t i = 0; i < kMaxMicBoostChannels && i < static_cast<size_t>(micArr->size()); ++i)
+            data.wingMicBoostChannels[i] = juce::jlimit(0, 40, static_cast<int>((*micArr)[static_cast<int>(i)]));
+    }
     if (obj.hasProperty("preventSystemSleepEnabled"))
         data.preventSystemSleepEnabled = static_cast<bool>(obj.getProperty("preventSystemSleepEnabled"));
     if (obj.hasProperty("highPriorityAudioEnabled"))

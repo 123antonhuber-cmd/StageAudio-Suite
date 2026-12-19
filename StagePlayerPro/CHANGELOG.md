@@ -2,6 +2,17 @@
 
 Alle relevanten Änderungen für die Produktiv-Veröffentlichung von **StagePlayer Pro**.
 
+## [2.2.0] – 2026-12-19
+### Behringer WING Mikrofon Ansage-Boost & Multi-Plattform-Update
+- **Automatischer & manueller Ansage-Boost (`/ch/<1..40>/fdr`):**
+  - Bis zu **4 Kanäle frei wählbar** (`Aus` oder `CH 1..40`), mit gemeinsamem Boost-Wert (`0.5–10.0 dB`) und **`Kanäle laden`**-Scanner (`/ch/<n>/$name` + Fallback `/ch/<n>/name`).
+  - **Relativer Fader-Boost:** Liest vor dem Umschalten die aktuellen Fader-Werte aus und zieht beim Zurückschalten exakt die angewendete Differenz wieder ab (FOH-Korrekturen während der Ansage bleiben erhalten).
+  - **Automatische Transport-Umschaltung:** Senkt bei **Song-Start** sofort auf Normal-Pegel ab und hebt nach **Song-Ende / Stopp** (`500 ms` Sicherheitsverzögerung) auf Ansage-Pegel an.
+  - **Optische Kontrolle & manueller Override:** Eigener Status-Button in der oberen Hauptleiste (`MIC: AUS` / `MIC NORMAL` / `ANSAGE +X.X dB` / `MIC: WING-FEHLER!`), jederzeit manuell umschaltbar (auch bei aktivem **Live-Lock**), inkl. Rechtsklick-Menü (`Automatik`, `Status Reset ohne Fader-Bewegung`, `WING Einstellungen`).
+  - **Web-Remote Integration:** Live-Status- & Umschalt-Button direkt unter `START`/`STOPP` auf Tablet & Smartphone.
+- **Hardware-Profile & Persistenz:** Einstellungen (`wingMicBoostAutoEnabled`, `wingMicBoostDb`, `wingMicBoostChannels`) lokal in `config.json` und pro Hardware-Profil gesichert.
+- **Plattform-Updates:** Linux- (`ALSA`/`JACK`, POSIX Shared-Memory) und macOS-Unterstützung (`StagePlayerPro.app` + automatischer GitHub-Release-Build).
+
 ## [2.0.0] – 2026-12-14
 ### Release-Bereitschaft & Feinschliff
 - Offizieller Produktiv-Release (`v2.0.0`) von **StagePlayer Pro**.

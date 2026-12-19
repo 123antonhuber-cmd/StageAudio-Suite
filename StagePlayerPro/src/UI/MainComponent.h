@@ -163,6 +163,12 @@ private:
 
     void syncWingDelayTempoForCurrentSong(bool forceImmediate = true);
     juce::String getCurrentWingSummaryText() const;
+    void openWingOscDialog();
+    bool isMicBoostConfigured() const;
+    void updateMicBoostButtonAppearance();
+    void applyMicBoostState(bool active, const juce::String& reason);
+    void handleManualToggleMicBoost();
+    void showMicBoostContextMenu();
     void applyUpdatedWingCueTrack(const juce::File& songFolder, const WingCueTrack& track);
     void handleAddWingCue(const WingCue& cue);
     void handleMoveWingCue(size_t cueIndex, double newTimeSec);
@@ -192,6 +198,7 @@ private:
     TrackMixerPanel mixerPanel;
 
     juce::TextButton profileBtn       { utf8("Profile ▾") };
+    juce::TextButton micBoostBtn      { "MIC: AUS" };
     juce::TextButton liveLockBtn      { "Live-Lock" };
     juce::TextButton showCheckBtn     { "Show-Check" };
     juce::TextButton webRemoteBtn     { "Web-Remote" };
@@ -222,6 +229,7 @@ private:
     juce::Rectangle<int> footerDiagBounds;
     int64_t lastRedundancyHeartbeatMs { 0 };
     int64_t lastAudioFailoverLogMs { 0 };
+    int64_t pendingMicBoostActivateAtMs { 0 };
     int consecutiveAudioCbStallTicks { 0 };
     bool suppressMasterSyncBroadcast { false };
     RedundancyStatusSnapshot lastRedundancyStatus;

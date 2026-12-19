@@ -864,6 +864,14 @@ void StageWebServer::handleIncomingCommandJson(const std::string& jsonText)
     {
         dispatchAction(cb.onResetAllSongTrims);
     }
+    else if (cmd == "toggleMicBoost" && cb.onToggleMicBoost)
+    {
+        dispatchAction(cb.onToggleMicBoost);
+    }
+    else if (cmd == "resetMicBoost" && cb.onResetMicBoostState)
+    {
+        dispatchAction(cb.onResetMicBoostState);
+    }
 }
 
 bool StageWebServer::sendAll(juce::StreamingSocket& sock, const void* data, size_t numBytes)

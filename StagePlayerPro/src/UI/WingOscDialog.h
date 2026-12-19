@@ -4,6 +4,7 @@
 #include "Network/WingOscClient.h"
 #include "StageLookAndFeel.h"
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <array>
 #include <functional>
 
 namespace stage
@@ -22,7 +23,10 @@ public:
                                              int port,
                                              int delayFxSlot,
                                              const juce::String& delayParam,
-                                             float busBoostDb)>;
+                                             float busBoostDb,
+                                             bool micBoostAutoEnabled,
+                                             float micBoostDb,
+                                             const std::array<int, 4>& micBoostChannels)>;
     using ActionCallback = std::function<juce::String()>;
     using BatchProgressFn = std::function<void(const juce::String& statusLine)>;
     using BatchImportCallback = std::function<void(BatchProgressFn onProgress)>;
@@ -47,6 +51,9 @@ public:
                   int initialDelayFxSlot,
                   const juce::String& initialDelayParam,
                   float initialBusBoostDb,
+                  bool initialMicBoostAuto,
+                  float initialMicBoostDb,
+                  const std::array<int, 4>& initialMicBoostChannels,
                   ApplyCallback onApplySettings,
                   Callbacks callbacks);
     ~WingOscDialog() override;
@@ -62,6 +69,9 @@ public:
                      int initialDelayFxSlot,
                      const juce::String& initialDelayParam,
                      float initialBusBoostDb,
+                     bool initialMicBoostAuto,
+                     float initialMicBoostDb,
+                     const std::array<int, 4>& initialMicBoostChannels,
                      ApplyCallback onApplySettings,
                      Callbacks callbacks);
 
@@ -96,6 +106,14 @@ private:
     juce::TextButton importAllBtn     { utf8("Alle Songs (FX-MIDI → WING)") };
     juce::TextButton clearWingBtn     { utf8("wing.json löschen") };
 
+    // Ansage-Boost (bis zu 4 frei wählbare Mikrofon-Kanäle)
+    juce::ToggleButton micBoostAutoToggle { utf8("Automatik: Song-Stopp = lauter, Song-Start = normal") };
+    juce::TextEditor micBoostDbEditor;
+    std::array<juce::ComboBox, 4> micChannelSelectors;
+    juce::TextButton scanChannelsBtn   { utf8("Kanäle laden") };
+    juce::TextButton toggleMicBoostBtn { "Ansage-Boost testen" };
+    juce::TextButton resetMicBoostBtn  { "Status Reset" };
+
     juce::String statusHeaderText;
     juce::String statusDetailText;
     juce::String songSummaryText;
@@ -104,6 +122,8 @@ private:
     bool mg1State { false };
     bool mg2State { false };
     bool boostState { false };
+    bool micBoostState { false };
+    bool micBoostErrorState { false };
 };
 
 } // namespace stage

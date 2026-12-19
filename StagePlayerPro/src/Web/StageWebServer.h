@@ -46,6 +46,8 @@ struct WebServerCallbacks
     std::function<void(int trackIndex, float gainDb)> onSetGainDb;
     std::function<void(const juce::String& trackId, float trimDb, bool commitSave)> onSetSongTrimDb;
     std::function<void()> onResetAllSongTrims;
+    std::function<void()> onToggleMicBoost;
+    std::function<void()> onResetMicBoostState;
 };
 
 /**

@@ -156,6 +156,22 @@ inline const char* getStageWebAppHtml()
   .stop-arm-banner.show { display: flex; }
   @keyframes pulseStop { from { opacity: 1; } to { opacity: 0.72; } }
   .btn-panic { color: var(--amber); }
+  .btn-mic-boost {
+    width: 100%; min-height: 46px; font-size: 0.98rem; letter-spacing: 0.01em;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+  }
+  .btn-mic-boost.hidden { display: none; }
+  .btn-mic-boost.normal {
+    background: rgba(16,185,129,0.16); border: 2px solid #22c55e !important; color: #dcfce7;
+  }
+  .btn-mic-boost.active {
+    background: #f59e0b; border: 2.5px solid #fef3c7 !important; color: #0f172a;
+    box-shadow: 0 0 20px rgba(245,158,11,0.55);
+  }
+  .btn-mic-boost.error {
+    background: rgba(239,68,68,0.28); border: 2.5px solid #ef4444 !important; color: #fee2e2;
+    animation: pulseStop 0.65s infinite alternate;
+  }
 
   /* Hauptbereich: füllt exakt den Rest des Bildschirms; nur Listen scrollen intern! */
   .main-grid {
@@ -567,6 +583,7 @@ inline const char* getStageWebAppHtml()
       <button class="btn btn-start" id="btnStart">START</button>
       <button class="btn btn-stop"  id="btnStop">STOPP (00:00)</button>
     </div>
+    <button type="button" class="btn btn-mic-boost hidden" id="btnMicBoost">MIC NORMAL</button>
   </div>
 
   <div class="main-grid mixer-collapsed" id="mainGrid">
@@ -1241,6 +1258,24 @@ inline const char* getStageWebAppHtml()
       $('btnStop').textContent = state.hasStartCue ? 'STOPP (IN)' : 'STOPP (00:00)';
     }
 
+    const micBtn = $('btnMicBoost');
+    if (micBtn) {
+      if (!state.micBoostConfigured) {
+        micBtn.className = 'btn btn-mic-boost hidden';
+      } else if (state.micBoostError) {
+        micBtn.className = 'btn btn-mic-boost error';
+        micBtn.textContent = 'WING-FEHLER! Tippen zum Wiederholen (' + (state.micBoostChannels || '') + ')';
+      } else if (state.micBoostActive) {
+        const dbTxt = Number(state.micBoostDb || 0).toFixed(1);
+        micBtn.className = 'btn btn-mic-boost active';
+        micBtn.textContent = `ANSAGE +${dbTxt} dB (${state.micBoostChannels || ''}) \u2013 Tippen f\u00fcr NORMAL`;
+      } else {
+        const autoTxt = state.micBoostAuto ? 'Auto' : 'Manuell';
+        micBtn.className = 'btn btn-mic-boost normal';
+        micBtn.textContent = `MIC NORMAL (${state.micBoostChannels || ''}, ${autoTxt}) \u2013 Tippen f\u00fcr ANSAGE`;
+      }
+    }
+
     if (!draggingTrimTrackId) renderMixerStructure();
     renderSongList();
     if ($('plModal').classList.contains('open')) renderPlaylistModal();
@@ -1335,6 +1370,9 @@ inline const char* getStageWebAppHtml()
     $('btnStop').className = 'btn btn-stop';
     sendCmd({ cmd: 'stop' });
   };
+  if ($('btnMicBoost')) {
+    $('btnMicBoost').onclick = () => sendCmd({ cmd: 'toggleMicBoost' });
+  }
   $('plPickerBtn').onclick = () => openPlaylistModal();
   $('plModalClose').onclick = () => closePlaylistModal();
   $('plModal').onclick = e => { if (e.target === $('plModal')) closePlaylistModal(); };

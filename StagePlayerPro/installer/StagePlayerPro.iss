@@ -1,5 +1,5 @@
 #define MyAppName "StagePlayer Pro"
-#define MyAppVersion "2.0.0"
+#define MyAppVersion "2.2.0"
 #define MyAppPublisher "StageAudio"
 #define MyAppExeName "StagePlayerPro.exe"
 #ifndef ExePath

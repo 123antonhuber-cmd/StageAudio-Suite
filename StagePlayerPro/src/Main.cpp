@@ -11,7 +11,7 @@ public:
     StagePlayerApplication() = default;
 
     const juce::String getApplicationName() override       { return "StagePlayerPro"; }
-    const juce::String getApplicationVersion() override    { return "2.0.0"; }
+    const juce::String getApplicationVersion() override    { return JUCE_APPLICATION_VERSION_STRING; }
     bool moreThanOneInstanceAllowed() override             { return false; }
 
     static juce::File getAppStateDirectory()

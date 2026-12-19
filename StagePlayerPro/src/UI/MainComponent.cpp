@@ -22,6 +22,12 @@ MainComponent::MainComponent(const RuntimeHardening::StartupRecoveryInfo& recove
     addAndMakeVisible(profileBtn);
     updateProfileButtonAppearance();
 
+    micBoostBtn.setTooltip(utf8("Behringer WING Ansage-Boost (Mikrofone): Klick = sofort umschalten (auch im Live-Lock), Rechtsklick = Optionen & Reset"));
+    micBoostBtn.onClick = [this]() { handleManualToggleMicBoost(); };
+    micBoostBtn.addMouseListener(this, false);
+    addAndMakeVisible(micBoostBtn);
+    updateMicBoostButtonAppearance();
+
     liveLockBtn.setTooltip(utf8("Live-Lock (Bühnenschutz): Sperrt Setup, Routing, Lautstärke-Fader, Cues & Playlist-Bearbeitung und schützt STOPP/Leertaste per 5s-Doppel-Trigger (Entsperren per Rückfrage oder Umschalt+Klick)"));
     liveLockBtn.onClick = [this]() { handleLiveLockButtonClick(); };
     addAndMakeVisible(liveLockBtn);
@@ -463,6 +469,7 @@ MainComponent::MainComponent(const RuntimeHardening::StartupRecoveryInfo& recove
 MainComponent::~MainComponent()
 {
     stopTimer();
+    micBoostBtn.removeMouseListener(this);
     redundancySync.stop();
     songLoader.cancelBatchPreload();
     stageLightBridge.stop();
@@ -644,6 +651,10 @@ void MainComponent::initialiseAllSystems()
                             appConfig.data.wingDelayFxSlot,
                             appConfig.data.wingDelayParam,
                             appConfig.data.wingBusBoostDb);
+    wingOscClient.configureMicBoost(appConfig.data.wingMicBoostAutoEnabled,
+                                    appConfig.data.wingMicBoostDb,
+                                    appConfig.data.wingMicBoostChannels);
+    updateMicBoostButtonAppearance();
 
     // Startsong laden (falls Playlist-Ansicht aktiv ist, ersten Song der Playlist mit exakter UID wählen)
     bool loadedInitial = false;
@@ -1291,13 +1302,22 @@ void MainComponent::timerCallback()
         engine.updateRecTapMetadata(liveLockActive, currentLoadedFolderKey, (curSong != nullptr) ? curSong->title : juce::String());
         if (playingNow)
         {
+            pendingMicBoostActivateAtMs = 0;
             syncWingDelayTempoForCurrentSong(true);
             lastObservedDeviceDropStopCount = dropStopNow;
             ShowBlackboxLog::instance().log(BlackboxLevel::Info, "TRANSPORT", "Wiedergabe START: \"" + title + "\"");
             broadcastMasterSyncState("start", true);
+            if (appConfig.data.wingOscEnabled
+                && appConfig.data.wingMicBoostAutoEnabled
+                && !redundancySync.shouldSuppressAudioOutput()
+                && wingOscClient.getStatus().micBoostActive)
+            {
+                applyMicBoostState(false, "Song-Start (Auto)");
+            }
         }
         else if (dropStopNow != lastObservedDeviceDropStopCount || !isMasterAudioInterfaceHealthy())
         {
+            pendingMicBoostActivateAtMs = 0;
             wingCueScheduler.reset();
             wingDelayTempoTracker.reset();
             wingOscClient.resetSongAutomationStates();
@@ -1316,6 +1336,12 @@ void MainComponent::timerCallback()
             lastObservedAutoStopCount = autoStopNow;
             ShowBlackboxLog::instance().log(BlackboxLevel::Info, "TRANSPORT", "Wiedergabe AUTO-STOPP (Ende/Cue): \"" + title + "\"");
             broadcastMasterSyncState("stop", true);
+            if (appConfig.data.wingOscEnabled
+                && appConfig.data.wingMicBoostAutoEnabled
+                && !redundancySync.shouldSuppressAudioOutput())
+            {
+                pendingMicBoostActivateAtMs = juce::Time::currentTimeMillis() + 500;
+            }
         }
         else
         {
@@ -1324,6 +1350,24 @@ void MainComponent::timerCallback()
             wingOscClient.resetSongAutomationStates();
             ShowBlackboxLog::instance().log(BlackboxLevel::Info, "TRANSPORT", "Wiedergabe STOPP: \"" + title + "\"");
             broadcastMasterSyncState("stop", true);
+            if (appConfig.data.wingOscEnabled
+                && appConfig.data.wingMicBoostAutoEnabled
+                && !redundancySync.shouldSuppressAudioOutput())
+            {
+                pendingMicBoostActivateAtMs = juce::Time::currentTimeMillis() + 500;
+            }
+        }
+    }
+
+    if (pendingMicBoostActivateAtMs > 0 && juce::Time::currentTimeMillis() >= pendingMicBoostActivateAtMs)
+    {
+        pendingMicBoostActivateAtMs = 0;
+        if (!playingNow
+            && appConfig.data.wingOscEnabled
+            && appConfig.data.wingMicBoostAutoEnabled
+            && !redundancySync.shouldSuppressAudioOutput())
+        {
+            applyMicBoostState(true, "Song-Ende/Stopp (Auto)");
         }
     }
 
@@ -1555,6 +1599,13 @@ void MainComponent::mouseMove(const juce::MouseEvent& event)
 
 void MainComponent::mouseDown(const juce::MouseEvent& event)
 {
+    if (event.originalComponent == &micBoostBtn)
+    {
+        if (event.mods.isPopupMenu())
+            showMicBoostContextMenu();
+        return;
+    }
+
     draggingHeaderSplitter = false;
     draggingSplitter = false;
 
@@ -1915,78 +1966,7 @@ void MainComponent::showSetupMenu()
         }
         else if (choice == 10)
         {
-            WingOscDialog::Callbacks wCbs;
-            wCbs.getWingSongSummary = [this]() { return getCurrentWingSummaryText(); };
-            wCbs.getCurrentNoteDivision = [this]()
-            {
-                const auto* song = engine.getCurrentSong();
-                return (song != nullptr && song->wingCues.delayNoteDivision.isNotEmpty())
-                    ? song->wingCues.delayNoteDivision
-                    : juce::String("1/4");
-            };
-            wCbs.onChangeNoteDivision = [this](const juce::String& noteDiv) -> juce::String
-            {
-                const auto* song = engine.getCurrentSong();
-                if (song == nullptr || !song->folder.isDirectory())
-                    return utf8("Kein Song-Ordner geladen.");
-                WingCueTrack track = song->wingCues;
-                const juce::File wf = WingCueTrack::getWingFileForSongFolder(song->folder);
-                if (wf.existsAsFile())
-                    WingCueTrack::loadFromFile(wf, track);
-                track.delayNoteDivision = noteDiv;
-                if (!track.saveToFile(wf))
-                    return utf8("Fehler beim Speichern von wing.json.");
-                wingCueScheduler.setWingCueTrack(!track.isEmpty() ? std::make_shared<WingCueTrack>(track) : nullptr);
-                syncWingDelayTempoForCurrentSong();
-                if (!engine.isPlaying())
-                {
-                    songLoader.clearCache();
-                    requestLoadSongFolder(song->folder, engine.getCurrentProgramNumber(), false, currentLoadedPlaylistUid);
-                }
-                return "Delay-Notenwert gesetzt: " + noteDiv;
-            };
-            wCbs.onTestDelayNow = [this]() -> juce::String
-            {
-                const auto* song = engine.getCurrentSong();
-                if (song == nullptr || !song->beatMap.isValid())
-                    return utf8("Keine gültige beats.json für aktuellen Song vorhanden.");
-                const double bpm = WingDelayTempoTracker::resolveSongBpmAtPosition(
-                    song->beatMap, engine.getCurrentPositionSeconds()) * std::max(0.5, engine.getPlaybackSpeed());
-                const double ms = WingCueTrack::calculateDelayMs(bpm, song->wingCues.delayNoteDivision);
-                if (ms <= 0.0)
-                    return "Delay-Sync für diesen Song ist deaktiviert (Aus).";
-                wingOscClient.sendDelayTimeMs(ms);
-                return wingOscClient.getStatus().lastMessage;
-            };
-            wCbs.onImportFxMidiCurrent = [this]() { return importFxMidiForCurrentSong(); };
-            wCbs.onImportFxMidiLibrary = [this](WingOscDialog::BatchProgressFn onProg)
-            {
-                importFxMidiLibraryAsync(std::move(onProg));
-            };
-            wCbs.onClearWingCurrent = [this]() { return clearWingForCurrentSong(); };
-
-            WingOscDialog::show(
-                this,
-                wingOscClient,
-                appConfig.data.wingOscEnabled,
-                appConfig.data.wingHost,
-                appConfig.data.wingPort,
-                appConfig.data.wingDelayFxSlot,
-                appConfig.data.wingDelayParam,
-                appConfig.data.wingBusBoostDb,
-                [this](bool enabled, const juce::String& host, int port, int delayFxSlot, const juce::String& delayParam, float busBoostDb)
-                {
-                    appConfig.data.wingOscEnabled = enabled;
-                    appConfig.data.wingHost = host;
-                    appConfig.data.wingPort = port;
-                    appConfig.data.wingDelayFxSlot = delayFxSlot;
-                    appConfig.data.wingDelayParam = delayParam;
-                    appConfig.data.wingBusBoostDb = busBoostDb;
-                    wingOscClient.configure(enabled, host, port, delayFxSlot, delayParam, busBoostDb);
-                    syncWingDelayTempoForCurrentSong();
-                    saveConfiguration();
-                },
-                std::move(wCbs));
+            openWingOscDialog();
         }
         else if (choice == 8 && !liveLockActive)
         {
@@ -2093,14 +2073,14 @@ void MainComponent::showSetupMenu()
         {
             const juce::String ver = juce::JUCEApplication::getInstance() != nullptr
                 ? juce::JUCEApplication::getInstance()->getApplicationVersion()
-                : juce::String("2.0.0");
+                : juce::String(JUCE_APPLICATION_VERSION_STRING);
             const juce::String aboutText = utf8("StagePlayer Pro  v") + ver + "\n"
                 + utf8("Hersteller: StageAudio\n")
                 + utf8("Build-Datum: ") + juce::String(__DATE__) + "\n\n"
                 + utf8("Funktionen:\n")
                 + utf8("• Multi-Track Audio & MIDI Playback (ASIO / WASAPI)\n")
                 + utf8("• StageLight DMX-Bridge & Licht-Timeline\n")
-                + utf8("• Behringer WING Rack Direct OSC (Delay-Tempo & FX)\n")
+                + utf8("• Behringer WING Rack Direct OSC (Delay-Tempo, FX & Ansage-Boost)\n")
                 + utf8("• Redundanz-Sync, Show-Check & Web-Remote");
             juce::AlertWindow::showMessageBoxAsync(
                 juce::MessageBoxIconType::InfoIcon,
@@ -2251,6 +2231,19 @@ void MainComponent::setupWebServerCallbacks()
     cb.onPanic = [this]()
     {
         engine.getMidiDispatcher().triggerManualPanic();
+    };
+    cb.onToggleMicBoost = [this]()
+    {
+        handleManualToggleMicBoost();
+    };
+    cb.onResetMicBoostState = [this]()
+    {
+        pendingMicBoostActivateAtMs = 0;
+        wingOscClient.resetMicBoostStateWithoutMovingFaders();
+        updateMicBoostButtonAppearance();
+        publishWebFullState();
+        webServer.sendNoticeToClients(utf8("Ansage-Boost Status zurückgesetzt (Fader unverändert)"));
+        repaint();
     };
     cb.onStepSong = [this](int delta)
     {
@@ -2533,6 +2526,14 @@ void MainComponent::publishWebFullState()
     root->setProperty("playing", engine.isPlaying());
     root->setProperty("liveLock", liveLockActive);
     root->setProperty("hwAlert", hardwareAlertText);
+
+    const auto wingSt = wingOscClient.getStatus();
+    root->setProperty("micBoostConfigured", isMicBoostConfigured());
+    root->setProperty("micBoostAuto", wingSt.micBoostAutoEnabled);
+    root->setProperty("micBoostActive", wingSt.micBoostActive);
+    root->setProperty("micBoostError", wingSt.micBoostError);
+    root->setProperty("micBoostDb", static_cast<double>(wingSt.micBoostDb));
+    root->setProperty("micBoostChannels", wingOscClient.getMicBoostChannelsSummary());
 
     const auto rSnap = redundancySync.getStatusSnapshot();
     juce::String rRoleText;
@@ -3422,6 +3423,8 @@ void MainComponent::resized()
     liveLockBtn.setBounds(topBar.removeFromRight(114));
     topBar.removeFromRight(6);
     profileBtn.setBounds(topBar.removeFromRight(150));
+    topBar.removeFromRight(6);
+    micBoostBtn.setBounds(topBar.removeFromRight(142));
 
     if (appConfig.data.redundancy.role != RedundancyRole::Off)
     {
@@ -3487,7 +3490,7 @@ void MainComponent::paint(juce::Graphics& g)
 
     auto area = getLocalBounds().reduced(12, 10);
     auto topBar = area.removeFromTop(36);
-    topBar.removeFromRight(106 + 6 + 174 + 6 + 138 + 6 + 114 + 6 + 150 + 10);
+    topBar.removeFromRight(106 + 6 + 174 + 6 + 138 + 6 + 114 + 6 + 150 + 6 + 142 + 10);
 
     auto titleArea = topBar.removeFromLeft(204);
     g.setColour(StageColours::textPrimary);
@@ -4501,6 +4504,10 @@ bool MainComponent::activateHardwareProfile(const juce::String& profileId, bool 
                             appConfig.data.wingDelayFxSlot,
                             appConfig.data.wingDelayParam,
                             appConfig.data.wingBusBoostDb);
+    wingOscClient.configureMicBoost(appConfig.data.wingMicBoostAutoEnabled,
+                                    appConfig.data.wingMicBoostDb,
+                                    appConfig.data.wingMicBoostChannels);
+    updateMicBoostButtonAppearance();
     applyRedundancyAndPreloadSettings();
 
     mixerPanel.rebuildAudioOutputChoices();
@@ -4745,6 +4752,221 @@ void MainComponent::promptDeleteActiveHardwareProfile()
         footerStatusText = utf8("Hardware-Profil gelöscht: \"") + profName + "\"";
         repaint();
     }), true);
+}
+
+void MainComponent::openWingOscDialog()
+{
+    WingOscDialog::Callbacks wCbs;
+    wCbs.getWingSongSummary = [this]() { return getCurrentWingSummaryText(); };
+    wCbs.getCurrentNoteDivision = [this]()
+    {
+        const auto* song = engine.getCurrentSong();
+        return (song != nullptr && song->wingCues.delayNoteDivision.isNotEmpty())
+            ? song->wingCues.delayNoteDivision
+            : juce::String("1/4");
+    };
+    wCbs.onChangeNoteDivision = [this](const juce::String& noteDiv) -> juce::String
+    {
+        const auto* song = engine.getCurrentSong();
+        if (song == nullptr || !song->folder.isDirectory())
+            return utf8("Kein Song-Ordner geladen.");
+        WingCueTrack track = song->wingCues;
+        const juce::File wf = WingCueTrack::getWingFileForSongFolder(song->folder);
+        if (wf.existsAsFile())
+            WingCueTrack::loadFromFile(wf, track);
+        track.delayNoteDivision = noteDiv;
+        if (!track.saveToFile(wf))
+            return utf8("Fehler beim Speichern von wing.json.");
+        wingCueScheduler.setWingCueTrack(!track.isEmpty() ? std::make_shared<WingCueTrack>(track) : nullptr);
+        syncWingDelayTempoForCurrentSong();
+        if (!engine.isPlaying())
+        {
+            songLoader.clearCache();
+            requestLoadSongFolder(song->folder, engine.getCurrentProgramNumber(), false, currentLoadedPlaylistUid);
+        }
+        return "Delay-Notenwert gesetzt: " + noteDiv;
+    };
+    wCbs.onTestDelayNow = [this]() -> juce::String
+    {
+        const auto* song = engine.getCurrentSong();
+        if (song == nullptr || !song->beatMap.isValid())
+            return utf8("Keine gültige beats.json für aktuellen Song vorhanden.");
+        const double bpm = WingDelayTempoTracker::resolveSongBpmAtPosition(
+            song->beatMap, engine.getCurrentPositionSeconds()) * std::max(0.5, engine.getPlaybackSpeed());
+        const double ms = WingCueTrack::calculateDelayMs(bpm, song->wingCues.delayNoteDivision);
+        if (ms <= 0.0)
+            return "Delay-Sync für diesen Song ist deaktiviert (Aus).";
+        wingOscClient.sendDelayTimeMs(ms);
+        return wingOscClient.getStatus().lastMessage;
+    };
+    wCbs.onImportFxMidiCurrent = [this]() { return importFxMidiForCurrentSong(); };
+    wCbs.onImportFxMidiLibrary = [this](WingOscDialog::BatchProgressFn onProg)
+    {
+        importFxMidiLibraryAsync(std::move(onProg));
+    };
+    wCbs.onClearWingCurrent = [this]() { return clearWingForCurrentSong(); };
+
+    WingOscDialog::show(
+        this,
+        wingOscClient,
+        appConfig.data.wingOscEnabled,
+        appConfig.data.wingHost,
+        appConfig.data.wingPort,
+        appConfig.data.wingDelayFxSlot,
+        appConfig.data.wingDelayParam,
+        appConfig.data.wingBusBoostDb,
+        appConfig.data.wingMicBoostAutoEnabled,
+        appConfig.data.wingMicBoostDb,
+        appConfig.data.wingMicBoostChannels,
+        [this](bool enabled,
+               const juce::String& host,
+               int port,
+               int delayFxSlot,
+               const juce::String& delayParam,
+               float busBoostDb,
+               bool micBoostAutoEnabled,
+               float micBoostDb,
+               const std::array<int, 4>& micBoostChannels)
+        {
+            appConfig.data.wingOscEnabled = enabled;
+            appConfig.data.wingHost = host;
+            appConfig.data.wingPort = port;
+            appConfig.data.wingDelayFxSlot = delayFxSlot;
+            appConfig.data.wingDelayParam = delayParam;
+            appConfig.data.wingBusBoostDb = busBoostDb;
+            appConfig.data.wingMicBoostAutoEnabled = micBoostAutoEnabled;
+            appConfig.data.wingMicBoostDb = micBoostDb;
+            appConfig.data.wingMicBoostChannels = micBoostChannels;
+
+            wingOscClient.configure(enabled, host, port, delayFxSlot, delayParam, busBoostDb);
+            wingOscClient.configureMicBoost(micBoostAutoEnabled, micBoostDb, micBoostChannels);
+            syncWingDelayTempoForCurrentSong();
+            updateMicBoostButtonAppearance();
+            saveConfiguration();
+        },
+        std::move(wCbs));
+}
+
+bool MainComponent::isMicBoostConfigured() const
+{
+    if (!appConfig.data.wingOscEnabled)
+        return false;
+    for (int ch : appConfig.data.wingMicBoostChannels)
+    {
+        if (ch >= 1 && ch <= 40)
+            return true;
+    }
+    return false;
+}
+
+void MainComponent::updateMicBoostButtonAppearance()
+{
+    const auto st = wingOscClient.getStatus();
+    if (!isMicBoostConfigured())
+    {
+        micBoostBtn.setButtonText("MIC: AUS");
+        micBoostBtn.setColour(juce::TextButton::buttonColourId, StageColours::bgPanel);
+        micBoostBtn.setColour(juce::TextButton::textColourOffId, StageColours::textMuted);
+    }
+    else if (st.micBoostError)
+    {
+        micBoostBtn.setButtonText("MIC: WING-FEHLER!");
+        micBoostBtn.setColour(juce::TextButton::buttonColourId, StageColours::stopRed);
+        micBoostBtn.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
+    }
+    else if (st.micBoostActive)
+    {
+        micBoostBtn.setButtonText("ANSAGE +" + juce::String(st.micBoostDb, 1) + " dB");
+        micBoostBtn.setColour(juce::TextButton::buttonColourId, StageColours::warningAmber);
+        micBoostBtn.setColour(juce::TextButton::textColourOffId, juce::Colour(0xff0f172a));
+    }
+    else
+    {
+        micBoostBtn.setButtonText("MIC NORMAL");
+        micBoostBtn.setColour(juce::TextButton::buttonColourId, StageColours::startGreen.darker(0.45f));
+        micBoostBtn.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
+    }
+}
+
+void MainComponent::applyMicBoostState(bool active, const juce::String& reason)
+{
+    bool newState = active;
+    const bool ok = wingOscClient.setMicBoostActive(active, &newState);
+    const auto st = wingOscClient.getStatus();
+
+    if (ok)
+    {
+        ShowBlackboxLog::instance().log(
+            BlackboxLevel::Info,
+            "WING-MIC",
+            (newState ? "Ansage-Boost AN (" : "Ansage-Boost AUS (") + reason + ", " + wingOscClient.getMicBoostChannelsSummary() + ")");
+    }
+    else
+    {
+        ShowBlackboxLog::instance().log(
+            BlackboxLevel::Warning,
+            "WING-MIC",
+            "Fehler bei " + reason + ": " + st.lastMessage);
+    }
+
+    footerStatusText = st.lastMessage;
+    updateMicBoostButtonAppearance();
+    publishWebFullState();
+    repaint();
+}
+
+void MainComponent::handleManualToggleMicBoost()
+{
+    pendingMicBoostActivateAtMs = 0;
+    if (!isMicBoostConfigured())
+    {
+        openWingOscDialog();
+        return;
+    }
+
+    const bool targetActive = !wingOscClient.getStatus().micBoostActive;
+    applyMicBoostState(targetActive, "Manuell");
+}
+
+void MainComponent::showMicBoostContextMenu()
+{
+    juce::PopupMenu menu;
+    menu.addItem(1, utf8("Automatik aktiv (Song-Start/Stopp)"), true, appConfig.data.wingMicBoostAutoEnabled);
+    menu.addItem(2, utf8("Status auf Normal zurücksetzen (ohne Fader zu bewegen)"));
+    menu.addSeparator();
+    menu.addItem(3, utf8("Behringer WING Einstellungen..."));
+
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&micBoostBtn),
+                       [this](int choice)
+    {
+        if (choice == 1)
+        {
+            pendingMicBoostActivateAtMs = 0;
+            appConfig.data.wingMicBoostAutoEnabled = !appConfig.data.wingMicBoostAutoEnabled;
+            wingOscClient.configureMicBoost(appConfig.data.wingMicBoostAutoEnabled,
+                                            appConfig.data.wingMicBoostDb,
+                                            appConfig.data.wingMicBoostChannels);
+            updateMicBoostButtonAppearance();
+            saveConfiguration();
+            footerStatusText = appConfig.data.wingMicBoostAutoEnabled
+                ? utf8("Ansage-Boost Automatik AKTIVIERT.")
+                : utf8("Ansage-Boost Automatik PAUSIERT (nur manuell).");
+            repaint();
+        }
+        else if (choice == 2)
+        {
+            pendingMicBoostActivateAtMs = 0;
+            wingOscClient.resetMicBoostStateWithoutMovingFaders();
+            updateMicBoostButtonAppearance();
+            publishWebFullState();
+            footerStatusText = wingOscClient.getStatus().lastMessage;
+            repaint();
+        }
+        else if (choice == 3)
+        {
+            openWingOscDialog();
+        }
+    });
 }
 
 } // namespace stage

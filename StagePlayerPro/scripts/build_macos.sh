@@ -24,8 +24,8 @@ fi
 
 echo "Verwende CMake: ${CMAKE_BIN}"
 
-# 2. Demo-Song generieren, falls noch nicht vorhanden
-if [ ! -d "${PROJECT_DIR}/DemoSongs/001_Demo_Rock_120BPM" ]; then
+# 2. Optional Demo-Song generieren, falls Skript existiert und noch nicht vorhanden
+if [ ! -d "${PROJECT_DIR}/DemoSongs/001_Demo_Rock_120BPM" ] && [ -f "${PROJECT_DIR}/scripts/generate_demo_song.py" ]; then
     python3 "${PROJECT_DIR}/scripts/generate_demo_song.py"
 fi
 
@@ -34,9 +34,9 @@ fi
 
 # 4. Kompilieren mit allen verfügbaren CPU-Kernen
 JOBS="$(sysctl -n hw.ncpu 2>/dev/null || echo 4)"
-"${CMAKE_BIN}" --build "${PROJECT_DIR}/build" --config Release -j "${JOBS}"
+"${CMAKE_BIN}" --build "${PROJECT_DIR}/build" --config Release --target StagePlayerPro StagePlayerProTests -j "${JOBS}"
 
 echo ""
 echo "Build erfolgreich abgeschlossen!"
-echo "App-Bundle: ${PROJECT_DIR}/build/StagePlayer_artefacts/Release/StagePlayer.app"
-echo "Starten mit: open \"${PROJECT_DIR}/build/StagePlayer_artefacts/Release/StagePlayer.app\""
+echo "App-Bundle: ${PROJECT_DIR}/build/StagePlayerPro_artefacts/Release/StagePlayerPro.app"
+echo "Starten mit: open \"${PROJECT_DIR}/build/StagePlayerPro_artefacts/Release/StagePlayerPro.app\""

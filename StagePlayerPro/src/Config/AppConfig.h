@@ -11,6 +11,8 @@
 namespace stage
 {
 
+static constexpr int kMaxMicBoostChannels = 4;
+
 struct HardwareProfile
 {
     juce::String id;
@@ -41,6 +43,9 @@ struct HardwareProfile
     int wingDelayFxSlot { 2 };
     juce::String wingDelayParam { "time" };
     float wingBusBoostDb { 4.0f };
+    bool wingMicBoostAutoEnabled { false };
+    float wingMicBoostDb { 3.0f };
+    std::array<int, kMaxMicBoostChannels> wingMicBoostChannels { 1, 0, 0, 0 };
 
     HardwareProfile()
     {
@@ -101,6 +106,9 @@ struct AppConfigData
     int wingDelayFxSlot { 2 };
     juce::String wingDelayParam { "time" };
     float wingBusBoostDb { 4.0f };
+    bool wingMicBoostAutoEnabled { false };
+    float wingMicBoostDb { 3.0f };
+    std::array<int, kMaxMicBoostChannels> wingMicBoostChannels { 1, 0, 0, 0 };
 
     // Laufzeit-Härtung & Ausgangsschutz (Paket B, lokal pro Rechner)
     bool preventSystemSleepEnabled { true };

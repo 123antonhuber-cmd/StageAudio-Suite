@@ -10,6 +10,9 @@ WingOscDialog::WingOscDialog(WingOscClient& clientRef,
                              int initialDelayFxSlot,
                              const juce::String& initialDelayParam,
                              float initialBusBoostDb,
+                             bool initialMicBoostAuto,
+                             float initialMicBoostDb,
+                             const std::array<int, 4>& initialMicBoostChannels,
                              ApplyCallback onApplySettings,
                              Callbacks callbacks)
     : client(clientRef),
@@ -226,7 +229,77 @@ WingOscDialog::WingOscDialog(WingOscClient& clientRef,
     };
     addAndMakeVisible(clearWingBtn);
 
-    setSize(630, 560);
+    micBoostAutoToggle.setToggleState(initialMicBoostAuto, juce::dontSendNotification);
+    micBoostAutoToggle.onClick = [this]() { applySettings(); };
+    addAndMakeVisible(micBoostAutoToggle);
+
+    micBoostDbEditor.setText(juce::String(juce::jlimit(0.5f, 10.0f, initialMicBoostDb), 1), false);
+    micBoostDbEditor.setInputRestrictions(5, "0123456789.");
+    micBoostDbEditor.setJustification(juce::Justification::centred);
+    addAndMakeVisible(micBoostDbEditor);
+
+    for (size_t i = 0; i < micChannelSelectors.size(); ++i)
+    {
+        auto& box = micChannelSelectors[i];
+        box.addItem("Aus", 1);
+        for (int ch = 1; ch <= 40; ++ch)
+            box.addItem("CH " + juce::String(ch), ch + 1);
+        const int initialCh = juce::jlimit(0, 40, initialMicBoostChannels[i]);
+        box.setSelectedId(initialCh + 1, juce::dontSendNotification);
+        box.onChange = [this]() { applySettings(); };
+        addAndMakeVisible(box);
+    }
+
+    scanChannelsBtn.onClick = [this]()
+    {
+        applySettings();
+        const auto channels = client.scanChannelNames(40);
+        if (channels.empty())
+        {
+            actionMsgText = utf8("Keine Kanalnamen vom WING empfangen — IP/Verbindung prüfen.");
+        }
+        else
+        {
+            for (auto& box : micChannelSelectors)
+            {
+                const int prevId = box.getSelectedId();
+                for (const auto& info : channels)
+                {
+                    if (info.channel >= 1 && info.channel <= 40)
+                    {
+                        const juce::String label = info.name.isNotEmpty()
+                            ? ("CH " + juce::String(info.channel) + utf8(" – ") + info.name)
+                            : ("CH " + juce::String(info.channel));
+                        box.changeItemText(info.channel + 1, label);
+                    }
+                }
+                box.setSelectedId(prevId, juce::dontSendNotification);
+            }
+            actionMsgText = utf8("Kanalnamen vom WING geladen (") + juce::String(static_cast<int>(channels.size())) + utf8(" Kanäle).");
+        }
+        refreshFromClient();
+    };
+    addAndMakeVisible(scanChannelsBtn);
+
+    toggleMicBoostBtn.onClick = [this]()
+    {
+        applySettings();
+        bool newState = false;
+        client.toggleMicBoost(&newState);
+        actionMsgText = client.getStatus().lastMessage;
+        refreshFromClient();
+    };
+    addAndMakeVisible(toggleMicBoostBtn);
+
+    resetMicBoostBtn.onClick = [this]()
+    {
+        client.resetMicBoostStateWithoutMovingFaders();
+        actionMsgText = client.getStatus().lastMessage;
+        refreshFromClient();
+    };
+    addAndMakeVisible(resetMicBoostBtn);
+
+    setSize(650, 600);
     refreshFromClient();
     startTimer(250);
 }
@@ -244,14 +317,20 @@ void WingOscDialog::applySettings()
     const int fxSlot = juce::jlimit(1, 16, fxSlotSelector.getSelectedId());
     const juce::String dParam = delayParamEditor.getText().trim().isEmpty() ? juce::String("time") : delayParamEditor.getText().trim();
     const float boostDb = juce::jlimit(0.5f, 12.0f, boostDbEditor.getText().getFloatValue());
+    const bool micAuto = micBoostAutoToggle.getToggleState();
+    const float micBoostDb = juce::jlimit(0.5f, 10.0f, micBoostDbEditor.getText().getFloatValue());
+    std::array<int, 4> micChannels { 0, 0, 0, 0 };
+    for (size_t i = 0; i < micChannelSelectors.size(); ++i)
+        micChannels[i] = juce::jlimit(0, 40, micChannelSelectors[i].getSelectedId() - 1);
 
     hostEditor.setText(host, false);
     portEditor.setText(juce::String(port), false);
     delayParamEditor.setText(dParam, false);
     boostDbEditor.setText(juce::String(boostDb, 1), false);
+    micBoostDbEditor.setText(juce::String(micBoostDb, 1), false);
 
     if (applyCallback)
-        applyCallback(en, host, port, fxSlot, dParam, boostDb);
+        applyCallback(en, host, port, fxSlot, dParam, boostDb, micAuto, micBoostDb, micChannels);
     refreshFromClient();
 }
 
@@ -267,6 +346,14 @@ void WingOscDialog::refreshFromClient()
     mg1State = st.mg1Muted;
     mg2State = st.mg2Muted;
     boostState = st.boostActive;
+    micBoostState = st.micBoostActive;
+    micBoostErrorState = st.micBoostError;
+
+    toggleMicBoostBtn.setButtonText(st.micBoostActive ? "Ansage -> Normal" : "Normal -> Ansage");
+    toggleMicBoostBtn.setColour(juce::TextButton::buttonColourId,
+                                st.micBoostError ? StageColours::stopRed.darker(0.15f)
+                                                 : (st.micBoostActive ? StageColours::warningAmber.darker(0.25f)
+                                                                      : StageColours::startGreen.darker(0.35f)));
 
     statusHeaderText = st.enabled
         ? ("WING OSC aktiv -> " + st.host + ":" + juce::String(st.port) + " | Delay-Pfad: " + client.getDelayOscPath())
@@ -276,7 +363,9 @@ void WingOscDialog::refreshFromClient()
                      + "  |  RX: " + juce::String(st.rxCount)
                      + "  |  MG1 FX: " + (st.mg1Muted ? "MUTED" : "AN")
                      + "  |  MG2 Drums: " + (st.mg2Muted ? "MUTED" : "AN")
-                     + "  |  Bus 14+15: " + (st.boostActive ? ("+" + juce::String(st.busBoostDb, 1) + " dB") : "0 dB")
+                     + "  |  Mic-Boost: " + (st.micBoostError ? juce::String("FEHLER")
+                                                              : (st.micBoostActive ? ("ANSAGE +" + juce::String(st.micBoostDb, 1) + " dB")
+                                                                                   : juce::String("Normal")))
                      + (st.lastDelayMs > 0.0 ? ("  |  Delay: " + juce::String(st.lastDelayMs, 1) + " ms") : juce::String());
 
     songSummaryText = cbs.getWingSongSummary ? cbs.getWingSongSummary() : juce::String("Kein Song geladen.");
@@ -329,6 +418,30 @@ void WingOscDialog::resized()
     importAllBtn.setBounds(impRow.removeFromLeft(225));
     impRow.removeFromLeft(8);
     clearWingBtn.setBounds(impRow);
+
+    area.removeFromTop(36);
+    auto micTopRow = area.removeFromTop(30);
+    micBoostAutoToggle.setBounds(micTopRow.removeFromLeft(385));
+    micTopRow.removeFromLeft(8);
+    micBoostDbEditor.setBounds(micTopRow.removeFromLeft(74));
+    micTopRow.removeFromLeft(8);
+    scanChannelsBtn.setBounds(micTopRow);
+
+    area.removeFromTop(22);
+    auto micChRow = area.removeFromTop(30);
+    const int chBoxW = (micChRow.getWidth() - 24) / 4;
+    for (size_t i = 0; i < micChannelSelectors.size(); ++i)
+    {
+        micChannelSelectors[i].setBounds(micChRow.removeFromLeft(chBoxW));
+        if (i + 1 < micChannelSelectors.size())
+            micChRow.removeFromLeft(8);
+    }
+
+    area.removeFromTop(12);
+    auto micActRow = area.removeFromTop(32);
+    toggleMicBoostBtn.setBounds(micActRow.removeFromLeft(205));
+    micActRow.removeFromLeft(8);
+    resetMicBoostBtn.setBounds(micActRow.removeFromLeft(135));
 }
 
 void WingOscDialog::paint(juce::Graphics& g)
@@ -377,6 +490,40 @@ void WingOscDialog::paint(juce::Graphics& g)
     g.setColour(StageColours::textMuted);
     g.setFont(juce::Font(juce::FontOptions(11.2f)));
     g.drawText(subMsg, songCard.reduced(12, 4).removeFromBottom(16), juce::Justification::centredLeft, true);
+
+    const int sepY = importCurrentBtn.getBottom() + 12;
+    g.setColour(StageColours::border);
+    g.drawLine(18.0f, static_cast<float>(sepY), static_cast<float>(getWidth() - 18), static_cast<float>(sepY), 1.0f);
+
+    g.setColour(StageColours::accentCyan);
+    g.setFont(juce::Font(juce::FontOptions(12.2f).withStyle("Bold")));
+    g.drawText(utf8("Ansage-Boost (Mikrofone – bis zu 4 Kanäle)"),
+               18, sepY + 4, 380, 18, juce::Justification::centredLeft, false);
+
+    g.setColour(StageColours::textMuted);
+    g.setFont(juce::Font(juce::FontOptions(11.5f).withStyle("Bold")));
+    g.drawText("Boost (dB):", micBoostDbEditor.getX(), micBoostDbEditor.getY() - 17, 90, 16, juce::Justification::centredLeft, false);
+
+    for (size_t i = 0; i < micChannelSelectors.size(); ++i)
+    {
+        g.drawText("Kanal " + juce::String(static_cast<int>(i + 1)) + ":",
+                   micChannelSelectors[i].getX(),
+                   micChannelSelectors[i].getY() - 17,
+                   micChannelSelectors[i].getWidth(),
+                   16,
+                   juce::Justification::centredLeft,
+                   false);
+    }
+
+    const int statusX = resetMicBoostBtn.getRight() + 12;
+    const auto micStatusRect = juce::Rectangle<int>(statusX, toggleMicBoostBtn.getY(), getWidth() - 18 - statusX, toggleMicBoostBtn.getHeight());
+    g.setColour(micBoostErrorState ? StageColours::stopRed : (micBoostState ? StageColours::warningAmber : StageColours::textMuted));
+    g.setFont(juce::Font(juce::FontOptions(11.5f).withStyle("Bold")));
+    const juce::String micStatusLabel = micBoostErrorState
+        ? client.getStatus().micBoostLastError
+        : (micBoostState ? utf8("Aktiv: Ansage-Pegel (") + client.getMicBoostChannelsSummary() + ")"
+                         : utf8("Normal-Pegel (") + client.getMicBoostChannelsSummary() + ")");
+    g.drawText(micStatusLabel, micStatusRect, juce::Justification::centredLeft, true);
 }
 
 void WingOscDialog::show(juce::Component* parent,
@@ -387,6 +534,9 @@ void WingOscDialog::show(juce::Component* parent,
                          int initialDelayFxSlot,
                          const juce::String& initialDelayParam,
                          float initialBusBoostDb,
+                         bool initialMicBoostAuto,
+                         float initialMicBoostDb,
+                         const std::array<int, 4>& initialMicBoostChannels,
                          ApplyCallback onApplySettings,
                          Callbacks callbacks)
 {
@@ -397,6 +547,9 @@ void WingOscDialog::show(juce::Component* parent,
                                       initialDelayFxSlot,
                                       initialDelayParam,
                                       initialBusBoostDb,
+                                      initialMicBoostAuto,
+                                      initialMicBoostDb,
+                                      initialMicBoostChannels,
                                       std::move(onApplySettings),
                                       std::move(callbacks));
     juce::DialogWindow::LaunchOptions opts;

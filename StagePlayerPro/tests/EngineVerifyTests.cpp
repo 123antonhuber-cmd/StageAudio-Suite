@@ -22,6 +22,7 @@
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_core/juce_core.h>
 #include <juce_events/juce_events.h>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -2572,6 +2573,7 @@ int main()
             std::atomic<float> mockBus14Db { -10.0f };
             std::atomic<float> mockBus15Db { -12.5f };
             std::atomic<float> mockDelayRx { 0.0f };
+            std::array<std::atomic<float>, 5> mockChFdrDb { { -1.3f, 1.1f, -0.3f, 0.1f, 0.4f } };
 
             std::thread mockThread([&]()
             {
@@ -2632,6 +2634,36 @@ int main()
                             const auto rep = buildWingSff(addr, "423", 0.2111f, 423.0f);
                             mockWing.write(senderIp, senderPort, rep.getData(), static_cast<int>(rep.getSize()));
                         }
+                        else if (addr.startsWith("/ch/") && addr.endsWith("/fdr"))
+                        {
+                            const int ch = addr.fromFirstOccurrenceOf("/ch/", false, false).upToFirstOccurrenceOf("/", false, false).getIntValue();
+                            if (ch >= 1 && ch <= 5)
+                            {
+                                const float d = mockChFdrDb[static_cast<size_t>(ch - 1)].load();
+                                const auto rep = buildWingSff(addr, juce::String(d, 1), 0.75f, d);
+                                mockWing.write(senderIp, senderPort, rep.getData(), static_cast<int>(rep.getSize()));
+                            }
+                        }
+                        else if (addr.startsWith("/ch/") && addr.endsWith("/$name"))
+                        {
+                            const int ch = addr.fromFirstOccurrenceOf("/ch/", false, false).upToFirstOccurrenceOf("/", false, false).getIntValue();
+                            juce::String nm;
+                            if (ch == 1) nm = "MIC Joerg";
+                            else if (ch == 2) nm = "MIC Wolfi";
+                            else if (ch >= 3 && ch <= 5) nm = ""; // Fallback auf /ch/<n>/name testen
+                            const auto rep = stage::WingOscClient::buildOscString(addr, nm);
+                            mockWing.write(senderIp, senderPort, rep.getData(), static_cast<int>(rep.getSize()));
+                        }
+                        else if (addr.startsWith("/ch/") && addr.endsWith("/name"))
+                        {
+                            const int ch = addr.fromFirstOccurrenceOf("/ch/", false, false).upToFirstOccurrenceOf("/", false, false).getIntValue();
+                            juce::String nm;
+                            if (ch == 3) nm = "MIC Toni";
+                            else if (ch == 4) nm = "MIC Kessy";
+                            else if (ch == 5) nm = "MIC Bianca";
+                            const auto rep = stage::WingOscClient::buildOscString(addr, nm);
+                            mockWing.write(senderIp, senderPort, rep.getData(), static_cast<int>(rep.getSize()));
+                        }
                     }
                     else if (addr == "/mgrp/1/mute")
                     {
@@ -2648,6 +2680,12 @@ int main()
                     else if (addr == "/fx/3/time")
                     {
                         mockDelayRx.store(fVal);
+                    }
+                    else if (addr.startsWith("/ch/") && addr.endsWith("/fdr"))
+                    {
+                        const int ch = addr.fromFirstOccurrenceOf("/ch/", false, false).upToFirstOccurrenceOf("/", false, false).getIntValue();
+                        if (ch >= 1 && ch <= 5)
+                            mockChFdrDb[static_cast<size_t>(ch - 1)].store(fVal);
                     }
                 }
             });
@@ -2697,6 +2735,45 @@ int main()
             const bool delayTxOk = wingClient.sendDelayTimeMs(375.0)
                                 && waitUntilTrue([&]() { return std::abs(mockDelayRx.load() - 375.0f) < 0.1f; });
 
+            // 3b) Relativer Mikrofon Ansage-Boost (bis zu 4 Kanäle + FOH-Korrektur + Reset + Kanalscanner)
+            wingClient.configureMicBoost(true, 3.0f, { 1, 2, 3, 4 });
+            const auto scannedCh = wingClient.scanChannelNames(5);
+            const bool chScanOk = (scannedCh.size() == 5)
+                               && scannedCh[0].name == "MIC Joerg"
+                               && scannedCh[1].name == "MIC Wolfi"
+                               && scannedCh[2].name == "MIC Toni"
+                               && scannedCh[3].name == "MIC Kessy"
+                               && scannedCh[4].name == "MIC Bianca";
+
+            bool micState = false;
+            const bool micBoostOnOk = wingClient.setMicBoostActive(true, &micState) && micState
+                                   && !wingClient.getStatus().micBoostError
+                                   && waitUntilTrue([&]() {
+                                       return std::abs(mockChFdrDb[0].load() - 1.7f) < 0.05f
+                                           && std::abs(mockChFdrDb[1].load() - 4.1f) < 0.05f
+                                           && std::abs(mockChFdrDb[2].load() - 2.7f) < 0.05f
+                                           && std::abs(mockChFdrDb[3].load() - 3.1f) < 0.05f
+                                           && std::abs(mockChFdrDb[4].load() - 0.4f) < 0.05f;
+                                   });
+
+            // Simuliere Techniker-Fader-Korrektur (+1.5 dB auf CH 2) während aktivem Ansage-Boost
+            mockChFdrDb[1].store(5.6f);
+            const bool micBoostOffOk = wingClient.setMicBoostActive(false, &micState) && !micState
+                                    && !wingClient.getStatus().micBoostError
+                                    && waitUntilTrue([&]() {
+                                        return std::abs(mockChFdrDb[0].load() - (-1.3f)) < 0.05f
+                                            && std::abs(mockChFdrDb[1].load() - 2.6f) < 0.05f
+                                            && std::abs(mockChFdrDb[2].load() - (-0.3f)) < 0.05f
+                                            && std::abs(mockChFdrDb[3].load() - 0.1f) < 0.05f;
+                                    });
+
+            const bool micBoostReOnOk = wingClient.toggleMicBoost(&micState) && micState;
+            const float fdr1BeforeReset = mockChFdrDb[0].load();
+            wingClient.resetMicBoostStateWithoutMovingFaders();
+            const bool micResetOk = !wingClient.getStatus().micBoostActive
+                                 && !wingClient.getStatus().micBoostError
+                                 && std::abs(mockChFdrDb[0].load() - fdr1BeforeReset) < 0.01f;
+
             stopMock.store(true, std::memory_order_release);
             if (mockThread.joinable())
                 mockThread.join();
@@ -2711,6 +2788,9 @@ int main()
             saveWing.data.wingDelayFxSlot = 4;
             saveWing.data.wingDelayParam = "time";
             saveWing.data.wingBusBoostDb = 4.5f;
+            saveWing.data.wingMicBoostAutoEnabled = true;
+            saveWing.data.wingMicBoostDb = 3.5f;
+            saveWing.data.wingMicBoostChannels = { 1, 3, 4, 5 };
             saveWing.data.showMidiUi = false;
             saveWing.save();
 
@@ -2721,6 +2801,9 @@ int main()
                                 && loadWing.data.wingDelayFxSlot == 4
                                 && loadWing.data.wingDelayParam == "time"
                                 && std::abs(loadWing.data.wingBusBoostDb - 4.5f) < 0.01f
+                                && loadWing.data.wingMicBoostAutoEnabled
+                                && std::abs(loadWing.data.wingMicBoostDb - 3.5f) < 0.01f
+                                && loadWing.data.wingMicBoostChannels == std::array<int, 4> { 1, 3, 4, 5 }
                                 && !loadWing.data.showMidiUi;
 
             // 5) WingCueTrack direktes Editieren (addOrReplaceCue, moveCue, removeCueAt, defaultLabelForAction)
@@ -2754,8 +2837,8 @@ int main()
                                  && reloadedEditWing.delayNoteDivision == "1/8d";
             const bool removeOk = reloadedEditWing.removeCueAt(0) && reloadedEditWing.cues.size() == 1;
 
-            expectTrue(calcOk && wingFileOk && ch1ImportOk && multiArgOk && mockBound && fxScanOk && mgToggleOk1 && mgToggleOk2 && boostUpOk && boostDnOk && delayTxOk && wingCfgOk && lblOk && coexistOk && moveOk && editSaveOk && removeOk,
-                       "Behringer WING OSC (Multi-Arg ,sff/,sfi, TAP-DL Slot-Scan, Delay-Tempo, MG1, +4 dB Boost, Timeline-Edit & Config) besteht vollständig");
+            expectTrue(calcOk && wingFileOk && ch1ImportOk && multiArgOk && mockBound && fxScanOk && mgToggleOk1 && mgToggleOk2 && boostUpOk && boostDnOk && delayTxOk && chScanOk && micBoostOnOk && micBoostOffOk && micBoostReOnOk && micResetOk && wingCfgOk && lblOk && coexistOk && moveOk && editSaveOk && removeOk,
+                       "Behringer WING OSC (Multi-Arg ,sff/,sfi, TAP-DL Slot-Scan, Delay-Tempo, MG1, +4 dB Boost, Mikrofon Ansage-Boost, Timeline-Edit & Config) besteht vollständig");
         }
 
         // L) Automatische Medley-Tempowechsel-Nachführung für Behringer WING Delay
@@ -3065,6 +3148,9 @@ int main()
         cfgSave.data.wingDelayFxSlot = 2;
         cfgSave.data.wingDelayParam = "time";
         cfgSave.data.wingBusBoostDb = 4.5f;
+        cfgSave.data.wingMicBoostAutoEnabled = true;
+        cfgSave.data.wingMicBoostDb = 2.5f;
+        cfgSave.data.wingMicBoostChannels = { 1, 2, 4, 0 };
 
         const auto liveWing = cfgSave.data.captureCurrentHardwareProfile("Live - WING", "prof-wing", true);
 
@@ -3117,6 +3203,9 @@ int main()
                        && cfgLoad.data.midiChannelOverrides[0] == 3
                        && cfgLoad.data.lifeSignEnabled && cfgLoad.data.lifeSignOutputChannel == 7
                        && cfgLoad.data.wingOscEnabled && cfgLoad.data.wingHost == "192.168.1.50"
+                       && cfgLoad.data.wingMicBoostAutoEnabled
+                       && std::abs(cfgLoad.data.wingMicBoostDb - 2.5f) < 0.01f
+                       && cfgLoad.data.wingMicBoostChannels == std::array<int, 4> { 1, 2, 4, 0 }
                        && cfgLoad.data.isCurrentHardwareMatchingProfile(*matchedWing);
 
             // Abweichung am Mixer wird erkannt (Dirty-Indikator '*') ohne das Profil selbst zu verändern
