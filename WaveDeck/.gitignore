@@ -9,6 +9,7 @@ obj/
 *.nupkg
 *.snupkg
 publish/
+out/
 
 # Logs & temporary files
 *.log

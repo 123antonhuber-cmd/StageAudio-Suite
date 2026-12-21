@@ -83,10 +83,10 @@ jobs:
       - name: Build & Publish WaveDeck
         run: |
           dotnet publish WaveDeck/WaveDeck.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o WaveDeck/publish
-          dotnet build WaveDeck/WaveDeckTests/WaveDeckTests.csproj -c Release
+          dotnet build WaveDeck/WaveDeckTests/WaveDeckTests.csproj -c Release -o WaveDeck/WaveDeckTests/out
 
       - name: Run WaveDeck Unit Tests
-        run: .\WaveDeck\WaveDeckTests\bin\Release\net8.0-windows\WaveDeckTests.exe
+        run: .\WaveDeck\WaveDeckTests\out\WaveDeckTests.exe
 
       - name: Package Installers & Portable ZIPs (Tag Releases)
         if: startsWith(github.ref, 'refs/tags/v')

@@ -144,7 +144,7 @@ if (-not $SkipBuild) {
         & $DotnetExe publish (Join-Path $WaveDeckDir 'WaveDeck.csproj') -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o (Join-Path $WaveDeckDir 'publish')
         if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed for WaveDeck" }
 
-        & $DotnetExe build (Join-Path $WaveDeckDir 'WaveDeckTests\WaveDeckTests.csproj') -c Release
+        & $DotnetExe build (Join-Path $WaveDeckDir 'WaveDeckTests\WaveDeckTests.csproj') -c Release -o (Join-Path $WaveDeckDir 'WaveDeckTests\out')
         if ($LASTEXITCODE -ne 0) { throw "dotnet build failed for WaveDeckTests" }
     }
 } else {
@@ -220,7 +220,7 @@ if (Test-Path (Join-Path $ScratchRoot 'WaveDeck\WaveDeck.csproj')) {
         Version    = '1.1.0'
         Dir        = Join-Path $ScratchRoot 'WaveDeck'
         Exe        = Join-Path $ScratchRoot 'WaveDeck\publish\WaveDeck.exe'
-        TestExe    = Join-Path $ScratchRoot 'WaveDeck\WaveDeckTests\bin\Release\net8.0-windows\WaveDeckTests.exe'
+        TestExe    = Join-Path $ScratchRoot 'WaveDeck\WaveDeckTests\out\WaveDeckTests.exe'
         Iss        = Join-Path $ScratchRoot 'WaveDeck\installer\WaveDeck.iss'
         ManualHtml = 'WaveDeck_Handbuch.html'
         RetryFlake = $false
