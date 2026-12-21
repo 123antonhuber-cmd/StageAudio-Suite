@@ -1,0 +1,174 @@
+<Window x:Class="WaveDeck.Controls.TransportDockWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="WaveDeck — Transport (Abgedockt)"
+        Width="720" Height="220"
+        MinWidth="260" MinHeight="96"
+        WindowStyle="ToolWindow"
+        ResizeMode="CanResize"
+        Background="{DynamicResource ThemeBgPrimary}"
+        Foreground="#F1F5F9"
+        Topmost="True"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType"
+        SizeChanged="Window_SizeChanged"
+        PreviewKeyDown="Window_PreviewKeyDown"
+        Closing="Window_Closing">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="3"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Crisp top theme identification stripe -->
+        <Border Grid.Row="0" Background="{DynamicResource ThemeAccent}"/>
+
+        <Grid Grid.Row="1" Margin="6,5,6,6">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <!-- Compact Configurable Header Strip (Info + Felder-Popup + Pin + Dock) -->
+            <Grid Grid.Row="0" Margin="0,0,0,5">
+                <Border Background="{DynamicResource ThemePlayerBg}" BorderBrush="{DynamicResource ThemePlayerBorder}"
+                        BorderThickness="1.2" CornerRadius="6"
+                        Effect="{DynamicResource ThemePlayerGlowEffect}"
+                        IsHitTestVisible="False"/>
+
+                <DockPanel Margin="7,4" LastChildFill="True">
+                    <!-- Right compact touch controls: Felder | Topmost | Andocken -->
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,0,0">
+                        <Grid>
+                            <ToggleButton x:Name="FieldsConfigToggle" Content="⚙ Felder" Height="28" Padding="8,2" Margin="0,0,4,0" FontSize="11"
+                                          ToolTip="Auswählen, welche Info-Felder, Buttons und Spalten im abgedockten Fenster angezeigt werden"/>
+
+                            <Popup PlacementTarget="{Binding ElementName=FieldsConfigToggle}"
+                                   Placement="Bottom"
+                                   IsOpen="{Binding IsChecked, ElementName=FieldsConfigToggle, Mode=TwoWay}"
+                                   StaysOpen="False"
+                                   AllowsTransparency="True"
+                                   PopupAnimation="Fade">
+                                <Border Background="{DynamicResource ThemeBgPanel}" BorderBrush="{DynamicResource ThemeAccent}"
+                                        BorderThickness="1" CornerRadius="6" Padding="11" Margin="0,4,0,0" Width="320">
+                                    <StackPanel>
+                                        <TextBlock Text="ABGEDOCKTEN PLAYER KONFIGURIEREN" FontSize="10.5" FontWeight="Bold"
+                                                   Foreground="{DynamicResource ThemeAccent}" Margin="0,0,0,8"/>
+
+                                        <!-- Quick Presets -->
+                                        <TextBlock Text="Schnell-Layouts" FontSize="10" Foreground="#94A3B8" Margin="0,0,0,3"/>
+                                        <UniformGrid Columns="3" Margin="0,0,0,9">
+                                            <Button Content="Live Touch" Click="PresetLiveTouch_Click" Padding="4,4" Margin="0,0,3,0" FontSize="10.5"
+                                                    ToolTip="Kompakt: Restzeit, Akt. Titel, Play, Fade Out, Pause Ende, Set Ende &amp; StageLight"/>
+                                            <Button Content="4 Kacheln" Click="PresetMinimal4_Click" Padding="4,4" Margin="2,0,2,0" FontSize="10.5"
+                                                    ToolTip="Minimal: Restzeit + Play, Überblenden, Pause Ende, Set Ende (2×2)"/>
+                                            <Button Content="Alle Felder" Click="PresetAll_Click" Padding="4,4" Margin="3,0,0,0" FontSize="10.5"
+                                                    ToolTip="Alle Info-Felder, Buttons und Zusatzleisten anzeigen"/>
+                                        </UniformGrid>
+
+                                        <!-- Info Bar -->
+                                        <TextBlock Text="Info-Leiste oben" FontSize="10" Foreground="#94A3B8" Margin="0,0,0,3"/>
+                                        <UniformGrid Columns="3" Margin="0,0,0,8">
+                                            <CheckBox x:Name="ChkRemaining" Content="Restzeit" FontSize="11" Margin="0,1" Checked="DockOption_Changed" Unchecked="DockOption_Changed"/>
+                                            <CheckBox x:Name="ChkCurrentTrack" Content="Akt. Titel" FontSize="11" Margin="0,1" Checked="DockOption_Changed" Unchecked="DockOption_Changed"/>
+                                            <CheckBox x:Name="ChkNextTrack" Content="Nächster" FontSize="11" Margin="0,1" Checked="DockOption_Changed" Unchecked="DockOption_Changed"/>
+                                        </UniformGrid>
+
+                                        <!-- Hero Touch Buttons (alle exakt gleich groß!) -->
+                                        <TextBlock Text="Große Touch-Buttons (einheitliche Größe)" FontSize="10" Foreground="#94A3B8" Margin="0,0,0,3"/>
+                                        <UniformGrid Columns="2" Margin="0,0,0,8">
+                                            <CheckBox x:Name="ChkPlayPause" Content="Play / Pause" FontSize="11" Margin="0,2" Checked="DockOption_Changed" Unchecked="DockOption_Changed"/>
+                                            <CheckBox x:Name="ChkCrossfade" Content="Überblenden" FontSize="11" Margin="0,2" Checked="DockOption_Changed" Unchecked="DockOption_Changed"/>
+                                            <CheckBox x:Name="ChkFadeOut" Content="Fade Out" FontSize="11" Margin="0,2" Checked="DockOption_Changed" Unchecked="DockOption_Changed"/>
+                                            <CheckBox x:Name="ChkModeration" Content="Moderation" FontSize="11" Margin="0,2" Checked="DockOption_Changed" Unchecked="DockOption_Changed"/>
+                                            <CheckBox x:Name="ChkPauseEnd" Content="Pause Ende (Licht)" FontSize="11" Margin="0,2" Checked="DockOption_Changed" Unchecked="DockOption_Changed"/>
+                                            <CheckBox x:Name="ChkSetEnd" Content="Set Ende (Licht)" FontSize="11" Margin="0,2" Checked="DockOption_Changed" Unchecked="DockOption_Changed"/>
+                                        </UniformGrid>
+
+                                        <!-- Optional bottom strips -->
+                                        <TextBlock Text="Zusatzleisten unten" FontSize="10" Foreground="#94A3B8" Margin="0,0,0,3"/>
+                                        <StackPanel Margin="0,0,0,9">
+                                            <CheckBox x:Name="ChkStageLightConfig" Content="StageLight Status &amp; Einstellungen" FontSize="11" Margin="0,2" Checked="DockOption_Changed" Unchecked="DockOption_Changed"/>
+                                            <CheckBox x:Name="ChkUtilityBar" Content="Transport-Extras (⏮ ⏹ ⏭ / Repeat / Shuffle)" FontSize="11" Margin="0,2" Checked="DockOption_Changed" Unchecked="DockOption_Changed"/>
+                                        </StackPanel>
+
+                                        <!-- Columns selector -->
+                                        <TextBlock Text="Spalten für große Buttons" FontSize="10" Foreground="#94A3B8" Margin="0,0,0,3"/>
+                                        <UniformGrid Columns="6">
+                                            <RadioButton x:Name="ColAuto" GroupName="DockCols" Content="Auto" Tag="0" Checked="ColumnsRadio_Changed" Style="{StaticResource {x:Type ToggleButton}}" Padding="2,4" Margin="1" FontSize="10.5"/>
+                                            <RadioButton x:Name="Col1" GroupName="DockCols" Content="1" Tag="1" Checked="ColumnsRadio_Changed" Style="{StaticResource {x:Type ToggleButton}}" Padding="2,4" Margin="1" FontSize="10.5"/>
+                                            <RadioButton x:Name="Col2" GroupName="DockCols" Content="2" Tag="2" Checked="ColumnsRadio_Changed" Style="{StaticResource {x:Type ToggleButton}}" Padding="2,4" Margin="1" FontSize="10.5"/>
+                                            <RadioButton x:Name="Col3" GroupName="DockCols" Content="3" Tag="3" Checked="ColumnsRadio_Changed" Style="{StaticResource {x:Type ToggleButton}}" Padding="2,4" Margin="1" FontSize="10.5"/>
+                                            <RadioButton x:Name="Col4" GroupName="DockCols" Content="4" Tag="4" Checked="ColumnsRadio_Changed" Style="{StaticResource {x:Type ToggleButton}}" Padding="2,4" Margin="1" FontSize="10.5"/>
+                                            <RadioButton x:Name="Col6" GroupName="DockCols" Content="6" Tag="6" Checked="ColumnsRadio_Changed" Style="{StaticResource {x:Type ToggleButton}}" Padding="2,4" Margin="1" FontSize="10.5"/>
+                                        </UniformGrid>
+                                    </StackPanel>
+                                </Border>
+                            </Popup>
+                        </Grid>
+
+                        <ToggleButton x:Name="TopmostCheck" Content="📌" Width="30" Height="28" Padding="2" Margin="0,0,4,0" FontSize="11.5"
+                                      IsChecked="True" Checked="Topmost_Changed" Unchecked="Topmost_Changed"
+                                      ToolTip="Immer im Vordergrund"/>
+                        <Button Content="⤓" Width="30" Height="28" Padding="2" FontSize="13" FontWeight="Bold"
+                                Click="RedockButton_Click"
+                                ToolTip="Transportleiste wieder im Hauptfenster andocken"/>
+                    </StackPanel>
+
+                    <!-- Left configurable track info fields -->
+                    <Grid VerticalAlignment="Center">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="1.25*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Fallback label when all 3 info fields are hidden -->
+                        <TextBlock x:Name="CompactHeaderLabel" Grid.Column="0" Text="WAVEDECK LIVE"
+                                   FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource ThemeAccent}"
+                                   VerticalAlignment="Center" Visibility="Collapsed"/>
+
+                        <!-- Remaining Time -->
+                        <Border x:Name="RemainingTimePanel" Grid.Column="0" Background="{DynamicResource ThemeBgInset}"
+                                BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" CornerRadius="4"
+                                Padding="7,2" Margin="0,0,8,0" VerticalAlignment="Center">
+                            <StackPanel>
+                                <TextBlock Text="RESTZEIT" FontSize="7.5" FontWeight="Bold" Foreground="#94A3B8" HorizontalAlignment="Center"/>
+                                <TextBlock x:Name="RemainingTimeText" Text="-00:00.0" FontFamily="Consolas" FontSize="15"
+                                           FontWeight="Bold" Foreground="{DynamicResource ThemeAccent}" HorizontalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Current Track -->
+                        <StackPanel x:Name="CurrentTrackPanel" Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock Text="AKTUELLER TITEL" FontSize="8" FontWeight="Bold" Foreground="{DynamicResource ThemeAccent}"/>
+                            <TextBlock x:Name="CurrentTrackTitleText" Text="Kein Track geladen" FontSize="12.5" FontWeight="SemiBold"
+                                       Foreground="#F8FAFC" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+
+                        <!-- Separator -->
+                        <Border x:Name="NextTrackSeparator" Grid.Column="2" Width="1" Background="{DynamicResource ThemeBorder}"
+                                Margin="9,2" VerticalAlignment="Stretch"/>
+
+                        <!-- Next Track -->
+                        <StackPanel x:Name="NextTrackPanel" Grid.Column="3" VerticalAlignment="Center">
+                            <DockPanel>
+                                <TextBlock Text="NÄCHSTER TITEL" FontSize="8" FontWeight="Bold" Foreground="{DynamicResource ThemeAccent2}" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="NextTrackMetaText" Text="" DockPanel.Dock="Right" FontFamily="Consolas" FontSize="10"
+                                           Foreground="#94A3B8" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <TextBlock x:Name="NextTrackTitleText" Text="— (Kein weiterer Titel)" FontSize="12" FontWeight="Medium"
+                                       Foreground="#CBD5E1" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                    </Grid>
+                </DockPanel>
+            </Grid>
+
+            <!-- Direct native host — ZERO Viewbox scaling, 100% crisp ClearType buttons -->
+            <ContentPresenter x:Name="DirectPresenter" Grid.Row="1"/>
+        </Grid>
+    </Grid>
+</Window>

@@ -1,0 +1,70 @@
+<Window x:Class="WaveDeck.Controls.RemoteQrDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="WaveDeck — Tablet-Remote QR-Code"
+        Width="400" Height="515"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        Background="{DynamicResource ThemeBgPrimary}"
+        Foreground="#F1F5F9">
+    <Grid Margin="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <StackPanel Grid.Row="0" Margin="0,0,0,10">
+            <TextBlock Text="📱 TABLET-REMOTE PER QR-CODE" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource ThemeAccent}"/>
+            <TextBlock Text="Tablet-Kamera auf den Code richten und Link antippen. Eine URL steuert automatisch Deck 1 &amp; Deck 2."
+                       FontSize="11.5" Foreground="#94A3B8" TextWrapping="Wrap" Margin="0,4,0,0"/>
+        </StackPanel>
+
+        <!-- Optional warning if LAN disabled -->
+        <Border x:Name="LanWarningBanner" Grid.Row="1" Visibility="Collapsed"
+                Background="#422006" BorderBrush="#F59E0B" BorderThickness="1" CornerRadius="6"
+                Padding="9,6" Margin="0,0,0,10">
+            <TextBlock Text="⚠ Hinweis: „📶 Tablet-Remote“ ist aktuell aus (nur lokal 127.0.0.1). Aktiviere den Schalter in der Statusleiste für Zugriff per WLAN."
+                       FontSize="11" Foreground="#FDE68A" TextWrapping="Wrap"/>
+        </Border>
+
+        <!-- Crisp QR Code Card -->
+        <Border Grid.Row="2" Background="#FFFFFF" CornerRadius="12" Padding="14"
+                HorizontalAlignment="Center" Margin="0,2,0,12"
+                BorderBrush="{DynamicResource ThemeAccent}" BorderThickness="2">
+            <Image x:Name="QrImage" Width="236" Height="236" Stretch="Uniform"
+                   RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+        </Border>
+
+        <!-- Network IP selector (if multiple LAN IPs exist) -->
+        <StackPanel Grid.Row="3" Margin="0,0,0,8">
+            <TextBlock x:Name="UrlPickerLabel" Text="Verbindungs-Adresse:" FontSize="11" Foreground="#94A3B8" Margin="0,0,0,4"/>
+            <ComboBox x:Name="UrlCombo" FontFamily="Consolas" FontSize="13" FontWeight="SemiBold"
+                      SelectionChanged="UrlCombo_SelectionChanged"/>
+        </StackPanel>
+
+        <!-- Feedback line -->
+        <TextBlock x:Name="CopyFeedbackText" Grid.Row="4" Text="" FontSize="11.5"
+                   Foreground="#34D399" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+
+        <!-- Action Buttons -->
+        <Grid Grid.Row="5" Margin="0,8,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <Button Grid.Column="0" Content="📋 Adresse kopieren" Click="CopyUrl_Click"
+                    Padding="10,7" Margin="0,0,6,0" FontWeight="SemiBold"/>
+            <Button Grid.Column="1" Content="🌐 Browser" Click="OpenBrowser_Click"
+                    Padding="10,7" Margin="0,0,6,0" ToolTip="Adresse zum Testen im PC-Browser öffnen"/>
+            <Button Grid.Column="2" Content="Schließen" IsCancel="True" IsDefault="True"
+                    Padding="14,7" Background="{DynamicResource ThemeAccentDark}"
+                    BorderBrush="{DynamicResource ThemeAccent}" Foreground="White" FontWeight="SemiBold"/>
+        </Grid>
+    </Grid>
+</Window>

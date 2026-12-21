@@ -46,7 +46,18 @@ if (-not $IsccExe) {
     throw "ISCC.exe (Inno Setup 6) not found!"
 }
 
+$DotnetCandidates = @(
+    "$env:USERPROFILE\.dotnet\dotnet.exe",
+    'C:\Program Files\dotnet\dotnet.exe'
+)
+$DotnetExe = $DotnetCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $DotnetExe) {
+    $dnCmd = Get-Command dotnet -ErrorAction SilentlyContinue
+    if ($dnCmd) { $DotnetExe = $dnCmd.Source }
+}
+
 Write-Host "Using ISCC: $IsccExe" -ForegroundColor Cyan
+if ($DotnetExe) { Write-Host "Using dotnet: $DotnetExe" -ForegroundColor Cyan }
 
 if (Test-Path $ReleaseDir) {
     Remove-Item -Recurse -Force $ReleaseDir
@@ -122,6 +133,20 @@ if (-not $SkipBuild) {
     $stageLightCmd = "call `"$Vcvars64`" && cd /d `"$StageLightDir`" && cmake -S . -B build && cmake --build build --config Release --parallel"
     cmd /c $stageLightCmd
     if ($LASTEXITCODE -ne 0) { throw "CMake build failed for StageLight" }
+
+    # 5. Build & Publish WaveDeck (.NET 8 WPF single-file)
+    if (Test-Path (Join-Path $ScratchRoot 'WaveDeck\WaveDeck.csproj')) {
+        if (-not $DotnetExe) {
+            throw ".NET 8 SDK (dotnet.exe) not found! Install .NET 8 SDK or place it under $env:USERPROFILE\.dotnet\dotnet.exe."
+        }
+        Write-Host "`n=== Building & Publishing WaveDeck ===" -ForegroundColor Yellow
+        $WaveDeckDir = Join-Path $ScratchRoot 'WaveDeck'
+        & $DotnetExe publish (Join-Path $WaveDeckDir 'WaveDeck.csproj') -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o (Join-Path $WaveDeckDir 'publish')
+        if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed for WaveDeck" }
+
+        & $DotnetExe build (Join-Path $WaveDeckDir 'WaveDeckTests\WaveDeckTests.csproj') -c Release
+        if ($LASTEXITCODE -ne 0) { throw "dotnet build failed for WaveDeckTests" }
+    }
 } else {
     $StageLightDir = Join-Path $ScratchRoot 'StageLight'
 }
@@ -186,6 +211,18 @@ if (Test-Path (Join-Path $ScratchRoot 'StageRec\CMakeLists.txt')) {
         TestExe    = Join-Path $ScratchRoot 'StageRec\build\StageRecTests_artefacts\Release\StageRecTests.exe'
         Iss        = Join-Path $ScratchRoot 'StageRec\installer\StageRec.iss'
         ManualHtml = 'StageRec_Handbuch.html'
+        RetryFlake = $false
+    }
+}
+if (Test-Path (Join-Path $ScratchRoot 'WaveDeck\WaveDeck.csproj')) {
+    $Apps += @{
+        Name       = 'WaveDeck'
+        Version    = '1.1.0'
+        Dir        = Join-Path $ScratchRoot 'WaveDeck'
+        Exe        = Join-Path $ScratchRoot 'WaveDeck\publish\WaveDeck.exe'
+        TestExe    = Join-Path $ScratchRoot 'WaveDeck\WaveDeckTests\bin\Release\net8.0-windows\WaveDeckTests.exe'
+        Iss        = Join-Path $ScratchRoot 'WaveDeck\installer\WaveDeck.iss'
+        ManualHtml = 'WaveDeck_Handbuch.html'
         RetryFlake = $false
     }
 }
@@ -279,7 +316,7 @@ $hashLines = foreach ($f in $artifacts) {
 $hashLines | Set-Content -Path (Join-Path $ReleaseDir 'SHA256SUMS.txt') -Encoding UTF8
 
 $readmeRelease = @"
-StageAudio Suite — Produktiv-Release (2026-12-19)
+StageAudio Suite — Produktiv-Release (2026-12-21)
 =================================================
 
 Enthaltene Pakete:
@@ -288,6 +325,7 @@ Enthaltene Pakete:
 - StageLight v1.0.0      (FX5 USB-DMX Controller & WebSocket-Bridge Port 8090)
 - StageSync v1.0.0       (3-2-1 Live-System Sync, NTFS-Snapshots & Wiederherstellung)
 - StageRec v1.0.0        (Multitrack-Recorder & Virtual Soundcheck + WING OSC ALT-Schutz)
+- WaveDeck v1.1.0        (Pausen-/Zuspiel-Mediaplayer mit StageLight HTTP-Bridge: Pause Ende / Set Ende)
 
 Dokumentation:
 Die vollstaendigen interaktiven HTML-Handbuecher liegen in den jeweiligen Paketen unter docs\*_Handbuch.html

@@ -1,0 +1,393 @@
+{
+  "sdk": 6,
+  "version": 100,
+  "name": "WaveDeck Pro Audio Player",
+  "id": "wavedeck.tp.plugin",
+  "plugin_start_cmd_windows": "%TP_PLUGIN_FOLDER%WaveDeckPlugin\\WaveDeckTouchPortalPlugin.exe",
+  "configuration": {
+    "colorDark": "#0E2A47",
+    "colorLight": "#0284C7"
+  },
+  "categories": [
+    {
+      "id": "wavedeck_main",
+      "name": "WaveDeck Audio Player",
+      "imagepath": "%TP_PLUGIN_FOLDER%WaveDeckPlugin\\icon.png",
+      "actions": [
+        {
+          "id": "wd_act_playpause",
+          "name": "Play / Pause",
+          "prefix": "WaveDeck:",
+          "type": "communicate",
+          "tryInline": true,
+          "format": "Play / Pause auf {$wd_instance$}",
+          "data": [
+            {
+              "id": "wd_instance",
+              "type": "choice",
+              "label": "Instanz",
+              "default": "Instanz 1",
+              "valueChoices": ["Instanz 1", "Instanz 2", "Beide Instanzen"]
+            }
+          ]
+        },
+        {
+          "id": "wd_act_crossfade",
+          "name": "Überblenden (Crossfade)",
+          "prefix": "WaveDeck:",
+          "type": "communicate",
+          "tryInline": true,
+          "format": "Überblenden auf {$wd_instance$} (Dauer: {$wd_cf_dur$})",
+          "data": [
+            {
+              "id": "wd_instance",
+              "type": "choice",
+              "label": "Instanz",
+              "default": "Instanz 1",
+              "valueChoices": ["Instanz 1", "Instanz 2", "Beide Instanzen"]
+            },
+            {
+              "id": "wd_cf_dur",
+              "type": "choice",
+              "label": "Dauer",
+              "default": "Aktuell",
+              "valueChoices": ["Aktuell", "1s", "2s", "3s", "4s", "6s", "8s", "10s"]
+            }
+          ]
+        },
+        {
+          "id": "wd_act_fadeout",
+          "name": "Fade Out starten / abbrechen",
+          "prefix": "WaveDeck:",
+          "type": "communicate",
+          "tryInline": true,
+          "format": "Fade Out auf {$wd_instance$} (Dauer: {$wd_fo_dur$})",
+          "data": [
+            {
+              "id": "wd_instance",
+              "type": "choice",
+              "label": "Instanz",
+              "default": "Instanz 1",
+              "valueChoices": ["Instanz 1", "Instanz 2", "Beide Instanzen"]
+            },
+            {
+              "id": "wd_fo_dur",
+              "type": "choice",
+              "label": "Dauer",
+              "default": "Aktuell",
+              "valueChoices": ["Aktuell", "1s", "2s", "3s", "5s", "8s", "12s", "15s"]
+            }
+          ]
+        },
+        {
+          "id": "wd_act_moderation",
+          "name": "Moderation / Lautstärkestufe",
+          "prefix": "WaveDeck:",
+          "type": "communicate",
+          "tryInline": true,
+          "format": "Moderation auf {$wd_instance$}: {$wd_mod_mode$}",
+          "data": [
+            {
+              "id": "wd_instance",
+              "type": "choice",
+              "label": "Instanz",
+              "default": "Instanz 1",
+              "valueChoices": ["Instanz 1", "Instanz 2", "Beide Instanzen"]
+            },
+            {
+              "id": "wd_mod_mode",
+              "type": "choice",
+              "label": "Modus",
+              "default": "Umschalten",
+              "valueChoices": ["Umschalten", "Reduziert (Moderation)", "Normal"]
+            }
+          ]
+        },
+        {
+          "id": "wd_act_transport",
+          "name": "Transport (Play/Pause/Stopp/Titel)",
+          "prefix": "WaveDeck:",
+          "type": "communicate",
+          "tryInline": true,
+          "format": "{$wd_transport_cmd$} auf {$wd_instance$}",
+          "data": [
+            {
+              "id": "wd_transport_cmd",
+              "type": "choice",
+              "label": "Befehl",
+              "default": "Stopp",
+              "valueChoices": ["Play", "Pause", "Stopp", "Nächster Titel", "Vorheriger Titel"]
+            },
+            {
+              "id": "wd_instance",
+              "type": "choice",
+              "label": "Instanz",
+              "default": "Instanz 1",
+              "valueChoices": ["Instanz 1", "Instanz 2", "Beide Instanzen"]
+            }
+          ]
+        },
+        {
+          "id": "wd_act_cue",
+          "name": "Cue-Steuerung",
+          "prefix": "WaveDeck:",
+          "type": "communicate",
+          "tryInline": true,
+          "format": "{$wd_cue_cmd$} auf {$wd_instance$}",
+          "data": [
+            {
+              "id": "wd_cue_cmd",
+              "type": "choice",
+              "label": "Cue-Aktion",
+              "default": "Nächster Cue",
+              "valueChoices": ["Nächster Cue", "Vorheriger Cue", "Zum Start-Cue", "Cue hier setzen"]
+            },
+            {
+              "id": "wd_instance",
+              "type": "choice",
+              "label": "Instanz",
+              "default": "Instanz 1",
+              "valueChoices": ["Instanz 1", "Instanz 2"]
+            }
+          ]
+        },
+        {
+          "id": "wd_act_mute",
+          "name": "Stummschalten (Mute)",
+          "prefix": "WaveDeck:",
+          "type": "communicate",
+          "tryInline": true,
+          "format": "Mute auf {$wd_instance$}: {$wd_mute_mode$}",
+          "data": [
+            {
+              "id": "wd_instance",
+              "type": "choice",
+              "label": "Instanz",
+              "default": "Instanz 1",
+              "valueChoices": ["Instanz 1", "Instanz 2", "Beide Instanzen"]
+            },
+            {
+              "id": "wd_mute_mode",
+              "type": "choice",
+              "label": "Modus",
+              "default": "Umschalten",
+              "valueChoices": ["Umschalten", "Stumm", "Ton ein"]
+            }
+          ]
+        },
+        {
+          "id": "wd_act_trackend",
+          "name": "Titelende-Verhalten wählen",
+          "prefix": "WaveDeck:",
+          "type": "communicate",
+          "tryInline": true,
+          "format": "Titelende auf {$wd_instance$}: {$wd_trackend_mode$}",
+          "data": [
+            {
+              "id": "wd_instance",
+              "type": "choice",
+              "label": "Instanz",
+              "default": "Instanz 1",
+              "valueChoices": ["Instanz 1", "Instanz 2", "Beide Instanzen"]
+            },
+            {
+              "id": "wd_trackend_mode",
+              "type": "choice",
+              "label": "Verhalten",
+              "default": "Nächsten abspielen",
+              "valueChoices": ["Nächsten abspielen", "Am Ende stoppen", "Nächster (ohne Start)"]
+            }
+          ]
+        },
+        {
+          "id": "wd_act_set_volume",
+          "name": "Lautstärke setzen (%)",
+          "prefix": "WaveDeck:",
+          "type": "communicate",
+          "tryInline": true,
+          "format": "Lautstärke auf {$wd_instance$} auf {$wd_vol_val$}% setzen",
+          "data": [
+            {
+              "id": "wd_instance",
+              "type": "choice",
+              "label": "Instanz",
+              "default": "Instanz 1",
+              "valueChoices": ["Instanz 1", "Instanz 2", "Beide Instanzen"]
+            },
+            {
+              "id": "wd_vol_val",
+              "type": "number",
+              "label": "Lautstärke (%)",
+              "default": "85",
+              "minValue": 0,
+              "maxValue": 100
+            }
+          ]
+        },
+        {
+          "id": "wd_act_set_times",
+          "name": "Crossfade- / Fade-Out-Zeit setzen",
+          "prefix": "WaveDeck:",
+          "type": "communicate",
+          "tryInline": true,
+          "format": "{$wd_time_type$}-Zeit auf {$wd_instance$} auf {$wd_time_sec$} s setzen",
+          "data": [
+            {
+              "id": "wd_time_type",
+              "type": "choice",
+              "label": "Typ",
+              "default": "Crossfade",
+              "valueChoices": ["Crossfade", "Fade Out"]
+            },
+            {
+              "id": "wd_instance",
+              "type": "choice",
+              "label": "Instanz",
+              "default": "Instanz 1",
+              "valueChoices": ["Instanz 1", "Instanz 2", "Beide Instanzen"]
+            },
+            {
+              "id": "wd_time_sec",
+              "type": "text",
+              "label": "Sekunden",
+              "default": "4.0"
+            }
+          ]
+        }
+      ],
+      "connectors": [
+        {
+          "id": "wd_conn_volume",
+          "name": "Lautstärke-Regler (0-100%)",
+          "format": "Lautstärke-Slider für {$wd_conn_instance$}",
+          "data": [
+            {
+              "id": "wd_conn_instance",
+              "type": "choice",
+              "label": "Instanz",
+              "default": "Instanz 1",
+              "valueChoices": ["Instanz 1", "Instanz 2"]
+            }
+          ]
+        },
+        {
+          "id": "wd_conn_gain",
+          "name": "Gain-Regler (-18 bis +12 dB)",
+          "format": "Gain-Slider für {$wd_conn_instance$}",
+          "data": [
+            {
+              "id": "wd_conn_instance",
+              "type": "choice",
+              "label": "Instanz",
+              "default": "Instanz 1",
+              "valueChoices": ["Instanz 1", "Instanz 2"]
+            }
+          ]
+        }
+      ],
+      "states": [
+        { "id": "wd_i1_connected",          "type": "choice", "desc": "Instanz 1: Verbindung",          "default": "Getrennt",  "valueChoices": ["Verbunden", "Getrennt"] },
+        { "id": "wd_i1_play_state",         "type": "choice", "desc": "Instanz 1: Wiedergabe-Status",   "default": "Pausiert",  "valueChoices": ["Spielt", "Pausiert"] },
+        { "id": "wd_i1_moderation_state",   "type": "choice", "desc": "Instanz 1: Moderation-Status",   "default": "Normal",    "valueChoices": ["Aktiv", "Normal"] },
+        { "id": "wd_i1_fadeout_state",      "type": "choice", "desc": "Instanz 1: Fade-Out-Status",     "default": "Aus",       "valueChoices": ["Aktiv", "Aus"] },
+        { "id": "wd_i1_mute_state",         "type": "choice", "desc": "Instanz 1: Stumm-Status",        "default": "Ton ein",   "valueChoices": ["Stumm", "Ton ein"] },
+        { "id": "wd_i1_current_track",      "type": "text",   "desc": "Instanz 1: Aktueller Titel",     "default": "Kein Track" },
+        { "id": "wd_i1_remaining_time",     "type": "text",   "desc": "Instanz 1: Restlaufzeit",        "default": "-00:00" },
+        { "id": "wd_i1_remaining_warning",  "type": "choice", "desc": "Instanz 1: Restzeit-Warnung",    "default": "Normal",    "valueChoices": ["Normal", "Warnung (<20s)", "Kritisch (<10s)"] },
+        { "id": "wd_i1_next_track",         "type": "text",   "desc": "Instanz 1: Nächster Titel",      "default": "—" },
+        { "id": "wd_i1_playlist_remaining", "type": "text",   "desc": "Instanz 1: Playlist-Restdauer",  "default": "00:00" },
+        { "id": "wd_i1_active_cue",         "type": "text",   "desc": "Instanz 1: Aktiver Cue",         "default": "—" },
+        { "id": "wd_i1_volume",             "type": "text",   "desc": "Instanz 1: Lautstärke (%)",      "default": "85" },
+        { "id": "wd_i1_trackend_mode",      "type": "text",   "desc": "Instanz 1: Titelende-Modus",     "default": "Nächsten abspielen" },
+
+        { "id": "wd_i2_connected",          "type": "choice", "desc": "Instanz 2: Verbindung",          "default": "Getrennt",  "valueChoices": ["Verbunden", "Getrennt"] },
+        { "id": "wd_i2_play_state",         "type": "choice", "desc": "Instanz 2: Wiedergabe-Status",   "default": "Pausiert",  "valueChoices": ["Spielt", "Pausiert"] },
+        { "id": "wd_i2_moderation_state",   "type": "choice", "desc": "Instanz 2: Moderation-Status",   "default": "Normal",    "valueChoices": ["Aktiv", "Normal"] },
+        { "id": "wd_i2_fadeout_state",      "type": "choice", "desc": "Instanz 2: Fade-Out-Status",     "default": "Aus",       "valueChoices": ["Aktiv", "Aus"] },
+        { "id": "wd_i2_mute_state",         "type": "choice", "desc": "Instanz 2: Stumm-Status",        "default": "Ton ein",   "valueChoices": ["Stumm", "Ton ein"] },
+        { "id": "wd_i2_current_track",      "type": "text",   "desc": "Instanz 2: Aktueller Titel",     "default": "Kein Track" },
+        { "id": "wd_i2_remaining_time",     "type": "text",   "desc": "Instanz 2: Restlaufzeit",        "default": "-00:00" },
+        { "id": "wd_i2_remaining_warning",  "type": "choice", "desc": "Instanz 2: Restzeit-Warnung",    "default": "Normal",    "valueChoices": ["Normal", "Warnung (<20s)", "Kritisch (<10s)"] },
+        { "id": "wd_i2_next_track",         "type": "text",   "desc": "Instanz 2: Nächster Titel",      "default": "—" },
+        { "id": "wd_i2_playlist_remaining", "type": "text",   "desc": "Instanz 2: Playlist-Restdauer",  "default": "00:00" },
+        { "id": "wd_i2_active_cue",         "type": "text",   "desc": "Instanz 2: Aktiver Cue",         "default": "—" },
+        { "id": "wd_i2_volume",             "type": "text",   "desc": "Instanz 2: Lautstärke (%)",      "default": "85" },
+        { "id": "wd_i2_trackend_mode",      "type": "text",   "desc": "Instanz 2: Titelende-Modus",     "default": "Nächsten abspielen" }
+      ],
+      "events": [
+        {
+          "id": "wd_ev_i1_play",
+          "name": "Instanz 1: Wiedergabe-Status ändert sich",
+          "format": "Wenn Instanz 1 Wiedergabe $val ist",
+          "type": "communicate",
+          "valueChoices": ["Spielt", "Pausiert"],
+          "valueType": "choice",
+          "valueStateId": "wd_i1_play_state"
+        },
+        {
+          "id": "wd_ev_i1_mod",
+          "name": "Instanz 1: Moderation ändert sich",
+          "format": "Wenn Instanz 1 Moderation $val ist",
+          "type": "communicate",
+          "valueChoices": ["Aktiv", "Normal"],
+          "valueType": "choice",
+          "valueStateId": "wd_i1_moderation_state"
+        },
+        {
+          "id": "wd_ev_i1_warn",
+          "name": "Instanz 1: Restzeit-Warnung ändert sich",
+          "format": "Wenn Instanz 1 Restzeit-Warnung $val ist",
+          "type": "communicate",
+          "valueChoices": ["Normal", "Warnung (<20s)", "Kritisch (<10s)"],
+          "valueType": "choice",
+          "valueStateId": "wd_i1_remaining_warning"
+        },
+        {
+          "id": "wd_ev_i1_fade",
+          "name": "Instanz 1: Fade-Out ändert sich",
+          "format": "Wenn Instanz 1 Fade-Out $val ist",
+          "type": "communicate",
+          "valueChoices": ["Aktiv", "Aus"],
+          "valueType": "choice",
+          "valueStateId": "wd_i1_fadeout_state"
+        },
+        {
+          "id": "wd_ev_i2_play",
+          "name": "Instanz 2: Wiedergabe-Status ändert sich",
+          "format": "Wenn Instanz 2 Wiedergabe $val ist",
+          "type": "communicate",
+          "valueChoices": ["Spielt", "Pausiert"],
+          "valueType": "choice",
+          "valueStateId": "wd_i2_play_state"
+        },
+        {
+          "id": "wd_ev_i2_mod",
+          "name": "Instanz 2: Moderation ändert sich",
+          "format": "Wenn Instanz 2 Moderation $val ist",
+          "type": "communicate",
+          "valueChoices": ["Aktiv", "Normal"],
+          "valueType": "choice",
+          "valueStateId": "wd_i2_moderation_state"
+        },
+        {
+          "id": "wd_ev_i2_warn",
+          "name": "Instanz 2: Restzeit-Warnung ändert sich",
+          "format": "Wenn Instanz 2 Restzeit-Warnung $val ist",
+          "type": "communicate",
+          "valueChoices": ["Normal", "Warnung (<20s)", "Kritisch (<10s)"],
+          "valueType": "choice",
+          "valueStateId": "wd_i2_remaining_warning"
+        },
+        {
+          "id": "wd_ev_i2_fade",
+          "name": "Instanz 2: Fade-Out ändert sich",
+          "format": "Wenn Instanz 2 Fade-Out $val ist",
+          "type": "communicate",
+          "valueChoices": ["Aktiv", "Aus"],
+          "valueType": "choice",
+          "valueStateId": "wd_i2_fadeout_state"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+name=WaveDeck Pro Audio Icons
+author=WaveDeck
+link=https://www.touch-portal.com
+bgcolor=#0D1118

@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WaveDeck v1.1.0 — Handbuch (StageAudio Suite)</title>
+<style>
+  :root {
+    --bg: #0d1118;
+    --panel: #141924;
+    --border: #26344a;
+    --accent: #38bdf8;
+    --amber: #f59e0b;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Segoe UI", system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.6;
+    padding: 32px 20px;
+  }
+  .wrap { max-width: 960px; margin: 0 auto; }
+  header {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-top: 3px solid var(--accent);
+    border-radius: 10px;
+    padding: 24px 28px;
+    margin-bottom: 24px;
+  }
+  h1 { margin: 0 0 6px; font-size: 28px; color: #f8fafc; }
+  h2 { color: var(--accent); margin-top: 0; font-size: 20px; }
+  .subtitle { color: var(--muted); margin: 0; }
+  section {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin-bottom: 18px;
+  }
+  code, pre {
+    font-family: Consolas, monospace;
+    background: #0a0e16;
+    border: 1px solid #1e293b;
+    border-radius: 5px;
+  }
+  code { padding: 1px 5px; font-size: 0.92em; color: #7dd3fc; }
+  pre { padding: 12px 14px; overflow-x: auto; color: #cbd5e1; }
+  table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+  th, td {
+    text-align: left;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+  th { color: #f8fafc; font-weight: 600; }
+  .badge-amber {
+    display: inline-block; padding: 2px 8px; border-radius: 4px;
+    background: #3b2510; border: 1px solid var(--amber); color: #fef3c7; font-weight: 600;
+  }
+  .badge-blue {
+    display: inline-block; padding: 2px 8px; border-radius: 4px;
+    background: #102c3d; border: 1px solid var(--accent); color: #e0f2fe; font-weight: 600;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>WaveDeck v1.1.0 — Handbuch</h1>
+    <p class="subtitle">Pro Audio Mediaplayer der StageAudio Suite · .NET 8 WPF · WASAPI · StageLight HTTP-Bridge</p>
+  </header>
+
+  <section>
+    <h2>1. StageLight-Bridge (Show-Übergänge)</h2>
+    <p>WaveDeck verbindet sich per HTTP mit <strong>StageLight</strong> (Standard: <code>http://127.0.0.1:8090</code>) und bietet in der Transportleiste (sowohl angedockt als auch im abgedockten Live-Bedienfeld) zwei synchrone Übergangs-Buttons:</p>
+    <table>
+      <thead>
+        <tr><th>Button</th><th>Audio-Aktion</th><th>StageLight-Aktion</th><th>Standard-Szene</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><span class="badge-amber">☀ PAUSE ENDE</span></td>
+          <td>Sanfter <strong>Fade-Out</strong> des laufenden Tracks</td>
+          <td><code>POST /api/scene</code> mit <code>fadeMs</code></td>
+          <td><code>dmxc3_21_song_setstart</code> (<em>21 Song Setstart</em>)</td>
+        </tr>
+        <tr>
+          <td><span class="badge-blue">🎵 SET ENDE</span></td>
+          <td>Sanfter <strong>Fade-In</strong> (pausierter/ausblendender Track oder nächster/erster Track)</td>
+          <td><code>POST /api/scene</code> mit <code>fadeMs</code></td>
+          <td><code>dmxc3_20_song_setpause</code> (<em>20 Song Setpause</em>)</td>
+        </tr>
+      </tbody>
+    </table>
+    <p>Klicke auf <code>StageLight 4.0s ▾</code> rechts neben den Buttons, um Host/Port, Szenen-Dropdowns und Übergangszeit (<code>0,5 s</code> – <code>20,0 s</code>) einzustellen. Ist StageLight offline, wird Audio weiterhin zuverlässig geblendet.</p>
+  </section>
+
+  <section>
+    <h2>2. StageLight API-Vertrag</h2>
+    <pre>GET  /api/status
+GET  /api/scenes
+POST /api/scene
+Body: { "action": "activate", "sceneId": "dmxc3_21_song_setstart", "fadeMs": 4000 }</pre>
+    <p>Alle StageLight-Einstellungen werden pro WaveDeck-Instanz unter <code>%APPDATA%\WaveDeck\settings.json</code> (bzw. <code>settings_2.json</code>) gespeichert.</p>
+  </section>
+
+  <section>
+    <h2>3. Kernfunktionen</h2>
+    <ul>
+      <li><strong>Audioformate</strong>: MP3, WAV, FLAC, OGG, M4A, AAC (sowie WMA, AIFF).</li>
+      <li><strong>Wellenform &amp; Cues</strong>: Interaktiver Zoom (1x–32x), Seeking per Linksklick, benannte Cue-Punkte.</li>
+      <li><strong>Dual-Deck AudioEngine</strong>: Equal-Power-Crossfade, Fade-Out, Fade-In, WASAPI Multi-Channel Routing.</li>
+      <li><strong>Studio-DSP</strong>: Gain, Moderation-Ducking, Pan, Tempo/Pitch-Lock, 5-Band-Equalizer.</li>
+      <li><strong>3 Browser-Fenster</strong>: 2 Audio-Dateibrowser + Playlist-Browser (<code>.m3u</code>, <code>.m3u8</code>, <code>.pls</code>).</li>
+      <li><strong>Tablet Web-Remote</strong>: Integrierter HTTP-Server auf Port <code>18401</code> (Instanz 1) / <code>18402</code> (Instanz 2).</li>
+    </ul>
+  </section>
+</div>
+</body>
+</html>

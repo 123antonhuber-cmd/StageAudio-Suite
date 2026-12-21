@@ -1,0 +1,22 @@
+# .NET / Visual Studio build outputs
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.nupkg
+*.snupkg
+publish/
+
+# Logs & temporary files
+*.log
+*.tmp
+*.bak
+~$*
+
+# OS files
+Thumbs.db
+Desktop.ini
+.DS_Store
