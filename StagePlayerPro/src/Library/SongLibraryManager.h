@@ -18,6 +18,7 @@ public:
     const std::vector<SongLibraryItem>& getLibraryItems() const noexcept { return libraryItems; }
 
     const SongLibraryItem* findByFolderName(const juce::String& folderName) const;
+    const SongLibraryItem* findByNameOrFolder(const juce::String& query) const;
     const SongLibraryItem* getByLibraryNumber(int oneBasedNumber) const;
 
     // --- Pro-Song Einstellungen ---

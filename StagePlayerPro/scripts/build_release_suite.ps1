@@ -148,7 +148,7 @@ if ($HasStagePlayerStd) {
 $Apps += @(
     @{
         Name       = 'StagePlayerPro'
-        Version    = '2.0.0'
+        Version    = '2.3.0'
         Dir        = Join-Path $ScratchRoot 'StagePlayerPro'
         Exe        = Join-Path $ScratchRoot 'StagePlayerPro\build\StagePlayerPro_artefacts\Release\StagePlayerPro.exe'
         TestExe    = Join-Path $ScratchRoot 'StagePlayerPro\build\StagePlayerProTests_artefacts\Release\StagePlayerProTests.exe'
@@ -279,12 +279,12 @@ $hashLines = foreach ($f in $artifacts) {
 $hashLines | Set-Content -Path (Join-Path $ReleaseDir 'SHA256SUMS.txt') -Encoding UTF8
 
 $readmeRelease = @"
-StageAudio Suite — Produktiv-Release (2026-12-15)
+StageAudio Suite — Produktiv-Release (2026-12-21)
 =================================================
 
 Enthaltene Pakete:
 - StagePlayer v1.0.0     (Standard Audio-/MIDI-Player)
-- StagePlayer Pro v2.0.0 (Audio/MIDI + StageLight-Bridge + StageRec ASIO-Bridge + WING OSC)
+- StagePlayer Pro v2.3.0 (Audio/MIDI + BandHelper OSC :9000 + StageLight-Bridge + StageRec ASIO-Bridge + WING OSC & Ansage-Boost)
 - StageLight v1.0.0      (FX5 USB-DMX Controller & WebSocket-Bridge Port 8090)
 - StageSync v1.0.0       (3-2-1 Live-System Sync, NTFS-Snapshots & Wiederherstellung)
 - StageRec v1.0.0        (Multitrack-Recorder & Virtual Soundcheck + WING OSC ALT-Schutz)

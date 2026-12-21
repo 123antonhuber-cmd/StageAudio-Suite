@@ -10,6 +10,7 @@
 #include "Library/SongLibraryManager.h"
 #include "Library/ShowIntegrityChecker.h"
 #include "Midi/MidiRemoteController.h"
+#include "Network/OscRemoteServer.h"
 #include "Network/RedundancySyncManager.h"
 #include "Network/WingOscClient.h"
 #include "System/RuntimeHardening.h"
@@ -30,6 +31,7 @@
 #include "Web/StageLightBridgeClient.h"
 #include "Web/StageWebServer.h"
 #include "StageLightDialog.h"
+#include "OscRemoteDialog.h"
 #include "WingOscDialog.h"
 #include "WebRemoteDialog.h"
 #include <juce_audio_devices/juce_audio_devices.h>
@@ -136,7 +138,7 @@ private:
     void openSongMixPopover(juce::Component* targetButton);
     void updateCurrentSongSetting(std::function<void(SongEntrySettings&)> mutator);
 
-    void handleRemoteSelectByNumber(int oneBasedNumber, bool targetPlaylist);
+    void handleRemoteSelectByNumber(int oneBasedNumber, bool targetPlaylist, const juce::String& sourceLabel = "MIDI");
     void handleRemoteSelectByFolder(const juce::String& folderName);
     void updateFocusedPlaylistPosition();
     int findHavarieTrackIndex() const;
@@ -163,6 +165,7 @@ private:
 
     void syncWingDelayTempoForCurrentSong(bool forceImmediate = true);
     juce::String getCurrentWingSummaryText() const;
+    void openOscRemoteDialog();
     void openWingOscDialog();
     bool isMicBoostConfigured() const;
     void updateMicBoostButtonAppearance();
@@ -185,6 +188,7 @@ private:
     SongLoader songLoader;
     SongLibraryManager libraryManager;
     MidiRemoteController midiRemote;
+    OscRemoteServer oscRemote;
     RedundancySyncManager redundancySync;
     StageWebServer webServer;
     StageLightBridgeClient stageLightBridge;

@@ -6,6 +6,7 @@ namespace stage
 
 MainComponent::MainComponent(const RuntimeHardening::StartupRecoveryInfo& recoveryInfo)
     : midiRemote(engine, libraryManager),
+      oscRemote(libraryManager),
       libraryPanel(libraryManager),
       transportHeader(engine),
       timelineComponent(engine),
@@ -125,7 +126,7 @@ MainComponent::MainComponent(const RuntimeHardening::StartupRecoveryInfo& recove
     addAndMakeVisible(webRemoteBtn);
 
     setupBtn.setColour(juce::TextButton::buttonColourId, StageColours::accentCyan.darker(0.38f));
-    setupBtn.setTooltip(utf8("Öffnet Audio-Interface, MIDI & Learn, MIDI-Liste, Backup und Farbdesigns"));
+    setupBtn.setTooltip(utf8("Setup-Menü: Audio & Hardware, Fernsteuerung (MIDI/OSC), Bühnentechnik, Sicherheit & Diagnose, Backup, Ansicht"));
     setupBtn.onClick = [this]() { showSetupMenu(); };
     addAndMakeVisible(setupBtn);
 
@@ -459,6 +460,58 @@ MainComponent::MainComponent(const RuntimeHardening::StartupRecoveryInfo& recove
         repaint();
     };
 
+    // OSC-Fernsteuerungs-Callbacks (BandHelper / Netzwerk, parallel zu MIDI)
+    oscRemote.onRequestSelectSongByFolder = [this](const juce::String& folderName)
+    {
+        handleRemoteSelectByFolder(folderName);
+    };
+    oscRemote.onRequestSelectSongByNumber = [this](int num, bool targetPl)
+    {
+        handleRemoteSelectByNumber(num, targetPl, "OSC");
+    };
+    oscRemote.onRequestStartStopToggle = [this](const juce::String& senderIp)
+    {
+        const auto who = oscRemote.resolveSenderDisplayName(senderIp);
+        midiRemote.triggerDoubleStopToggle(MidiRemoteController::StopArmSource::Osc,
+                                           "OSC (" + who + ")");
+    };
+    oscRemote.onRequestHavarieMuteToggle = [this](const juce::String& senderIp)
+    {
+        const int havIdx = findHavarieTrackIndex();
+        if (havIdx >= 0 && static_cast<size_t>(havIdx) < kMaxAudioTrackSlots)
+        {
+            const bool nowMuted = !engine.isAudioTrackMuted(static_cast<size_t>(havIdx));
+            engine.setAudioTrackMuted(static_cast<size_t>(havIdx), nowMuted);
+            mixerPanel.rebuildAudioOutputChoices();
+            saveConfiguration();
+            const auto who = oscRemote.resolveSenderDisplayName(senderIp);
+            footerStatusText = "OSC (" + who + "): "
+                + (nowMuted ? utf8("Havarie stummgeschaltet") : utf8("Havarie aktiviert"));
+            repaint();
+        }
+    };
+    oscRemote.onSongNotFound = [this](const juce::String& query, const juce::String& senderIp)
+    {
+        const auto who = oscRemote.resolveSenderDisplayName(senderIp);
+        footerStatusText = "OSC (" + who + "): Song nicht gefunden: \"" + query + "\"";
+        repaint();
+    };
+    oscRemote.onOscLogEvent = [](const OscLogEntry& entry)
+    {
+        if (!entry.filteredOut && (entry.matchedAction || entry.address.startsWithIgnoreCase("/stageplayer")))
+        {
+            const juce::String who = entry.senderName.isNotEmpty()
+                ? (entry.senderName + " (" + entry.senderIp + ")")
+                : entry.senderIp;
+            ShowBlackboxLog::instance().log(
+                entry.matchedAction ? BlackboxLevel::Info : BlackboxLevel::Warning,
+                "OSC-IN",
+                who + ": " + entry.address + " " + entry.argText
+                    + " -> " + entry.resolvedActionText
+                    + (entry.dryRunBlocked ? " [Dry-Run]" : ""));
+        }
+    };
+
     setupWebServerCallbacks();
     initialiseAllSystems();
 
@@ -471,6 +524,7 @@ MainComponent::~MainComponent()
     stopTimer();
     micBoostBtn.removeMouseListener(this);
     redundancySync.stop();
+    oscRemote.stop();
     songLoader.cancelBatchPreload();
     stageLightBridge.stop();
     webServer.stop();
@@ -655,6 +709,8 @@ void MainComponent::initialiseAllSystems()
                                     appConfig.data.wingMicBoostDb,
                                     appConfig.data.wingMicBoostChannels);
     updateMicBoostButtonAppearance();
+
+    oscRemote.applyConfig(appConfig.data.oscRemote);
 
     // Startsong laden (falls Playlist-Ansicht aktiv ist, ersten Song der Playlist mit exakter UID wählen)
     bool loadedInitial = false;
@@ -1167,7 +1223,7 @@ bool MainComponent::requestLoadSongFolder(const juce::File& folder,
     return true;
 }
 
-void MainComponent::handleRemoteSelectByNumber(int oneBasedNumber, bool targetPlaylist)
+void MainComponent::handleRemoteSelectByNumber(int oneBasedNumber, bool targetPlaylist, const juce::String& sourceLabel)
 {
     if (targetPlaylist)
     {
@@ -1179,7 +1235,7 @@ void MainComponent::handleRemoteSelectByNumber(int oneBasedNumber, bool targetPl
         }
         else
         {
-            footerStatusText = "MIDI Song-Auswahl: Playlist-Position " + juce::String(oneBasedNumber) + " existiert nicht.";
+            footerStatusText = sourceLabel + " Song-Auswahl: Playlist-Position " + juce::String(oneBasedNumber) + " existiert nicht.";
             repaint();
         }
     }
@@ -1191,7 +1247,7 @@ void MainComponent::handleRemoteSelectByNumber(int oneBasedNumber, bool targetPl
         }
         else
         {
-            footerStatusText = "MIDI Song-Auswahl: Song Nr. " + juce::String(oneBasedNumber) + " nicht in Bibliothek.";
+            footerStatusText = sourceLabel + " Song-Auswahl: Song Nr. " + juce::String(oneBasedNumber) + " nicht in Bibliothek.";
             repaint();
         }
     }
@@ -1805,42 +1861,116 @@ void MainComponent::showSetupMenu()
         themeSub.addItem(200 + i, StageColours::getThemeDisplayName(t), true, StageColours::activeTheme == t);
     }
 
-    juce::PopupMenu menu;
     const juce::String lockSuffix = liveLockActive ? utf8(" (Live-Lock)") : juce::String();
-    menu.addItem(1, utf8("Audio-Interface & Ausgänge...") + lockSuffix, !liveLockActive);
-    menu.addItem(14, utf8("Hardware-Profile (WING / XR18)...") + lockSuffix, !liveLockActive);
-    menu.addItem(2, utf8("MIDI & Learn... (Schnittstellen & Steuerung)") + lockSuffix, !liveLockActive);
-    menu.addItem(3, utf8("MIDI-Übersichtsliste (Belegungen & Konflikte)"));
-    menu.addItem(4, utf8("Show-Check & Song-Datenbank..."));
-    menu.addItem(5, utf8("Bühnentest (Pilotton & MIDI-In Monitor)...") + lockSuffix, !liveLockActive);
-    menu.addItem(6, utf8("Show-Log & Echtzeit-Diagnose (Blackbox)..."));
-    menu.addItem(7, utf8("Redundanz, Backup-Sync & RAM-Preload...") + lockSuffix, !liveLockActive);
-    const auto slStatus = stageLightBridge.getStatus();
-    const juce::String slSuffix = slStatus.connected
-        ? (" (Verbunden · " + juce::String(slStatus.sceneCount) + " Szenen)")
-        : (slStatus.enabled ? " (Getrennt)" : " (Aus)");
-    menu.addItem(9, utf8("StageLight (DMX-Bridge)...") + utf8(slSuffix.toRawUTF8()));
+
+    // 1. Audio & Hardware
+    juce::PopupMenu audioSub;
+    audioSub.addItem(1, utf8("Audio-Interface & Ausgänge...") + lockSuffix, !liveLockActive);
+    audioSub.addItem(14, utf8("Hardware-Profile (WING / XR18)...") + lockSuffix, !liveLockActive);
+    audioSub.addSeparator();
+    audioSub.addItem(15, utf8("StageRec Audio-Bridge (ASIO-Tap 1–48) aktiv") + lockSuffix,
+                     !liveLockActive, appConfig.data.stageRecBridgeEnabled);
+
+    // 2. Fernsteuerung (MIDI / OSC) inkl. 2-Klick-OSC-Sender-Schnellwechsel
+    const auto oscSt = oscRemote.getStatus();
+    const auto oscCfg = oscRemote.getConfig();
+    const juce::String oscSuffix = oscSt.listening
+        ? (" (UDP " + juce::String(oscSt.listenPort) + utf8(" · ") + oscSt.activeFilterSummary + ")")
+        : (oscSt.lastError.isNotEmpty() ? " (Fehler)" : " (Aus)");
+
+    juce::PopupMenu remoteSub;
+    remoteSub.addItem(16, utf8("OSC-Fernsteuerung (BandHelper)...") + oscSuffix);
+
+    std::vector<juce::String> oscFilterIps;
+    if (oscCfg.enabled)
+    {
+        juce::PopupMenu oscFilterSub;
+        const juce::String activeIp = OscRemoteServer::normalizeIpAddress(oscCfg.activeSenderFilterIp);
+        for (const auto& s : oscCfg.allowedSenders)
+        {
+            const juce::String ip = OscRemoteServer::normalizeIpAddress(s.ipAddress);
+            if (ip.isEmpty())
+                continue;
+            oscFilterIps.push_back(ip);
+        }
+
+        if (!oscFilterIps.empty())
+        {
+            oscFilterSub.addItem(400, utf8("Alle Geräte erlauben (Filter aus)"), true, !oscCfg.ipFilterEnabled);
+            oscFilterSub.addItem(401, utf8("Alle eingetragenen Geräte erlauben"),
+                                 true, oscCfg.ipFilterEnabled && activeIp.isEmpty());
+            oscFilterSub.addSeparator();
+            int idx = 0;
+            for (const auto& s : oscCfg.allowedSenders)
+            {
+                const juce::String ip = OscRemoteServer::normalizeIpAddress(s.ipAddress);
+                if (ip.isEmpty())
+                    continue;
+                if (idx >= 16)
+                    break;
+                const juce::String label = "Nur " + (s.name.trim().isNotEmpty() ? s.name.trim() : ip) + " (" + ip + ")";
+                oscFilterSub.addItem(410 + idx, label, true, oscCfg.ipFilterEnabled && activeIp == ip);
+                ++idx;
+            }
+            remoteSub.addSubMenu("OSC-Sender-Filter (" + oscSt.activeFilterSummary + ")", oscFilterSub);
+        }
+    }
+
+    remoteSub.addSeparator();
+    remoteSub.addItem(2, utf8("MIDI & Learn... (Schnittstellen & Steuerung)") + lockSuffix, !liveLockActive);
+    remoteSub.addItem(3, utf8("MIDI-Übersichtsliste (Belegungen & Konflikte)"));
+    remoteSub.addSeparator();
+    remoteSub.addItem(11, utf8("MIDI-Spuren & MIDI-Bereich anzeigen (Optional)"),
+                      true, appConfig.data.showMidiUi);
+
+    const juce::String remoteSubTitle = oscSt.listening
+        ? (oscSt.ipFilterEnabled
+               ? (utf8("Fernsteuerung (MIDI / OSC)  [") + oscSt.activeFilterSummary + "]")
+               : (utf8("Fernsteuerung (MIDI / OSC)  [UDP ") + juce::String(oscSt.listenPort) + "]"))
+        : utf8("Fernsteuerung (MIDI / OSC)");
+
+    // 3. Bühnentechnik (WING / StageLight)
     const auto wingSt = wingOscClient.getStatus();
     const juce::String wingSuffix = wingSt.enabled
         ? (" (" + wingSt.host + ":" + juce::String(wingSt.port) + ")")
         : " (Aus)";
-    menu.addItem(10, utf8("Behringer WING Rack (OSC)...") + utf8(wingSuffix.toRawUTF8()));
-    menu.addSeparator();
-    menu.addItem(8, utf8("Live-Lock: Leertaste (Start/Stopp) aktiv") + lockSuffix,
-                 !liveLockActive, appConfig.data.liveLockSpacebarTransportEnabled);
-    menu.addItem(11, utf8("MIDI-Spuren & MIDI-Bereich anzeigen (Optional)"),
-                 true, appConfig.data.showMidiUi);
-    menu.addItem(15, utf8("StageRec Audio-Bridge (ASIO-Tap 1–48) aktiv") + lockSuffix,
-                 !liveLockActive, appConfig.data.stageRecBridgeEnabled);
+    const auto slStatus = stageLightBridge.getStatus();
+    const juce::String slSuffix = slStatus.connected
+        ? (" (Verbunden · " + juce::String(slStatus.sceneCount) + " Szenen)")
+        : (slStatus.enabled ? " (Getrennt)" : " (Aus)");
+
+    juce::PopupMenu stageTechSub;
+    stageTechSub.addItem(10, utf8("Behringer WING Rack (OSC)...") + wingSuffix);
+    stageTechSub.addItem(9, utf8("StageLight (DMX-Bridge)...") + slSuffix);
+
+    // 4. Sicherheit, Redundanz & Diagnose
+    juce::PopupMenu safetySub;
+    safetySub.addItem(7, utf8("Redundanz, Backup-Sync & RAM-Preload...") + lockSuffix, !liveLockActive);
+    safetySub.addItem(8, utf8("Live-Lock: Leertaste (Start/Stopp) aktiv") + lockSuffix,
+                      !liveLockActive, appConfig.data.liveLockSpacebarTransportEnabled);
+    safetySub.addSeparator();
+    safetySub.addItem(4, utf8("Show-Check & Song-Datenbank..."));
+    safetySub.addItem(5, utf8("Bühnentest (Pilotton & MIDI-In Monitor)...") + lockSuffix, !liveLockActive);
+    safetySub.addItem(6, utf8("Show-Log & Echtzeit-Diagnose (Blackbox)..."));
+
+    // 5. Ansicht & Design
+    juce::PopupMenu viewSub;
+    viewSub.addSubMenu(utf8("UI-Skalierung (Zoom: ") + juce::String(static_cast<int>(std::round(uiScaleFactor * 100.0f))) + " %)", scaleSub);
+    viewSub.addSubMenu(utf8("Design / Farbschema"), themeSub);
+
+    juce::PopupMenu menu;
+    menu.addSubMenu(utf8("Audio & Hardware"), audioSub);
+    menu.addSubMenu(remoteSubTitle, remoteSub);
+    menu.addSubMenu(utf8("Bühnentechnik (WING / StageLight)"), stageTechSub);
+    menu.addSubMenu(utf8("Sicherheit, Redundanz & Diagnose"), safetySub);
     menu.addSeparator();
     menu.addSubMenu(utf8("Backup & Show-Export"), backupSub);
-    menu.addSubMenu(utf8("UI-Skalierung (Zoom: ") + juce::String(static_cast<int>(std::round(uiScaleFactor * 100.0f))) + " %)", scaleSub);
-    menu.addSubMenu(utf8("Design / Farbschema"), themeSub);
+    menu.addSubMenu(utf8("Ansicht & Design"), viewSub);
     menu.addSeparator();
     menu.addItem(13, utf8("Handbuch öffnen..."));
     menu.addItem(12, utf8("Über StagePlayer Pro..."));
 
-    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&setupBtn), [this](int choice)
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&setupBtn), [this, oscFilterIps](int choice)
     {
         if (choice == 1 && !liveLockActive)
         {
@@ -1967,6 +2097,32 @@ void MainComponent::showSetupMenu()
         else if (choice == 10)
         {
             openWingOscDialog();
+        }
+        else if (choice == 16)
+        {
+            openOscRemoteDialog();
+        }
+        else if (choice == 400 || choice == 401 || (choice >= 410 && choice < 410 + static_cast<int>(oscFilterIps.size())))
+        {
+            if (choice == 400)
+            {
+                appConfig.data.oscRemote.ipFilterEnabled = false;
+                appConfig.data.oscRemote.activeSenderFilterIp.clear();
+            }
+            else if (choice == 401)
+            {
+                appConfig.data.oscRemote.ipFilterEnabled = true;
+                appConfig.data.oscRemote.activeSenderFilterIp.clear();
+            }
+            else
+            {
+                appConfig.data.oscRemote.ipFilterEnabled = true;
+                appConfig.data.oscRemote.activeSenderFilterIp = oscFilterIps[static_cast<size_t>(choice - 410)];
+            }
+            oscRemote.applyConfig(appConfig.data.oscRemote);
+            saveConfiguration();
+            footerStatusText = "OSC-Sender-Filter: " + OscRemoteServer::buildFilterSummary(appConfig.data.oscRemote);
+            repaint();
         }
         else if (choice == 8 && !liveLockActive)
         {
@@ -4508,6 +4664,7 @@ bool MainComponent::activateHardwareProfile(const juce::String& profileId, bool 
                                     appConfig.data.wingMicBoostDb,
                                     appConfig.data.wingMicBoostChannels);
     updateMicBoostButtonAppearance();
+
     applyRedundancyAndPreloadSettings();
 
     mixerPanel.rebuildAudioOutputChoices();
@@ -4752,6 +4909,31 @@ void MainComponent::promptDeleteActiveHardwareProfile()
         footerStatusText = utf8("Hardware-Profil gelöscht: \"") + profName + "\"";
         repaint();
     }), true);
+}
+
+void MainComponent::openOscRemoteDialog()
+{
+    const auto* curSong = engine.getCurrentSong();
+    const juce::String curTitle = (curSong != nullptr) ? curSong->title : juce::String("9 to 5");
+    OscRemoteDialog::show(
+        this,
+        oscRemote,
+        appConfig.data.oscRemote,
+        curTitle,
+        [this](const OscRemoteConfig& newCfg)
+        {
+            appConfig.data.oscRemote = newCfg;
+            oscRemote.applyConfig(newCfg);
+            saveConfiguration();
+            const auto st = oscRemote.getStatus();
+            if (st.lastError.isNotEmpty())
+                footerStatusText = "OSC-Fehler: " + st.lastError;
+            else if (st.listening)
+                footerStatusText = utf8("OSC-Fernsteuerung aktiv auf UDP-Port ") + juce::String(st.listenPort) + ".";
+            else
+                footerStatusText = utf8("OSC-Fernsteuerung deaktiviert.");
+            repaint();
+        });
 }
 
 void MainComponent::openWingOscDialog()

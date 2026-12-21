@@ -6,7 +6,7 @@ Privates Monorepo der **StageAudio Live-Bühnenarchitektur** (Windows x64, Linux
 
 | Programm | Version | Aufgabenbereich | Handbuch |
 | :--- | :--- | :--- | :--- |
-| **StagePlayer Pro** | `v2.2.0` | Audio-Mehrspur- & MIDI-Live-Player, Timeline, StageLight-Bridge (`:8090`), StageRec ASIO-Tap, Behringer WING Direct-OSC (`:2223`) inkl. Mikrofon Ansage-Boost, Tablet Web-Remote (`:8080`), Hardware-Profile (`Live – WING` / `Zuhause – XR18`), Master/Backup-Redundanz | [StagePlayerPro_Handbuch.html](StagePlayerPro/docs/StagePlayerPro_Handbuch.html) |
+| **StagePlayer Pro** | `v2.3.0` | Audio-Mehrspur- & MIDI-Live-Player, BandHelper OSC (`:9000` inkl. Sender-IP-Filter), kategorisiertes Setup-Menü, Timeline, StageLight-Bridge (`:8090`), StageRec ASIO-Tap, Behringer WING Direct-OSC (`:2223`) inkl. Mikrofon Ansage-Boost, Tablet Web-Remote (`:8080`), Hardware-Profile (`Live – WING` / `Zuhause – XR18`), Master/Backup-Redundanz | [StagePlayerPro_Handbuch.html](StagePlayerPro/docs/StagePlayerPro_Handbuch.html) |
 | **StageRec** | `v1.0.0` | Konfliktfreier 27-Kanal Multitrack-Recorder (WAV/FLAC/Poly-WAV RF64, Song-Sync, Daueraufnahme + Marker) & Virtual Soundcheck Player (inkl. WING OSC `MAIN`/`ALT` mit 4-fach Live-Schutz) | [StageRec_Handbuch.html](StageRec/docs/StageRec_Handbuch.html) |
 | **StageLight** | `v1.0.0` | Headless FX5 USB-DMX Lichtcontroller (40 FPS, 161 Szenen, HTP/LTP-Layer, Audio-/Beat-Reactive, Live-Trigger-Leiste, MIDI-In, Web-UI & WebSocket-Bridge auf Port `8090`) | [StageLight_Handbuch.html](StageLight/docs/StageLight_Handbuch.html) |
 | **StageSync** | `v1.0.0` | 3-2-1 Backup- & Sync-Werkzeug für Songs, Show-Datenbanken (`stageplayer_library.json`, `beats.json`, `lights.json`, `wing.json`) & StageLight-Configs mit NTFS-Hardlink-Snapshots und 1-Klick-Wiederherstellung | [StageSync_Handbuch.html](StageSync/docs/StageSync_Handbuch.html) |
@@ -15,7 +15,7 @@ Privates Monorepo der **StageAudio Live-Bühnenarchitektur** (Windows x64, Linux
 ## Architektur & Zusammenspiel
 
 ```text
-BandHelper (iPad) ──MIDI──▶ StagePlayer Pro (Master / Backup LAN :45454)
+BandHelper (iPad) ──MIDI / OSC :9000──▶ StagePlayer Pro (Master / Backup LAN :45454)
                                ├── ASIO Multitrack Audio ──▶ WING USB / XR18
                                ├── Shared-Mem ASIO-Tap   ──▶ StageRec (WAV/FLAC/RF64 + VSC + WING ALT)
                                ├── Direct OSC (:2223)    ──▶ Behringer WING Rack (FX & Boost)
@@ -54,4 +54,4 @@ Das Ergebnis landet im Ordner `StageAudio_Releases/`.
 Der Workflow [`.github/workflows/ci-release.yml`](.github/workflows/ci-release.yml) läuft automatisch bei jedem Push auf `main` und bei Pull Requests:
 1. Baut **StagePlayer Pro** (Windows, Linux und macOS), **StageRec**, **StageLight**, **StageSync** (Windows und Linux) und **WaveDeck** (Windows x64) im Release-Modus.
 2. Führt alle Unit-Tests (`StagePlayerProTests`, `StageRecTests`, `StageLightTests`, `StageLight --check`, `StageSyncTests`, `WaveDeckTests`) aus.
-3. Bei einem Git-Tag `v*` (z. B. `v2.3.0`) werden automatisch Windows-Installer/ZIPs, Linux-`.tar.gz`-Archive und das macOS-`.zip`-Bundle für StagePlayer Pro erzeugt und als **GitHub Release** angehängt.
+3. Bei einem Git-Tag `v*` (z. B. `v2.4.0`) werden automatisch Windows-Installer/ZIPs, Linux-`.tar.gz`-Archive und das macOS-`.zip`-Bundle für StagePlayer Pro erzeugt und als **GitHub Release** angehängt.

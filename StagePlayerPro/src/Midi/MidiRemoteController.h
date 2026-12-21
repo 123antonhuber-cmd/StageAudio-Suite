@@ -51,7 +51,8 @@ public:
     {
         Midi = 0,
         StopButton = 1,
-        Keyboard = 2
+        Keyboard = 2,
+        Osc = 3
     };
 
     double getStopArmedRemainingSeconds() const noexcept;

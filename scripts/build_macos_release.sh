@@ -21,7 +21,7 @@ done
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 RELEASE_DIR="$ROOT_DIR/StageAudio_Releases_macOS"
 STAGING_DIR="$RELEASE_DIR/_staging"
-PKG_NAME="StagePlayerPro-v2.2.0-macos"
+PKG_NAME="StagePlayerPro-v2.3.0-macos"
 PKG_DIR="$STAGING_DIR/$PKG_NAME"
 ARCH="$(uname -m)"
 NPROC="$(sysctl -n hw.ncpu 2>/dev/null || echo 4)"
@@ -94,7 +94,7 @@ cp "$ROOT_DIR/StagePlayerPro/docs/SCHNELLSTART.md" "$PKG_DIR/docs/"
 cp "$ROOT_DIR/StagePlayerPro/docs/WING_Rack_Einrichtung_Anleitung.pdf" "$PKG_DIR/docs/"
 
 cat > "$PKG_DIR/README_MACOS.txt" <<EOF
-StagePlayer Pro v2.2.0 - macOS ($ARCH)
+StagePlayer Pro v2.3.0 - macOS ($ARCH)
 ======================================
 
 Enthaltene Dateien:
@@ -109,7 +109,7 @@ kann macOS beim ersten Start eine Sicherheitsmeldung anzeigen:
   Rechtsklick auf StagePlayerPro.app -> "Oeffnen" (oder Systemeinstellungen -> Datenschutz & Sicherheit -> "Dennoch oeffnen").
 EOF
 
-ZIP_PATH="$RELEASE_DIR/StagePlayerPro-v2.2.0-macos-${ARCH}.zip"
+ZIP_PATH="$RELEASE_DIR/StagePlayerPro-v2.3.0-macos-${ARCH}.zip"
 ditto -c -k --sequesterRsrc --keepParent "$PKG_DIR" "$ZIP_PATH"
 
 rm -rf "$STAGING_DIR"

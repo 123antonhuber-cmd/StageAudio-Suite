@@ -2,6 +2,20 @@
 
 Alle relevanten Änderungen für die Produktiv-Veröffentlichung von **StagePlayer Pro**.
 
+## [2.3.0] – 2026-12-21
+### BandHelper OSC-Fernsteuerung, Sender-IP-Filter, neues Setup-Menü & Doku-Update
+- **BandHelper / Netzwerk OSC-Fernsteuerung (UDP-OSC 1.0, Standardport `9000`):**
+  - Eingehender UDP-OSC-Empfänger (Unicast & Broadcast, `#bundle`-Support) parallel zu MIDI.
+  - Songauswahl per Name (`/stageplayer/song`, `/stageplayer/song/name`, `/stageplayer/song/<Name>`) und optional per ID (`/stageplayer/song/id`, Int/Float oder `/stageplayer/song/<ID>`).
+  - Transport-Steuerung über `/stageplayer/startstop` (inkl. 5-s-Doppeltrigger-Stopp) und `/stageplayer/havarie` bzw. `/stageplayer/havarie/mute` (250-ms-Prellschutz; `next`/`prev` werden bewusst ignoriert).
+  - **Benannter Sender-IP-Filter:** 4 Geräte-Slots (`Name` + feste IP, z. B. `Wolfi`/`Jörg`/`Anton`/`Reserve`), `← Letzte IP`-Übernahme, Modi `Alle`, `Eingetragene` und `Nur <Name>`, Live-Filterwechsel ohne Socket-Abbruch, lokaler Selbsttest (`127.0.0.1`) immer erlaubt.
+  - Neuer Dialog **`OSC-Fernsteuerung (BandHelper)...`** mit Dry-Run-Monitor, `Test-Paket senden`, `Befehl kopieren` und farbcodiertem Live-OSC-In-Log (letzte 64 Pakete).
+- **Neu strukturiertes `Setup ▾`-Menü:**
+  - Übersichtlich in Kategorien gegliedert: `Audio & Hardware`, `Fernsteuerung (MIDI / OSC)` (inkl. 2-Klick-OSC-Sender-Filter auch im Live-Lock), `Bühnentechnik (WING / StageLight)`, `Sicherheit, Redundanz & Diagnose`, `Backup & Show-Export` sowie `Ansicht & Design`.
+- **Geister-ID-Fix (`SongLoader::parseFolderName`):**
+  - Führende Ziffern in Ordnernamen zählen nur noch bei explizitem Trenner (`_`, `.` ohne Ziffer danach, ` - `) als Song-ID — Titel wie `9 to 5` oder `1000 Träume weit` erhalten keine falsche automatische ID mehr.
+- **Aktualisierte Dokumentation:** `docs/StagePlayerPro_Handbuch.html`, `docs/SCHNELLSTART.md` und `README.md` vollständig auf Stand `v2.3.0` (inkl. WING Mikrofon Ansage-Boost, StageRec ASIO-Bridge, BandHelper OSC & neuem Setup-Menü).
+
 ## [2.2.0] – 2026-12-19
 ### Behringer WING Mikrofon Ansage-Boost & Multi-Plattform-Update
 - **Automatischer & manueller Ansage-Boost (`/ch/<1..40>/fdr`):**

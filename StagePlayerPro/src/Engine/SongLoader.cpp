@@ -282,11 +282,43 @@ void SongLoader::parseFolderName(const juce::String& folderName,
     while (digitCount < trimmed.length() && juce::CharacterFunctions::isDigit(trimmed[digitCount]))
         ++digitCount;
 
-    if (digitCount > 0)
+    if (digitCount > 0 && digitCount < trimmed.length())
     {
-        const int parsed = trimmed.substring(0, digitCount).getIntValue();
-        if (parsed > 0)
-            outProgramNumber = parsed;
+        bool hasExplicitIdPrefixSeparator = false;
+        const auto nextChar = trimmed[digitCount];
+        if (nextChar == '_')
+        {
+            // Explizites Nummern-Präfix wie "001_LiveSong_1"
+            hasExplicitIdPrefixSeparator = true;
+        }
+        else if (nextChar == '.')
+        {
+            // Explizites Nummern-Präfix wie "01. Song", aber nicht Dezimalzahlen wie "3.14 Pi"
+            const bool followedByDigit = (digitCount + 1 < trimmed.length())
+                && juce::CharacterFunctions::isDigit(trimmed[digitCount + 1]);
+            hasExplicitIdPrefixSeparator = !followedByDigit;
+        }
+        else if (juce::CharacterFunctions::isWhitespace(nextChar))
+        {
+            // Explizites Nummern-Präfix wie "042 - Highway To Hell", aber nicht "9 to 5", "1000 Träume weit" oder "9-5"
+            int wsEnd = digitCount;
+            while (wsEnd < trimmed.length() && juce::CharacterFunctions::isWhitespace(trimmed[wsEnd]))
+                ++wsEnd;
+            if (wsEnd < trimmed.length()
+                && trimmed[wsEnd] == '-'
+                && (wsEnd + 1 < trimmed.length())
+                && juce::CharacterFunctions::isWhitespace(trimmed[wsEnd + 1]))
+            {
+                hasExplicitIdPrefixSeparator = true;
+            }
+        }
+
+        if (hasExplicitIdPrefixSeparator)
+        {
+            const int parsed = trimmed.substring(0, digitCount).getIntValue();
+            if (parsed > 0)
+                outProgramNumber = parsed;
+        }
     }
 
     // Vollständigen Ordnernamen als Songtitel behalten (z. B. "1000 Träume weit" nicht zerschneiden)

@@ -2,6 +2,7 @@
 
 #include "Engine/TrackTypes.h"
 #include "Library/LibraryTypes.h"
+#include "Network/OscRemoteServer.h"
 #include "Network/RedundancySyncManager.h"
 #include <juce_core/juce_core.h>
 #include <array>
@@ -90,6 +91,9 @@ struct AppConfigData
     // Web-Fernsteuerung (Meilenstein 3)
     int webServerPort { 8080 };
     bool webServerEnabled { true };
+
+    // BandHelper / Netzwerk OSC-Fernsteuerung (parallel zu MIDI, lokal pro Rechner)
+    OscRemoteConfig oscRemote;
 
     // StageLight DMX-Bridge (Phase 5 & 6, lokal pro Rechner)
     bool stageLightEnabled { true };

@@ -56,11 +56,75 @@ void SongLibraryManager::refreshEffectiveSongIds()
     }
 }
 
+namespace
+{
+
+juce::String normalizeSongMatchKey(const juce::String& input)
+{
+    juce::String s = input.trim().toLowerCase().replaceCharacter('_', ' ');
+    juce::String out;
+    out.preallocateBytes(static_cast<size_t>(s.getNumBytesAsUTF8()));
+    bool prevSpace = false;
+    for (int i = 0; i < s.length(); ++i)
+    {
+        const auto ch = s[i];
+        if (juce::CharacterFunctions::isWhitespace(ch))
+        {
+            if (!prevSpace)
+            {
+                out << ' ';
+                prevSpace = true;
+            }
+        }
+        else
+        {
+            out << ch;
+            prevSpace = false;
+        }
+    }
+    return out.trim();
+}
+
+} // namespace
+
 const SongLibraryItem* SongLibraryManager::findByFolderName(const juce::String& folderName) const
 {
     for (const auto& item : libraryItems)
         if (item.folderName == folderName)
             return &item;
+    return nullptr;
+}
+
+const SongLibraryItem* SongLibraryManager::findByNameOrFolder(const juce::String& query) const
+{
+    const juce::String trimmed = query.trim();
+    if (trimmed.isEmpty())
+        return nullptr;
+
+    // 1. Exakter Ordnername
+    for (const auto& item : libraryItems)
+        if (item.folderName == trimmed)
+            return &item;
+
+    // 2. Case-insensitive Ordnername oder Titel
+    for (const auto& item : libraryItems)
+        if (item.folderName.equalsIgnoreCase(trimmed) || item.title.equalsIgnoreCase(trimmed))
+            return &item;
+
+    // 3. Normalisierter Vergleich (Umlaute bleiben erhalten, '_' == ' ', Mehrfach-Leerzeichen kollabiert)
+    const juce::String normQuery = normalizeSongMatchKey(trimmed);
+    if (normQuery.isEmpty())
+        return nullptr;
+
+    for (const auto& item : libraryItems)
+    {
+        if (normalizeSongMatchKey(item.folderName) == normQuery
+            || normalizeSongMatchKey(item.title) == normQuery)
+        {
+            return &item;
+        }
+    }
+
     return nullptr;
 }
 

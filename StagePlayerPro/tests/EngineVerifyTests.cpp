@@ -11,6 +11,7 @@
 #include "Library/SongLibraryManager.h"
 #include "Library/ShowIntegrityChecker.h"
 #include "Midi/MidiRemoteController.h"
+#include "Network/OscRemoteServer.h"
 #include "Network/RedundancySyncManager.h"
 #include "Network/WingOscClient.h"
 #include "System/RuntimeHardening.h"
@@ -3280,6 +3281,367 @@ int main()
         tapEngine.setRecTapBridgeEnabled(false);
 
         expectTrue(tapOk, "StageRec ASIO Shared-Memory-Tap überträgt 27 Eingangskanäle & Metadaten verlustfrei");
+    }
+
+    // -------------------------------------------------------------------------
+    // Geister-ID-Fix, tolerante Namenssuche & BandHelper OSC-Fernsteuerung
+    // -------------------------------------------------------------------------
+    {
+        auto checkParse = [](const juce::String& folder, int expectedNum, const juce::String& expectedTitle) -> bool
+        {
+            int num = -1;
+            juce::String title;
+            stage::SongLoader::parseFolderName(folder, 0, num, title);
+            return num == expectedNum && title == expectedTitle;
+        };
+
+        const bool ghostIdOk =
+            checkParse("9 to 5", 0, "9 to 5")
+            && checkParse(stage::utf8("1000 Träume weit"), 0, stage::utf8("1000 Träume weit"))
+            && checkParse("99 Luftballons", 0, "99 Luftballons")
+            && checkParse("24K Magic", 0, "24K Magic")
+            && checkParse("1999", 0, "1999")
+            && checkParse("9-5", 0, "9-5")
+            && checkParse("3.14 Pi", 0, "3.14 Pi")
+            && checkParse("001_LiveSong_1", 1, "001 LiveSong 1")
+            && checkParse("042. Highway To Hell", 42, "042. Highway To Hell")
+            && checkParse("042 - Highway To Hell", 42, "042 - Highway To Hell");
+        expectTrue(ghostIdOk, "Geister-ID-Fix: Songtitel mit führender Zahl bleiben ohne ID; explizite Präfixe (_, ., ' - ') werden erkannt");
+
+        const auto oscLibRoot = tempRoot.getChildFile("OscRemoteLib");
+        oscLibRoot.createDirectory();
+        oscLibRoot.getChildFile("9 to 5").createDirectory();
+        oscLibRoot.getChildFile("Highway To Hell").createDirectory();
+        oscLibRoot.getChildFile(stage::utf8("1000 Träume weit")).createDirectory();
+        oscLibRoot.getChildFile("1999").createDirectory();
+        oscLibRoot.getChildFile("FixedIdSong").createDirectory();
+
+        stage::SongLibraryManager oscLib;
+        oscLib.scanRootFolder(oscLibRoot);
+        stage::SongEntrySettings fixedEntry;
+        fixedEntry.fixedSongId = 200;
+        oscLib.setSettingsForSong("FixedIdSong", fixedEntry);
+
+        const bool lookupOk =
+            oscLib.findByNameOrFolder("9 to 5") != nullptr
+            && oscLib.findByNameOrFolder("9 to 5")->folderName == "9 to 5"
+            && oscLib.findByNameOrFolder("9 TO 5") != nullptr
+            && oscLib.findByNameOrFolder("9 TO 5")->folderName == "9 to 5"
+            && oscLib.findByNameOrFolder("highway_to_hell") != nullptr
+            && oscLib.findByNameOrFolder("highway_to_hell")->folderName == "Highway To Hell"
+            && oscLib.findByNameOrFolder("  Highway   To  Hell  ") != nullptr
+            && oscLib.findByNameOrFolder("  Highway   To  Hell  ")->folderName == "Highway To Hell"
+            && oscLib.findByNameOrFolder(stage::utf8("1000 Träume weit")) != nullptr
+            && oscLib.findByNameOrFolder(stage::utf8("1000 Träume weit"))->folderName == stage::utf8("1000 Träume weit")
+            && oscLib.findByNameOrFolder("Highway") == nullptr
+            && oscLib.getByLibraryNumber(9) == nullptr
+            && oscLib.getByLibraryNumber(200) != nullptr
+            && oscLib.getByLibraryNumber(200)->folderName == "FixedIdSong";
+        expectTrue(lookupOk, "SongLibraryManager::findByNameOrFolder matcht tolerant (Case, '_', Spaces, UTF-8) ohne Teilstring-Fehlmatches");
+
+        // OscRemoteServer Parsing, Routing, Safety, Bundle & Prellschutz
+        stage::OscRemoteServer oscSrv(oscLib);
+        oscSrv.setDispatchOnMessageThread(false);
+        oscSrv.setNetworkThreadEnabledForTest(false);
+        oscSrv.setTestClockMs(1000.0);
+
+        stage::OscRemoteConfig oscCfg;
+        oscCfg.enabled = true;
+        oscCfg.listenPort = 9000;
+        oscCfg.allowTransport = true;
+        oscCfg.targetActivePlaylist = false;
+        oscSrv.applyConfig(oscCfg);
+
+        std::vector<juce::String> selFolders;
+        std::vector<int> selIds;
+        int startStopHits = 0;
+        int havarieHits = 0;
+        std::vector<juce::String> notFoundHits;
+
+        oscSrv.onRequestSelectSongByFolder = [&](const juce::String& f) { selFolders.push_back(f); };
+        oscSrv.onRequestSelectSongByNumber = [&](int id, bool) { selIds.push_back(id); };
+        oscSrv.onRequestStartStopToggle = [&](const juce::String&) { ++startStopHits; };
+        oscSrv.onRequestHavarieMuteToggle = [&](const juce::String&) { ++havarieHits; };
+        oscSrv.onSongNotFound = [&](const juce::String& q, const juce::String&) { notFoundHits.push_back(q); };
+
+        auto sendMem = [&](const juce::MemoryBlock& mb)
+        {
+            oscSrv.processIncomingPacketForTest(mb.getData(), static_cast<int>(mb.getSize()), "192.168.1.77");
+        };
+
+        sendMem(stage::OscRemoteServer::buildOscMessageString("/stageplayer/song", "9 to 5"));
+        sendMem(stage::OscRemoteServer::buildOscMessageString("/stageplayer/song", "highway_to_hell"));
+        sendMem(stage::OscRemoteServer::buildOscMessageString("/stageplayer/song", stage::utf8("1000 Träume weit")));
+        sendMem(stage::OscRemoteServer::buildOscMessageString("/stageplayer/song", "1999"));
+        sendMem(stage::OscRemoteServer::buildOscMessageString("/stageplayer/song/name", "9 to 5"));
+        sendMem(stage::OscRemoteServer::buildOscMessageInt("/stageplayer/song", 200));
+        sendMem(stage::OscRemoteServer::buildOscMessageNoArg("/stageplayer/song/200"));
+        sendMem(stage::OscRemoteServer::buildOscMessageInt("/stageplayer/song/id", 200));
+        sendMem(stage::OscRemoteServer::buildOscMessageString("/stageplayer/song", "Existiert Nicht"));
+
+        const bool songRouteOk =
+            selFolders.size() == 5
+            && selFolders[0] == "9 to 5"
+            && selFolders[1] == "Highway To Hell"
+            && selFolders[2] == stage::utf8("1000 Träume weit")
+            && selFolders[3] == "1999"
+            && selFolders[4] == "9 to 5"
+            && selIds.size() == 3
+            && selIds[0] == 200 && selIds[1] == 200 && selIds[2] == 200
+            && notFoundHits.size() == 1 && notFoundHits[0] == "Existiert Nicht";
+        expectTrue(songRouteOk, "OscRemoteServer routet Songs per Name (inkl. '1999'/UTF-8) & ID und meldet unbekannte Songs");
+
+        // Transport (Start/Stopp, Havarie, Release-Filter, Prellschutz, next/prev ignoriert)
+        sendMem(stage::OscRemoteServer::buildOscMessageNoArg("/stageplayer/startstop"));
+        sendMem(stage::OscRemoteServer::buildOscMessageInt("/stageplayer/startstop", 1));
+        sendMem(stage::OscRemoteServer::buildOscMessageFloat("/stageplayer/startstop", 1.0f));
+        sendMem(stage::OscRemoteServer::buildOscMessageInt("/stageplayer/startstop", 0));      // Release -> ignoriert
+        sendMem(stage::OscRemoteServer::buildOscMessageFloat("/stageplayer/startstop", 0.0f));   // Release -> ignoriert
+
+        sendMem(stage::OscRemoteServer::buildOscMessageInt("/stageplayer/havarie", 0));          // Release -> ignoriert
+        sendMem(stage::OscRemoteServer::buildOscMessageNoArg("/stageplayer/havarie"));           // t=1000 -> Hit 1
+        oscSrv.setTestClockMs(1100.0);
+        sendMem(stage::OscRemoteServer::buildOscMessageNoArg("/stageplayer/havarie/mute"));      // t=1100 -> Prellschutz!
+        oscSrv.setTestClockMs(1300.0);
+        sendMem(stage::OscRemoteServer::buildOscMessageInt("/stageplayer/havarie", 1));          // t=1300 -> Hit 2
+
+        oscSrv.clearLog();
+        sendMem(stage::OscRemoteServer::buildOscMessageNoArg("/stageplayer/next"));
+        sendMem(stage::OscRemoteServer::buildOscMessageNoArg("/stageplayer/prev"));
+        const auto nextPrevLog = oscSrv.getRecentLog();
+        const bool nextPrevIgnored = (nextPrevLog.size() == 2)
+                                  && !nextPrevLog[0].matchedAction
+                                  && !nextPrevLog[1].matchedAction;
+
+        expectTrue(startStopHits == 3 && havarieHits == 2 && nextPrevIgnored,
+                   "OscRemoteServer: startstop/havarie inkl. Release-Filter & 250ms-Prellschutz; next/prev werden ignoriert");
+
+        // allowTransport == false
+        oscCfg.allowTransport = false;
+        oscSrv.applyConfig(oscCfg);
+        oscSrv.setTestClockMs(2000.0);
+        sendMem(stage::OscRemoteServer::buildOscMessageNoArg("/stageplayer/startstop"));
+        sendMem(stage::OscRemoteServer::buildOscMessageNoArg("/stageplayer/havarie"));
+        expectTrue(startStopHits == 3 && havarieHits == 2,
+                   "OscRemoteServer blockiert Transport-Befehle bei allowTransport=false");
+
+        // Dry-Run-Modus
+        oscCfg.allowTransport = true;
+        oscSrv.applyConfig(oscCfg);
+        oscSrv.setDryRunMonitorMode(true);
+        oscSrv.clearLog();
+        oscSrv.setTestClockMs(3000.0);
+        sendMem(stage::OscRemoteServer::buildOscMessageString("/stageplayer/song", "9 to 5"));
+        sendMem(stage::OscRemoteServer::buildOscMessageNoArg("/stageplayer/startstop"));
+        const auto dryLog = oscSrv.getRecentLog();
+        expectTrue(selFolders.size() == 5 && startStopHits == 3
+                   && dryLog.size() == 2 && dryLog[0].dryRunBlocked && dryLog[1].dryRunBlocked,
+                   "OscRemoteServer Dry-Run blockiert alle Aktions-Callbacks und protokolliert [dryRunBlocked]");
+        oscSrv.setDryRunMonitorMode(false);
+
+        // OSC #bundle mit 2 Nachrichten
+        {
+            const auto msg1 = stage::OscRemoteServer::buildOscMessageString("/stageplayer/song", "9 to 5");
+            const auto msg2 = stage::OscRemoteServer::buildOscMessageNoArg("/stageplayer/startstop");
+            juce::MemoryBlock bundle;
+            bundle.append("#bundle\0", 8);
+            const uint64_t timetag = 0;
+            bundle.append(&timetag, 8);
+            const uint32_t s1Be = juce::ByteOrder::swapIfLittleEndian(static_cast<uint32_t>(msg1.getSize()));
+            bundle.append(&s1Be, 4);
+            bundle.append(msg1.getData(), msg1.getSize());
+            const uint32_t s2Be = juce::ByteOrder::swapIfLittleEndian(static_cast<uint32_t>(msg2.getSize()));
+            bundle.append(&s2Be, 4);
+            bundle.append(msg2.getData(), msg2.getSize());
+
+            sendMem(bundle);
+            expectTrue(selFolders.size() == 6 && selFolders.back() == "9 to 5" && startStopHits == 4,
+                       "OscRemoteServer entpackt OSC #bundle-Pakete korrekt");
+        }
+
+        // Echter UDP-Loopback-Test
+        {
+            stage::OscRemoteServer udpSrv(oscLib);
+            udpSrv.setDispatchOnMessageThread(false);
+            juce::String udpFolder;
+            std::atomic<bool> gotUdp { false };
+            udpSrv.onRequestSelectSongByFolder = [&](const juce::String& f)
+            {
+                udpFolder = f;
+                gotUdp.store(true, std::memory_order_release);
+            };
+
+            stage::OscRemoteConfig udpCfg;
+            udpCfg.enabled = true;
+            udpCfg.listenPort = 19042;
+            udpCfg.allowTransport = true;
+            udpSrv.applyConfig(udpCfg);
+
+            const bool listening = udpSrv.getStatus().listening;
+            bool sent = false;
+            if (listening)
+            {
+                const auto pkt = stage::OscRemoteServer::buildOscMessageString("/stageplayer/song", "9 to 5");
+                sent = stage::OscRemoteServer::sendRawPacket("127.0.0.1", 19042, pkt);
+                for (int i = 0; i < 50 && !gotUdp.load(std::memory_order_acquire); ++i)
+                    juce::Thread::sleep(10);
+            }
+            udpSrv.stop();
+            expectTrue(listening && sent && gotUdp.load(std::memory_order_acquire) && udpFolder == "9 to 5",
+                       "OscRemoteServer empfängt echtes UDP-Loopback-Paket (Port 19042)");
+        }
+
+        // Benannter Sender-IP-Filter (Wolfi / Jörg / Unbekannt / Loopback / Live-Filterwechsel)
+        {
+            stage::OscRemoteServer filtSrv(oscLib);
+            filtSrv.setDispatchOnMessageThread(false);
+            filtSrv.setNetworkThreadEnabledForTest(false);
+
+            int fSongHits = 0;
+            int fStartHits = 0;
+            int fNotFoundHits = 0;
+            filtSrv.onRequestSelectSongByFolder = [&](const juce::String&) { ++fSongHits; };
+            filtSrv.onRequestStartStopToggle = [&](const juce::String&) { ++fStartHits; };
+            filtSrv.onSongNotFound = [&](const juce::String&, const juce::String&) { ++fNotFoundHits; };
+
+            stage::OscRemoteConfig fCfg;
+            fCfg.enabled = true;
+            fCfg.listenPort = 9000;
+            fCfg.allowTransport = true;
+            fCfg.allowedSenders = {
+                { "Wolfi", "192.168.0.51" },
+                { stage::utf8("Jörg"), "192.168.0.52" }
+            };
+            fCfg.ipFilterEnabled = true;
+            fCfg.activeSenderFilterIp = "192.168.0.51";
+            filtSrv.applyConfig(fCfg);
+
+            auto sendFrom = [&](const juce::String& ip, const juce::MemoryBlock& mb)
+            {
+                filtSrv.processIncomingPacketForTest(mb.getData(), static_cast<int>(mb.getSize()), ip);
+            };
+            const auto songPkt = stage::OscRemoteServer::buildOscMessageString("/stageplayer/song", "9 to 5");
+            const auto startPkt = stage::OscRemoteServer::buildOscMessageNoArg("/stageplayer/startstop");
+            const auto missPkt = stage::OscRemoteServer::buildOscMessageString("/stageplayer/song", "Gibts Nicht");
+
+            sendFrom("192.168.0.51", songPkt);          // Wolfi -> erlaubt
+            sendFrom("::ffff:192.168.0.51", startPkt);  // IPv4-mapped Wolfi -> erlaubt
+            sendFrom("127.0.0.1", songPkt);             // Loopback -> immer erlaubt
+            sendFrom("192.168.0.52", songPkt);          // Jörg -> blockiert
+            sendFrom("192.168.0.99", missPkt);          // Unbekannt -> blockiert (kein onSongNotFound!)
+
+            const auto log1 = filtSrv.getRecentLog();
+            const bool onlyWolfiOk =
+                fSongHits == 2 && fStartHits == 1 && fNotFoundHits == 0
+                && log1.size() == 5
+                && log1[3].filteredOut && log1[3].senderName == stage::utf8("Jörg")
+                && log1[4].filteredOut && log1[4].senderName.isEmpty()
+                && filtSrv.getStatus().lastExternalSenderIp == "192.168.0.99"
+                && filtSrv.resolveSenderDisplayName("192.168.0.51") == "Wolfi"
+                && filtSrv.resolveSenderDisplayName("192.168.0.99") == "192.168.0.99"
+                && stage::OscRemoteServer::buildFilterSummary(fCfg) == "Nur Wolfi";
+
+            // Umschalten auf "Nur Jörg" (z. B. Brautentführung)
+            fCfg.activeSenderFilterIp = "192.168.0.52";
+            filtSrv.applyConfig(fCfg);
+            sendFrom("192.168.0.51", songPkt); // Wolfi -> jetzt blockiert
+            sendFrom("192.168.0.52", songPkt); // Jörg -> jetzt erlaubt
+            const bool onlyJoergOk =
+                fSongHits == 3
+                && stage::OscRemoteServer::buildFilterSummary(fCfg) == stage::utf8("Nur Jörg");
+
+            // Modus "Alle eingetragenen Geräte"
+            fCfg.activeSenderFilterIp.clear();
+            filtSrv.applyConfig(fCfg);
+            sendFrom("192.168.0.51", songPkt); // erlaubt
+            sendFrom("192.168.0.52", songPkt); // erlaubt
+            sendFrom("192.168.0.99", songPkt); // blockiert
+            const bool whitelistOk =
+                fSongHits == 5
+                && stage::OscRemoteServer::buildFilterSummary(fCfg) == "Eingetragene (2)";
+
+            // Filter aus
+            fCfg.ipFilterEnabled = false;
+            filtSrv.applyConfig(fCfg);
+            sendFrom("192.168.0.99", songPkt); // erlaubt
+            const bool allOk =
+                fSongHits == 6
+                && stage::OscRemoteServer::buildFilterSummary(fCfg) == "Alle";
+
+            expectTrue(onlyWolfiOk && onlyJoergOk && whitelistOk && allOk,
+                       "OscRemoteServer Sender-IP-Filter (Nur Wolfi, Nur Jörg, Whitelist, Filter aus, IPv4-mapped & Loopback)");
+        }
+
+        // Live-Filterwechsel ohne Socket-Abbruch auf Port 19042
+        {
+            stage::OscRemoteServer liveSrv(oscLib);
+            liveSrv.setDispatchOnMessageThread(false);
+            std::atomic<int> rxHits { 0 };
+            liveSrv.onRequestSelectSongByFolder = [&](const juce::String&)
+            {
+                rxHits.fetch_add(1, std::memory_order_release);
+            };
+
+            stage::OscRemoteConfig lCfg;
+            lCfg.enabled = true;
+            lCfg.listenPort = 19042;
+            lCfg.allowedSenders = { { "Wolfi", "192.168.0.51" } };
+            lCfg.ipFilterEnabled = false;
+            liveSrv.applyConfig(lCfg);
+            const bool up1 = liveSrv.getStatus().listening;
+
+            // Nur Filter ändern -> Socket muss ohne Unterbrechung weiter lauschen
+            lCfg.ipFilterEnabled = true;
+            lCfg.activeSenderFilterIp = "192.168.0.51";
+            liveSrv.applyConfig(lCfg);
+            const bool up2 = liveSrv.getStatus().listening
+                          && liveSrv.getStatus().activeFilterSummary == "Nur Wolfi";
+
+            bool sentAfter = false;
+            if (up2)
+            {
+                const auto pkt = stage::OscRemoteServer::buildOscMessageString("/stageplayer/song", "9 to 5");
+                sentAfter = stage::OscRemoteServer::sendRawPacket("127.0.0.1", 19042, pkt);
+                for (int i = 0; i < 50 && rxHits.load(std::memory_order_acquire) < 1; ++i)
+                    juce::Thread::sleep(10);
+            }
+            liveSrv.stop();
+            expectTrue(up1 && up2 && sentAfter && rxHits.load(std::memory_order_acquire) == 1,
+                       "OscRemoteServer wechselt Sender-IP-Filter live ohne Socket-Abbruch");
+        }
+
+        // AppConfig-Roundtrip für oscRemote (inkl. benanntem Sender-IP-Filter)
+        {
+            const auto oscCfgFile = tempRoot.getChildFile("osc_remote_config.json");
+            stage::AppConfig saveCfg(oscCfgFile);
+            saveCfg.data.oscRemote.enabled = true;
+            saveCfg.data.oscRemote.listenPort = 9123;
+            saveCfg.data.oscRemote.allowTransport = false;
+            saveCfg.data.oscRemote.targetActivePlaylist = true;
+            saveCfg.data.oscRemote.ipFilterEnabled = true;
+            saveCfg.data.oscRemote.activeSenderFilterIp = "192.168.0.51";
+            saveCfg.data.oscRemote.allowedSenders = {
+                { "Wolfi", "192.168.0.51" },
+                { stage::utf8("Jörg"), "192.168.0.52" }
+            };
+            const bool saved = saveCfg.save();
+
+            stage::AppConfig loadCfg(oscCfgFile);
+            const bool loaded = loadCfg.load();
+            expectTrue(saved && loaded
+                       && loadCfg.data.oscRemote.enabled
+                       && loadCfg.data.oscRemote.listenPort == 9123
+                       && !loadCfg.data.oscRemote.allowTransport
+                       && loadCfg.data.oscRemote.targetActivePlaylist
+                       && loadCfg.data.oscRemote.ipFilterEnabled
+                       && loadCfg.data.oscRemote.activeSenderFilterIp == "192.168.0.51"
+                       && loadCfg.data.oscRemote.allowedSenders.size() == 2
+                       && loadCfg.data.oscRemote.allowedSenders[0].name == "Wolfi"
+                       && loadCfg.data.oscRemote.allowedSenders[0].ipAddress == "192.168.0.51"
+                       && loadCfg.data.oscRemote.allowedSenders[1].name == stage::utf8("Jörg")
+                       && loadCfg.data.oscRemote.allowedSenders[1].ipAddress == "192.168.0.52",
+                       "AppConfig speichert und lädt oscRemote inkl. benanntem Sender-IP-Filter korrekt");
+        }
     }
 
     tempRoot.deleteRecursively();

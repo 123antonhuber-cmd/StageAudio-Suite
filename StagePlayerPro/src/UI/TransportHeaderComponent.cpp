@@ -568,6 +568,8 @@ void TransportHeaderComponent::paint(juce::Graphics& g)
             armText = utf8("STOPP BESTÄTIGEN – NOCHMAL KLICKEN (");
         else if (cachedStopArmSource == 2)
             armText = utf8("TASTATUR-STOPP BEREIT – NOCHMAL DRÜCKEN (");
+        else if (cachedStopArmSource == 3)
+            armText = utf8("OSC-STOPP BEREIT – NOCHMAL TRIGGERN (");
         g.drawText(armText + juce::String(cachedStopArmRemainingSec, 1) + " s)",
                    armRect.reduced(8.0f, 0.0f), juce::Justification::centredLeft, true);
     }

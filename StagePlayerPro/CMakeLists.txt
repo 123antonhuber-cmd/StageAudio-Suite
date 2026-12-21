@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(StagePlayerPro VERSION 2.2.0 LANGUAGES C CXX)
+project(StagePlayerPro VERSION 2.3.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -66,6 +66,8 @@ set(STAGEPLAYER_ENGINE_SOURCES
     src/Library/ShowIntegrityChecker.cpp
     src/Midi/MidiRemoteController.h
     src/Midi/MidiRemoteController.cpp
+    src/Network/OscRemoteServer.h
+    src/Network/OscRemoteServer.cpp
     src/Network/RedundancySyncManager.h
     src/Network/RedundancySyncManager.cpp
     src/Network/WingOscClient.h
@@ -108,6 +110,8 @@ set(STAGEPLAYER_UI_SOURCES
     src/UI/WebRemoteDialog.cpp
     src/UI/StageLightDialog.h
     src/UI/StageLightDialog.cpp
+    src/UI/OscRemoteDialog.h
+    src/UI/OscRemoteDialog.cpp
     src/UI/WingOscDialog.h
     src/UI/WingOscDialog.cpp
     src/UI/ShowCheckDialog.h

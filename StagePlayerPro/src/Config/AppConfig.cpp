@@ -824,6 +824,21 @@ void AppConfig::writeHardwareProperties(juce::DynamicObject& root) const
 
     root.setProperty("webServerPort",             data.webServerPort);
     root.setProperty("webServerEnabled",          data.webServerEnabled);
+    root.setProperty("oscRemoteEnabled",              data.oscRemote.enabled);
+    root.setProperty("oscRemotePort",                 data.oscRemote.listenPort);
+    root.setProperty("oscRemoteAllowTransport",       data.oscRemote.allowTransport);
+    root.setProperty("oscRemoteTargetActivePlaylist", data.oscRemote.targetActivePlaylist);
+    root.setProperty("oscRemoteIpFilterEnabled",      data.oscRemote.ipFilterEnabled);
+    root.setProperty("oscRemoteActiveSenderIp",       data.oscRemote.activeSenderFilterIp);
+    juce::Array<juce::var> oscSendersArr;
+    for (const auto& sender : data.oscRemote.allowedSenders)
+    {
+        juce::DynamicObject::Ptr sObj = new juce::DynamicObject();
+        sObj->setProperty("name", sender.name);
+        sObj->setProperty("ip",   sender.ipAddress);
+        oscSendersArr.add(juce::var(sObj.get()));
+    }
+    root.setProperty("oscRemoteAllowedSenders",       oscSendersArr);
     root.setProperty("stageLightEnabled",         data.stageLightEnabled);
     root.setProperty("stageLightAutoStart",       data.stageLightAutoStart);
     root.setProperty("stageRecBridgeEnabled",     data.stageRecBridgeEnabled);
@@ -974,6 +989,33 @@ void AppConfig::readHardwareProperties(const juce::DynamicObject& obj, int saved
         data.webServerPort = juce::jlimit(1024, 65535, static_cast<int>(obj.getProperty("webServerPort")));
     if (obj.hasProperty("webServerEnabled"))
         data.webServerEnabled = static_cast<bool>(obj.getProperty("webServerEnabled"));
+    if (obj.hasProperty("oscRemoteEnabled"))
+        data.oscRemote.enabled = static_cast<bool>(obj.getProperty("oscRemoteEnabled"));
+    if (obj.hasProperty("oscRemotePort"))
+        data.oscRemote.listenPort = juce::jlimit(1024, 65535, static_cast<int>(obj.getProperty("oscRemotePort")));
+    if (obj.hasProperty("oscRemoteAllowTransport"))
+        data.oscRemote.allowTransport = static_cast<bool>(obj.getProperty("oscRemoteAllowTransport"));
+    if (obj.hasProperty("oscRemoteTargetActivePlaylist"))
+        data.oscRemote.targetActivePlaylist = static_cast<bool>(obj.getProperty("oscRemoteTargetActivePlaylist"));
+    if (obj.hasProperty("oscRemoteIpFilterEnabled"))
+        data.oscRemote.ipFilterEnabled = static_cast<bool>(obj.getProperty("oscRemoteIpFilterEnabled"));
+    if (obj.hasProperty("oscRemoteActiveSenderIp"))
+        data.oscRemote.activeSenderFilterIp = OscRemoteServer::normalizeIpAddress(obj.getProperty("oscRemoteActiveSenderIp").toString());
+    if (const auto* oscSendersArr = obj.getProperty("oscRemoteAllowedSenders").getArray())
+    {
+        data.oscRemote.allowedSenders.clear();
+        for (const auto& sv : *oscSendersArr)
+        {
+            if (const auto* sObj = sv.getDynamicObject())
+            {
+                OscAllowedSender entry;
+                entry.name = sObj->getProperty("name").toString().trim();
+                entry.ipAddress = OscRemoteServer::normalizeIpAddress(sObj->getProperty("ip").toString());
+                if (entry.name.isNotEmpty() || entry.ipAddress.isNotEmpty())
+                    data.oscRemote.allowedSenders.push_back(std::move(entry));
+            }
+        }
+    }
     if (obj.hasProperty("stageLightEnabled"))
         data.stageLightEnabled = static_cast<bool>(obj.getProperty("stageLightEnabled"));
     if (obj.hasProperty("stageLightAutoStart"))

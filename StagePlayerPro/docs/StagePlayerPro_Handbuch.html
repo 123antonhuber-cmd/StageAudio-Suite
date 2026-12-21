@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>StagePlayer Pro v2.0.0 — Referenz-Handbuch | StageAudio Suite</title>
+<title>StagePlayer Pro v2.3.0 — Referenz-Handbuch | StageAudio Suite</title>
 <style>
 :root {
   --bg: #0b0f17;
@@ -625,7 +625,7 @@ mark.hl {
     <button class="btn menu-btn" id="menuBtn" type="button" aria-label="Inhaltsverzeichnis öffnen">☰ Inhalt</button>
     <span class="brand-suite">StageAudio Suite</span>
     <span class="brand-title">StagePlayer Pro — Handbuch</span>
-    <span class="brand-ver">v2.0.0</span>
+    <span class="brand-ver">v2.3.0</span>
   </div>
   <div class="toolbar-actions">
     <button class="btn" id="toggleDetailsBtn" type="button">Alle Details öffnen</button>
@@ -647,7 +647,7 @@ mark.hl {
       <li><a class="toc-link" href="#kap3">3. Benutzeroberfläche &amp; Setup-Menü</a></li>
       <li><a class="toc-link" href="#kap4">4. Audio- &amp; MIDI-Engine</a></li>
       <li><a class="toc-link" href="#kap5">5. Bibliothek, Playlists &amp; Bühnen-Schutz</a></li>
-      <li><a class="toc-link" href="#kap6">6. MIDI-Steuerung &amp; BandHelper</a></li>
+      <li><a class="toc-link" href="#kap6">6. MIDI- &amp; OSC-Steuerung (BandHelper)</a></li>
       <li><a class="toc-link" href="#kap7">7. Timeline, Beats &amp; StageLight-Bridge</a></li>
       <li><a class="toc-link" href="#kap8">8. Behringer WING Rack (Direct OSC)</a></li>
       <li><a class="toc-link" href="#kap9">9. Tablet-/Handy Web-Remote (:8080)</a></li>
@@ -661,11 +661,12 @@ mark.hl {
   <main class="content-wrap">
     <div class="content">
       <div class="hero">
-        <h1>StagePlayer Pro v2.0.0 — Band- &amp; Techniker-Handbuch</h1>
-        <p>Vollständige Referenz für unseren Multi-Track-Audio-, MIDI-, Licht- und Behringer-WING-Live-Player auf Windows. Enthält alle Dialoge, Shortcuts, Ports, Dateiformate sowie die komplette WING-OSC-Einrichtungsanleitung.</p>
+        <h1>StagePlayer Pro v2.3.0 — Band- &amp; Techniker-Handbuch</h1>
+        <p>Vollständige Referenz für unseren Multi-Track-Audio-, MIDI-, OSC-, Licht- und Behringer-WING-Live-Player für Windows, Linux und macOS. Enthält alle Dialoge, Shortcuts, Ports, Dateiformate sowie die komplette BandHelper-OSC- und WING-Einrichtungsanleitung.</p>
         <div class="meta-pills">
-          <span class="pill pill-amber">StagePlayer Pro v2.0.0</span>
+          <span class="pill pill-amber">StagePlayer Pro v2.3.0</span>
           <span class="pill pill-cyan">ASIO / WASAPI · 24 Audio / 12 MIDI</span>
+          <span class="pill pill-cyan">BandHelper OSC :9000</span>
           <span class="pill pill-green">StageLight WS :8090</span>
           <span class="pill pill-amber">Behringer WING OSC :2223</span>
           <span class="pill pill-cyan">Web-Remote :8080 · Redundanz :45454</span>
@@ -680,9 +681,11 @@ mark.hl {
         <div class="callout callout-info">
           <div class="callout-title">Abgrenzung in unserer StageAudio Suite</div>
           <ul>
-            <li><strong>StagePlayer Pro (v2.0.0):</strong> Haupt-Showplayer auf dem Live-PC (Audio-Mehrspur, MIDI, Timeline, Licht-Cues, WING-OSC, Web-Remote, Master/Backup-Redundanz).</li>
+            <li><strong>StagePlayer Pro (v2.3.0):</strong> Haupt-Showplayer auf dem Live-PC (Audio-Mehrspur, MIDI, BandHelper-OSC, Timeline, Licht-Cues, WING-OSC inkl. Mikrofon Ansage-Boost, StageRec ASIO-Tap, Web-Remote, Master/Backup-Redundanz).</li>
+            <li><strong>StageRec (v1.0.0):</strong> Konfliktfreier 27-Kanal Multitrack-Recorder &amp; Virtual Soundcheck Player (empfängt den ASIO-Tap direkt von StagePlayer Pro via Shared Memory).</li>
             <li><strong>StageLight (v1.0.0):</strong> System-Tray DMX-Lichtcontroller am FX5 USB-DMX auf Port <code>8090</code> (empfängt Transport, Beat-Sync &amp; Szenen von StagePlayer Pro).</li>
             <li><strong>StageSync (v1.0.0):</strong> 3-2-1-Synchronisation unserer Songs, Show-Bibliothek, <code>beats.json</code>/<code>lights.json</code>/<code>wing.json</code> und StageLight-Configs auf Backup-PC, USB-SSD und Cloud.</li>
+            <li><strong>WaveDeck (v1.1.0):</strong> Pausen- &amp; Zuspiel-Mediaplayer mit direkter StageLight-Bridge (<code>:8090</code>) für synchrone <code>PAUSE ENDE</code> / <code>SET ENDE</code>-Übergänge.</li>
           </ul>
         </div>
 
@@ -692,7 +695,7 @@ mark.hl {
             <!-- Inputs left -->
             <rect x="18" y="34" width="175" height="64" rx="8" fill="#1a2333" stroke="#38bdf8" stroke-width="1.6"/>
             <text x="105" y="60" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">BandHelper / iPad</text>
-            <text x="105" y="80" text-anchor="middle" fill="#94a3b8" font-size="11">MSB CC#0 · LSB CC#32 · PC</text>
+            <text x="105" y="80" text-anchor="middle" fill="#94a3b8" font-size="11">MIDI (Bank+PC) · OSC :9000</text>
 
             <rect x="18" y="128" width="175" height="64" rx="8" fill="#1a2333" stroke="#38bdf8" stroke-width="1.6"/>
             <text x="105" y="154" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">Drums / MIDI-Pads</text>
@@ -705,7 +708,7 @@ mark.hl {
 
             <!-- Center StagePlayer Pro -->
             <rect x="275" y="42" width="320" height="252" rx="12" fill="#131a26" stroke="#f59e0b" stroke-width="2.4"/>
-            <text x="435" y="72" text-anchor="middle" fill="#f59e0b" font-size="17" font-weight="800">STAGEPLAYER PRO v2.0.0</text>
+            <text x="435" y="72" text-anchor="middle" fill="#f59e0b" font-size="17" font-weight="800">STAGEPLAYER PRO v2.3.0</text>
             <text x="435" y="92" text-anchor="middle" fill="#94a3b8" font-size="11.5">Haupt-PC (Master) · Echtzeit-Audio + Timeline</text>
 
             <rect x="297" y="110" width="276" height="40" rx="6" fill="#1a2333" stroke="#253248"/>
@@ -730,7 +733,7 @@ mark.hl {
             <rect x="680" y="178" width="222" height="68" rx="8" fill="#1a2333" stroke="#a78bfa" stroke-width="1.6"/>
             <text x="791" y="203" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">Behringer WING Rack</text>
             <text x="791" y="221" text-anchor="middle" fill="#a78bfa" font-size="11">UDP OSC 2223 · Discovery 2222</text>
-            <text x="791" y="236" text-anchor="middle" fill="#94a3b8" font-size="10.5">Delay · MG1/2 · +4 dB Bus 14+15</text>
+            <text x="791" y="236" text-anchor="middle" fill="#94a3b8" font-size="10.5">Delay · MG1/2 · +4 dB · Mic-Boost</text>
 
             <rect x="680" y="260" width="222" height="60" rx="8" fill="#1a2333" stroke="#f59e0b" stroke-width="1.6"/>
             <text x="791" y="284" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">Backup-PC / Switcher</text>
@@ -756,9 +759,10 @@ mark.hl {
 
         <h3>Installation &amp; Windows SmartScreen</h3>
         <ul>
-          <li><strong>Windows-Installer (empfohlen):</strong> <code>StagePlayerPro_Setup_v2.0.0.exe</code> ausführen (x64, Inno Setup, erfordert keine zwingenden Admin-Rechte dank <code>PrivilegesRequired=lowest</code>). Standard-Zielpfad: <code>%LOCALAPPDATA%\Programs\StageAudio\StagePlayerPro</code> bzw. <code>C:\Program Files\StageAudio\StagePlayerPro</code>. Startmenü-Gruppe: <code>StageAudio\StagePlayer Pro</code> (inkl. Link auf Handbuch, Schnellstart und WING-PDF).</li>
+          <li><strong>Windows-Installer (empfohlen):</strong> <code>StagePlayerPro_Setup_v2.3.0.exe</code> ausführen (x64, Inno Setup, erfordert keine zwingenden Admin-Rechte dank <code>PrivilegesRequired=lowest</code>). Standard-Zielpfad: <code>%LOCALAPPDATA%\Programs\StageAudio\StagePlayerPro</code> bzw. <code>C:\Program Files\StageAudio\StagePlayerPro</code>. Startmenü-Gruppe: <code>StageAudio\StagePlayer Pro</code> (inkl. Link auf Handbuch, Schnellstart und WING-PDF).</li>
           <li><strong>SmartScreen-Hinweis:</strong> Da die Band-Pakete nicht kostenpflichtig code-signiert sind, erscheint beim ersten Start evtl. <em>„Der Computer wurde durch Windows geschützt / Unbekannter Herausgeber“</em> → auf <strong>Weitere Informationen</strong> → <strong>Trotzdem ausführen</strong> klicken.</li>
-          <li><strong>Portable-Version:</strong> <code>StagePlayerPro_v2.0.0_Windows_Portable.zip</code> entpacken und <code>StagePlayerPro.exe</code> direkt starten.</li>
+          <li><strong>Portable-Version:</strong> <code>StagePlayerPro_v2.3.0_Windows_Portable.zip</code> entpacken und <code>StagePlayerPro.exe</code> direkt starten.</li>
+          <li><strong>Linux &amp; macOS:</strong> StagePlayer Pro läuft zusätzlich nativ auf Linux (<code>ALSA</code>/<code>JACK</code>, POSIX Shared-Memory, <code>.tar.gz</code>-Archiv) und macOS (<code>StagePlayerPro.app</code> im <code>.zip</code>-Bundle / <code>scripts/build_macos.sh</code>).</li>
           <li><strong>Einzelinstanz-Sperre:</strong> StagePlayer Pro erlaubt immer nur <strong>eine</strong> laufende Instanz gleichzeitig.</li>
         </ul>
 
@@ -778,7 +782,7 @@ mark.hl {
               <tr>
                 <td><code>%APPDATA%\StagePlayerPro\</code></td>
                 <td><code>config.json</code><br><code>config.bak.json</code></td>
-                <td><strong>Lokale Hardware-Config (v4):</strong> Audio-Interface, Samplerate, Puffer, Kanal-Routing, MIDI-Ports, StageLight-Host/Port/Vorlauf, WING-IP/Port/Slot, Web-Remote-Port, Redundanz-Rolle, Laufzeit-Optionen, Zoom &amp; Theme.</td>
+                <td><strong>Lokale Hardware-Config (v4):</strong> Audio-Interface, Samplerate, Puffer, Kanal-Routing, MIDI-Ports, <code>oscRemote</code> (Port, Transport, benannte Sender-IPs/Filter), StageLight-Host/Port/Vorlauf, WING-IP/Port/Slot &amp; <code>wingMicBoost*</code>, <code>stageRecBridgeEnabled</code>, Web-Remote-Port, Redundanz-Rolle, Laufzeit-Optionen, Zoom &amp; Theme.</td>
               </tr>
               <tr>
                 <td><code>&lt;Songs-Hauptordner&gt;\</code><br><small>(Standard: <code>C:\Daten\Live System\Stageplayer\Songs</code>)</small></td>
@@ -898,37 +902,39 @@ mark.hl {
         <h3>Header-Leiste, Warnbanner &amp; Diagnose-Footer</h3>
         <ul>
           <li><strong>Status-Pills:</strong> Audio-Treiber/Gerät/Samplerate/Puffergröße (grün = aktiv, rot = inaktiv) und <code>MIDI-IN</code> (leuchtet cyan bei eingehendem MIDI).</li>
-          <li><strong>Rechte Header-Buttons:</strong> <code>Live-Lock</code> (bernsteinfarben <code>Live-Lock: EIN</code> wenn aktiv), <code>Show-Check</code> (<code>OK</code> / <code>Warn.</code> / <code>Fehler</code>), <code>Web-Remote</code> (zeigt verbundene Tablets oder IP:Port) und <code>Setup ▾</code>.</li>
+          <li><strong>Rechte Header-Buttons:</strong> <code>Profil: ...</code> (Hardware-Profil-Schnellwechsel), <strong>WING Mic-Boost-Button</strong> (<code>MIC: AUS</code> / <code>MIC NORMAL</code> / <code>ANSAGE +X.X dB</code> / <code>MIC: WING-FEHLER!</code> — Linksklick schaltet auch im <code>Live-Lock</code> sofort um; Rechtsklick öffnet <em>Automatik</em>, <em>Status Reset ohne Fader-Bewegung</em> &amp; <em>WING Einstellungen</em>), <code>Live-Lock</code> (bernsteinfarben <code>Live-Lock: EIN</code> wenn aktiv), <code>Show-Check</code> (<code>OK</code> / <code>Warn.</code> / <code>Fehler</code>), <code>Web-Remote</code> (zeigt verbundene Tablets oder IP:Port) und <code>Setup ▾</code>.</li>
           <li><strong>Optionale Banner:</strong> Bei aktiver Redundanz erscheint ein Statusband inkl. Schnell-Button (<code>JETZT ÜBERNEHMEN</code> / <code>Zurück in Standby</code> / <code>Master wieder aktivieren</code>). Bei abgetrenntem Audio- oder MIDI-Gerät warnt der Watchdog per Banner inkl. <code>Jetzt prüfen</code>.</li>
           <li><strong>Footer-Pills (rechts unten):</strong> <code>CPU &lt;n&gt;%</code>, <code>XRUN: &lt;n&gt;</code>, <code>LIM</code> / <code>LIM AUS</code> / <code>CLIP</code> und <code>GUARD</code> / <code>SLEEP!</code>. Ein <strong>Linksklick</strong> öffnet direkt das Blackbox- &amp; Diagnosefenster, ein <strong>Rechtsklick</strong> setzt XRun- und Clip-Zähler auf 0 zurück.</li>
         </ul>
 
-        <h3>Vollständige Übersicht: Menü <code>Setup ▾</code></h3>
+        <h3>Vollständige Übersicht: Kategorisiertes Menü <code>Setup ▾</code></h3>
         <div class="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>Menüpunkt</th>
+                <th>Kategorie / Menüpunkt</th>
                 <th>Funktion</th>
                 <th>Im Live-Lock</th>
               </tr>
             </thead>
             <tbody>
-              <tr><td><code>Audio-Interface &amp; Ausgänge...</code></td><td>ASIO/WASAPI-Gerät, Samplerate, Puffergröße und Hardware-Ausgänge wählen</td><td><span class="pill pill-red">Gesperrt</span></td></tr>
+              <tr><td><strong>Audio &amp; Hardware ▸</strong><br><code>Audio-Interface &amp; Ausgänge...</code></td><td>ASIO/WASAPI-Gerät, Samplerate, Puffergröße und Hardware-Ausgänge wählen</td><td><span class="pill pill-red">Gesperrt</span></td></tr>
               <tr><td><code>Hardware-Profile (WING / XR18)...</code></td><td>Komplette Hardware-Presets speichern, per 1 Klick wechseln &amp; vor Überschreiben schützen</td><td><span class="pill pill-red">Gesperrt</span></td></tr>
+              <tr><td><code>StageRec Audio-Bridge (ASIO-Tap 1–48) aktiv</code></td><td>Spiegelt bis zu 48 Eingangskanäle per Shared Memory latenzfrei an StageRec</td><td><span class="pill pill-red">Gesperrt</span></td></tr>
+              <tr><td><strong>Fernsteuerung (MIDI / OSC) ▸</strong><br><small>(zeigt im Titel live <code>[UDP 9000]</code> bzw. aktiven Filter)</small><br><code>OSC-Fernsteuerung (BandHelper)...</code></td><td>UDP-OSC-Port, Transport-Freigabe, 4 Sender-IP-Slots, Dry-Run, Selbsttest &amp; Live OSC-In Monitor</td><td><span class="pill pill-green">Frei</span></td></tr>
+              <tr><td><code>OSC-Sender-Filter (&lt;Status&gt;) ▸</code></td><td>2-Klick-Schnellwechsel zwischen <code>Alle</code>, <code>Eingetragene</code> und <code>Nur &lt;Name&gt;</code> (sichtbar bei aktivem OSC &amp; hinterlegten IPs)</td><td><span class="pill pill-green">Frei</span></td></tr>
               <tr><td><code>MIDI &amp; Learn... (Schnittstellen &amp; Steuerung)</code></td><td>MIDI-Eingangsports, MIDI-Learn-Taster und BandHelper Bank+PC einstellen</td><td><span class="pill pill-red">Gesperrt</span></td></tr>
               <tr><td><code>MIDI-Übersichtsliste (Belegungen &amp; Konflikte)</code></td><td>Alle Songs, Bank+PC/IDs und Duplikat-Prüfung auf einen Blick</td><td><span class="pill pill-green">Frei</span></td></tr>
+              <tr><td><code>MIDI-Spuren &amp; MIDI-Bereich anzeigen (Optional)</code></td><td>Blendet den MIDI-Spurbereich im Mixer ein oder aus (<code>showMidiUi</code>)</td><td><span class="pill pill-green">Frei</span></td></tr>
+              <tr><td><strong>Bühnentechnik (WING / StageLight) ▸</strong><br><code>Behringer WING Rack (OSC)...</code></td><td>Auto-Discovery, FX-Slot-Scan, Delay-Notenwert, Mutegroups, +4 dB, <code>fx.mid</code> &amp; <strong>Mikrofon Ansage-Boost</strong></td><td><span class="pill pill-green">Status / Test</span></td></tr>
+              <tr><td><code>StageLight (DMX-Bridge)...</code></td><td>WebSocket-Verbindung (:8090), Latenz-Vorlauf, Autostart, Click-Analyse &amp; Repertoire-Check</td><td><span class="pill pill-green">Status / Test</span></td></tr>
+              <tr><td><strong>Sicherheit, Redundanz &amp; Diagnose ▸</strong><br><code>Redundanz, Backup-Sync &amp; RAM-Preload...</code></td><td>Master/Backup-LAN-Sync, 1-kHz-Life-Sign und RAM-Budget-Preloader</td><td><span class="pill pill-red">Gesperrt</span></td></tr>
+              <tr><td><code>Live-Lock: Leertaste (Start/Stopp) aktiv</code></td><td>Erlaubt bzw. sperrt Transport per Leertaste während aktivem Live-Lock</td><td><span class="pill pill-red">Gesperrt</span></td></tr>
               <tr><td><code>Show-Check &amp; Song-Datenbank...</code></td><td>Bibliotheks-Integritätsprüfung &amp; Bühnentest (Pilotton + MIDI-Dry-Run)</td><td><span class="pill pill-green">Frei (Test eingeschränkt)</span></td></tr>
               <tr><td><code>Bühnentest (Pilotton &amp; MIDI-In Monitor)...</code></td><td>Direktsprung in Tab 2 des Show-Checks (1-kHz-Pilotton &amp; MIDI-In-Log)</td><td><span class="pill pill-red">Gesperrt</span></td></tr>
               <tr><td><code>Show-Log &amp; Echtzeit-Diagnose (Blackbox)...</code></td><td>Energie-/Standby-Schutz, MMCSS, Limiter, Hardware-Watchdog &amp; Logs</td><td><span class="pill pill-green">Frei</span></td></tr>
-              <tr><td><code>Redundanz, Backup-Sync &amp; RAM-Preload...</code></td><td>Master/Backup-LAN-Sync, 1-kHz-Life-Sign und RAM-Budget-Preloader</td><td><span class="pill pill-red">Gesperrt</span></td></tr>
-              <tr><td><code>StageLight (DMX-Bridge)...</code></td><td>WebSocket-Verbindung (:8090), Latenz-Vorlauf, Click-Analyse &amp; Repertoire-Check</td><td><span class="pill pill-green">Status / Test</span></td></tr>
-              <tr><td><code>Behringer WING Rack (OSC)...</code></td><td>Auto-Discovery, FX-Slot-Scan, Delay-Notenwert, Mutegroups, +4 dB &amp; fx.mid</td><td><span class="pill pill-green">Status / Test</span></td></tr>
-              <tr><td><code>Live-Lock: Leertaste (Start/Stopp) aktiv</code></td><td>Erlaubt bzw. sperrt Transport per Leertaste während aktivem Live-Lock</td><td><span class="pill pill-red">Gesperrt</span></td></tr>
-              <tr><td><code>MIDI-Spuren &amp; MIDI-Bereich anzeigen (Optional)</code></td><td>Blendet den MIDI-Spurbereich im Mixer ein oder aus (<code>showMidiUi</code>)</td><td><span class="pill pill-green">Frei</span></td></tr>
-              <tr><td><code>Backup &amp; Show-Export ▸</code></td><td>Show-Daten oder Komplett-Backup exportieren/importieren, Ordner anzeigen</td><td><span class="pill pill-amber">Import gesperrt</span></td></tr>
-              <tr><td><code>UI-Skalierung (Zoom) ▸</code></td><td><code>75 %</code>, <code>85 %</code>, <code>90 %</code>, <code>100 % (Strg+0)</code>, <code>110 %</code>, <code>125 %</code></td><td><span class="pill pill-green">Frei</span></td></tr>
-              <tr><td><code>Design / Farbschema ▸</code></td><td>4 Themes: Bühne Dunkel + Helle Playlist (Standard), Kontrast-Sidebar, OLED Tiefschwarz, Studio Hell</td><td><span class="pill pill-green">Frei</span></td></tr>
+              <tr><td><strong>Backup &amp; Show-Export ▸</strong></td><td>Show-Daten oder Komplett-Backup exportieren/importieren, Ordner anzeigen</td><td><span class="pill pill-amber">Import gesperrt</span></td></tr>
+              <tr><td><strong>Ansicht &amp; Design ▸</strong><br><code>UI-Skalierung (Zoom) ▸</code> &amp; <code>Design / Farbschema ▸</code></td><td>Zoom <code>75 %–125 %</code> (<code>Strg+0</code>) und 4 Themes (Standard, Kontrast-Sidebar, OLED Tiefschwarz, Studio Hell)</td><td><span class="pill pill-green">Frei</span></td></tr>
               <tr><td><code>Handbuch öffnen...</code></td><td>Öffnet dieses HTML-Handbuch direkt im Browser (<code>docs\StagePlayerPro_Handbuch.html</code>)</td><td><span class="pill pill-green">Frei</span></td></tr>
               <tr><td><code>Über StagePlayer Pro...</code></td><td>Version, Hersteller und Build-Datum anzeigen</td><td><span class="pill pill-green">Frei</span></td></tr>
             </tbody>
@@ -979,13 +985,16 @@ mark.hl {
         <h3>Hardware-Profile (Live WING vs. Zuhause XR18)</h3>
         <div class="callout info">
           <strong>Komplette Setup-Presets mit Auto-Erkennung &amp; Schreibschutz:</strong>
-          Über die Schaltfläche <code>Profil: ...</code> oben in der Kopfleiste (oder <code>Setup ▾ → Hardware-Profile (WING / XR18)...</code>) speicherst du beliebig viele eigenständige Hardware-Profile — z. B. <em>Live – WING</em> und <em>Zuhause – XR18</em>.
+          Über die Schaltfläche <code>Profil: ...</code> oben in der Kopfleiste (oder <code>Setup ▾ → Audio &amp; Hardware → Hardware-Profile (WING / XR18)...</code>) speicherst du beliebig viele eigenständige Hardware-Profile — z. B. <em>Live – WING</em> und <em>Zuhause – XR18</em>.
           <ul>
-            <li><strong>Was umgeschaltet wird:</strong> Audio-Interface, Kanal-Routing, Fader, Mutes, MIDI-Ports/-Kanäle, MIDI-Remote-Eingänge, Life-Sign und WING-OSC-Einstellungen. Alle Show-Daten (Songs, Playlists, Cues, Song-Mix-Trims) bleiben völlig unberührt.</li>
+            <li><strong>Was umgeschaltet wird:</strong> Audio-Interface, Kanal-Routing, Fader, Mutes, MIDI-Ports/-Kanäle, MIDI-Remote-Eingänge, Life-Sign sowie WING-OSC- und <strong>Mikrofon Ansage-Boost-Einstellungen</strong> (<code>wingMicBoostAutoEnabled</code>, <code>wingMicBoostDb</code>, <code>wingMicBoostChannels</code>). Alle Show-Daten (Songs, Playlists, Cues, Song-Mix-Trims) bleiben völlig unberührt.</li>
             <li><strong>Kein versehentliches Überschreiben:</strong> Wenn du zu Hause etwas umstellst, bleibt das gespeicherte Live-Profil unverändert (Abweichungen zeigt ein <code>*</code> am Button). Mit aktiviertem <strong>Schreibschutz</strong> lässt sich ein Profil gar nicht versehentlich überschreiben oder löschen.</li>
             <li><strong>Auto-Erkennung beim Start:</strong> Ist beim Programmstart ein gespeichertes Interface (z. B. <em>WING USB Audio</em> oder <em>XR18</em>) angeschlossen, aktiviert StagePlayer Pro automatisch das passende Profil.</li>
           </ul>
         </div>
+
+        <h3>StageRec Audio-Bridge (ASIO-Tap 1–48)</h3>
+        <p>Über <code>Setup ▾ → Audio &amp; Hardware → StageRec Audio-Bridge (ASIO-Tap 1–48) aktiv</code> teilt StagePlayer Pro bis zu 48 Eingangskanäle latenzfrei über Shared Memory (Windows Named Shared Memory / POSIX shm auf Linux &amp; macOS) mit <strong>StageRec</strong>. Dadurch können Multitrack-Mitschnitte parallel zum Live-Playback ohne zweiten ASIO-Treiber laufen.</p>
       </section>
 
       <!-- Kapitel 5 -->
@@ -994,7 +1003,7 @@ mark.hl {
 
         <h3>Feste Song-IDs &amp; 2-Fenster Playlist-Editor</h3>
         <ul>
-          <li><strong>Feste Song-IDs:</strong> Führende Zahlen im Ordnernamen (z. B. <code>012_Gute Laune</code>) werden automatisch erkannt, können aber per Rechtsklick → <code>BandHelper Bank+PC / Feste Song-ID festlegen...</code> fest verankert werden. Beim Löschen oder Einfügen anderer Song-Ordner verschiebt sich keine einzige ID.</li>
+          <li><strong>Feste Song-IDs &amp; Geister-ID-Fix:</strong> Führende Zahlen im Ordnernamen zählen nur noch bei <strong>explizitem Trenner</strong> als automatische ID: <code>001_Song</code> (Unterstrich), <code>01. Song</code> (Punkt ohne Ziffer danach) oder <code>042 - Song</code> (Leerzeichen–Bindestrich–Leerzeichen). Reine Songtitel wie <em>„9 to 5“</em>, <em>„1000 Träume weit“</em>, <em>„3.14 Pi“</em> oder <em>„9-5“</em> erzeugen seit v2.3.0 keine ungewollte „Geister-ID“ mehr. Per Rechtsklick → <code>BandHelper Bank+PC / Feste Song-ID festlegen...</code> lassen sich IDs fest verankern — beim Löschen oder Einfügen anderer Song-Ordner verschiebt sich keine einzige ID.</li>
           <li><strong>2-Fenster Drag-&amp;-Drop-Editor (<code>Bearbeiten...</code> im Tab Playlist):</strong> Links liegt die Gesamtbibliothek inkl. Suche und ziehbarem <code>☰ Runden-Marke ziehen</code>-Badge; rechts deine aktive Gig-Playlist mit <code>+ Neu</code>, <code>Name</code>, <code>Löschen</code> und <code>+ Runde</code>. Jeder Playlist-Eintrag besitzt eine eindeutige interne UID — kommt derselbe Song zweimal im Set vor (Badge <code>2×</code>), leuchtet immer nur die tatsächlich aktive Position.</li>
           <li><strong>Runden-Navigation:</strong> Runden-Marker (<code>━━ RUNDE 1 ━━</code>) erscheinen im Dropdown <code>Runde anspringen...</code> sowie als Schnell-Chips in der Tablet Web-Remote und werden bei <code>◀ Zurück</code> / <code>Weiter ▶</code> automatisch übersprungen.</li>
         </ul>
@@ -1020,8 +1029,8 @@ mark.hl {
 
         <h3>Einheitlicher 5-Sekunden-Doppeltrigger-Stopp &amp; Live-Lock</h3>
         <div class="callout callout-danger">
-          <div class="callout-title">Bühnen-Schutz gegen versehentliches Stoppen (immer aktiv in v2.0.0)</div>
-          <p>In StagePlayer Pro v2.0.0 wurden die früheren Modi A/B durch einen einheitlichen, immer aktiven Schutz abgelöst: Ein Start-Impuls (MIDI, Transport-Button, Leertaste) startet im Stopp sofort. <strong>Während der Wiedergabe</strong> schaltet der erste Stopp-Impuls (MIDI-Taster, <code>STOPP</code>-Klick oder im Live-Lock <code>Leertaste</code>/<code>Esc</code>) den Stopp zunächst nur für <strong>5,0 Sekunden scharf</strong> (rotes Countdown-Banner). Erst ein <strong>zweiter Druck innerhalb von 5 Sekunden</strong> stoppt den Song tatsächlich. Ein 250-ms-Prellschutz verhindert Fehlauslösungen durch prellende Drum-Pads.</p>
+          <div class="callout-title">Bühnen-Schutz gegen versehentliches Stoppen (immer aktiv ab v2.0.0)</div>
+          <p>In StagePlayer Pro wurden die früheren Modi A/B durch einen einheitlichen, immer aktiven Schutz abgelöst: Ein Start-Impuls (MIDI, OSC, Transport-Button, Leertaste) startet im Stopp sofort. <strong>Während der Wiedergabe</strong> schaltet der erste Stopp-Impuls (MIDI-/OSC-Taster, <code>STOPP</code>-Klick oder im Live-Lock <code>Leertaste</code>/<code>Esc</code>) den Stopp zunächst nur für <strong>5,0 Sekunden scharf</strong> (rotes Countdown-Banner). Erst ein <strong>zweiter Druck innerhalb von 5 Sekunden</strong> stoppt den Song tatsächlich. Ein 250-ms-Prellschutz verhindert Fehlauslösungen durch prellende Drum-Pads.</p>
         </div>
 
         <div class="grid-2">
@@ -1042,6 +1051,8 @@ mark.hl {
               <li>Song-Auswahl (gemäß Wechselmodus) &amp; <code>Song-Mix ▾</code></li>
               <li>Spur-<strong>Mute</strong> &amp; <strong>Solo</strong>, <code>MIDI Panic</code></li>
               <li><code>Show-Check</code>, <code>Web-Remote</code>, <code>MIDI-Übersichtsliste</code></li>
+              <li><strong>WING Mikrofon Ansage-Boost</strong> (Header- &amp; Web-Remote-Toggle)</li>
+              <li><strong><code>OSC-Sender-Filter</code></strong> (2-Klick-Schnellwechsel unter <code>Setup ▾ → Fernsteuerung (MIDI / OSC)</code>)</li>
               <li>Entsperren per Rückfrage oder sofort per <kbd>Umschalt</kbd> + Klick auf <code>Live-Lock: EIN</code></li>
             </ul>
           </div>
@@ -1050,8 +1061,8 @@ mark.hl {
 
       <!-- Kapitel 6 -->
       <section class="chapter" id="kap6">
-        <h2><span class="chap-num">6</span> MIDI-Fernsteuerung &amp; BandHelper</h2>
-        <p>Unter <code>Setup ▾ → MIDI &amp; Learn...</code> trennt StagePlayer Pro sauber zwischen dem Steuer-Eingang (z. B. Drum-Pad-Interface für Start/Stopp) und dem Song-Auswahl-Eingang (z. B. iPad mit <strong>BandHelper</strong>).</p>
+        <h2><span class="chap-num">6</span> MIDI- &amp; OSC-Fernsteuerung (BandHelper)</h2>
+        <p>Unter <code>Setup ▾ → Fernsteuerung (MIDI / OSC) → MIDI &amp; Learn...</code> trennt StagePlayer Pro sauber zwischen dem Steuer-Eingang (z. B. Drum-Pad-Interface für Start/Stopp) und dem Song-Auswahl-Eingang (z. B. iPad mit <strong>BandHelper</strong>). Parallel dazu bietet StagePlayer Pro ab v2.3.0 eine vollständige <strong>UDP-OSC-1.0-Fernsteuerung</strong> (Port <code>9000</code>) — ideal, um Songs direkt per Titelname statt über Bank+PC-Tabellen zu wählen.</p>
 
         <h3>Die 6 MIDI-Learn-Ziele</h3>
         <ul>
@@ -1071,7 +1082,47 @@ Beispiel Bank 0: MSB (CC #0) = 0, LSB (CC #32) = 0, PC = 0  → ID 001
 Beispiel Bank 1: MSB (CC #0) = 0, LSB (CC #32) = 1, PC = 0  → ID 129</code></pre>
         </div>
         <p>Alternativ stehen <code>CcWithBank</code> (Standardwert bei Neuinstallation: Bank-CC #32 + Song-CC #20), <code>NoteWithBank</code> oder <code>Off</code> (nur individuelle Song-Trigger) bereit. Als Ziel wählst du zwischen <strong>Gesamtbibliothek (1..130+)</strong> und <strong>Aktive Playlist / Setlist</strong>.</p>
-        <p>In der <strong>MIDI-Übersichtsliste</strong> (<code>Setup ▾ → MIDI-Übersichtsliste</code>) siehst du alle Belegungen mit Status (<code>OK (Eindeutig)</code>, <code>Nicht belegt</code> oder rote Konfliktwarnung bei Doppelbelegungen). Per Doppelklick auf eine Zeile oder über <code>MIDI Learn (BandHelper)</code> weist du IDs direkt vom iPad zu.</p>
+        <p>In der <strong>MIDI-Übersichtsliste</strong> (<code>Setup ▾ → Fernsteuerung (MIDI / OSC) → MIDI-Übersichtsliste</code>) siehst du alle Belegungen mit Status (<code>OK (Eindeutig)</code>, <code>Nicht belegt</code> oder rote Konfliktwarnung bei Doppelbelegungen). Per Doppelklick auf eine Zeile oder über <code>MIDI Learn (BandHelper)</code> weist du IDs direkt vom iPad zu.</p>
+
+        <h3>BandHelper OSC-Fernsteuerung (UDP-OSC 1.0, Port <code>9000</code>)</h3>
+        <p>Unter <code>Setup ▾ → Fernsteuerung (MIDI / OSC) → OSC-Fernsteuerung (BandHelper)...</code> aktivierst du den eingebauten, abhängigkeitsfreien UDP-OSC-1.0-Empfänger (Unicast &amp; Subnetz-Broadcast, inklusive rekursivem <code>#bundle</code>-Support). Er läuft völlig parallel zu MIDI.</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>OSC-Adresse</th>
+                <th>Argument(e)</th>
+                <th>Wirkung in StagePlayer Pro</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><code>/stageplayer/song</code></td><td>String (Songtitel / Ordnername) <em>oder</em> Int / Float (ID)</td><td>Wählt den Song per Name (Groß-/Kleinschreibung sowie <code>_</code>/Leerzeichen tolerant, z. B. <code>"9 to 5"</code>). Bei reinen Ziffern wird zuerst nach Titel gesucht, danach Fallback auf Song-ID.</td></tr>
+              <tr><td><code>/stageplayer/song/name</code></td><td>String</td><td>Explizite Songauswahl ausschließlich per Name/Ordnername.</td></tr>
+              <tr><td><code>/stageplayer/song/id</code></td><td>Int / Float / Ziffern-String</td><td>Explizite Songauswahl per Song-ID (Bibliothek bzw. Playlist).</td></tr>
+              <tr><td><code>/stageplayer/song/&lt;Name oder ID&gt;</code></td><td><em>(kein Arg)</em></td><td>Kurzform direkt im OSC-Pfad (gleiche Suchlogik wie <code>/stageplayer/song</code>).</td></tr>
+              <tr><td><code>/stageplayer/startstop</code></td><td><em>(kein Arg)</em> / Int <code>1</code> / Float <code>&gt; 0</code></td><td>Startet sofort im Stopp bzw. aktiviert im Lauf den <strong>5-s-Doppeltrigger-Stopp</strong>. Release-Werte (<code>0</code>/<code>False</code>) werden ignoriert. Optional im Dialog abschaltbar.</td></tr>
+              <tr><td><code>/stageplayer/havarie</code><br><code>/stageplayer/havarie/mute</code></td><td><em>(kein Arg)</em> / Int <code>1</code> / Float <code>&gt; 0</code></td><td>Schaltet die Havarie-Spur stumm/laut (<strong>250-ms-Prellschutz</strong>).</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="callout callout-info">
+          <div class="callout-title">Bewusster Bühnen-Schutz bei OSC</div>
+          Pfade wie <code>/stageplayer/next</code> und <code>/stageplayer/prev</code> werden aus Sicherheitsgründen <strong>bewusst ignoriert</strong>, damit versehentliche Wischgesten oder Fehltrigger auf der Bühne niemals einen unerwünschten Songsprung auslösen.
+        </div>
+
+        <h4>Benannter Sender-IP-Filter (gegen doppelte Live-Sharing-Trigger)</h4>
+        <p>Nutzt die Band BandHelper Live-Sharing mit mehreren iPads, kann derselbe Songwechsel sonst mehrfach per OSC am PC ankommen. Der eingebaute Sender-IP-Filter löst das sauber:</p>
+        <ul>
+          <li><strong>4 benannte Geräte-Slots:</strong> Trage Name und feste IP-Adresse für bis zu 4 Tablets ein (z. B. <code>Wolfi</code>, <code>Jörg</code>, <code>Anton</code>, <code>Reserve</code>). Mit <code>← Letzte IP</code> übernimmst du die IP des zuletzt empfangenen externen Geräts mit einem Klick; <code>Nur diesen</code> / <code>Aktiv ✓</code> sperrt sofort auf genau diesen Sender.</li>
+          <li><strong>3 Filter-Modi:</strong> <code>Alle Geräte erlauben (Filter aus)</code> · <code>Alle eingetragenen Geräte erlauben</code> (Whitelist) · <code>Nur &lt;Name&gt; (&lt;IP&gt;)</code>.</li>
+          <li><strong>Live-Wechsel ohne Socket-Abbruch:</strong> Filteränderungen greifen sofort — auch per 2 Klicks über <code>Setup ▾ → Fernsteuerung (MIDI / OSC) → OSC-Sender-Filter</code> (sogar bei aktivem <code>Live-Lock</code>).</li>
+          <li><strong>Lokaler Selbsttest immer erlaubt:</strong> Pakete von <code>127.0.0.1</code> / <code>::1</code> passieren den Filter immer, damit der Button <code>Test-Paket senden</code> jederzeit funktioniert.</li>
+        </ul>
+
+        <h4>Diagnose &amp; Test im OSC-Dialog</h4>
+        <p>Der Dialog bietet einen <strong>Dry-Run-Modus</strong> (protokolliert eingehende Befehle ohne Songs zu wechseln oder zu starten), <code>Test-Paket senden</code> (sendet den aktuellen Songtitel an <code>127.0.0.1</code>), <code>Befehl kopieren</code> (kopiert <code>/stageplayer/song &lt;aktueller Song&gt;</code> in die Zwischenablage) sowie den farbcodierten <strong>Live OSC-In Monitor</strong> (letzte 64 Pakete: grün = Treffer, gelb = <code>[DRY]</code> / <code>[FILTER]</code>, rot = nicht gefunden).</p>
       </section>
 
       <!-- Kapitel 7 -->
@@ -1086,7 +1137,7 @@ Beispiel Bank 1: MSB (CC #0) = 0, LSB (CC #32) = 1, PC = 0  → ID 129</code></p
         </ul>
 
         <h3>Click-Track-Analyse (<code>beats.json</code>) &amp; StageLight-Bridge (<code>:8090</code>)</h3>
-        <p>Unter <code>Setup ▾ → StageLight (DMX-Bridge)...</code> aktivierst du die WebSocket-Verbindung zu StageLight (<code>ws://127.0.0.1:8090/ws/stageplayer</code>, einstellbarer Latenz-Vorlauf <code>stageLightLeadMs</code> 0–60 ms, Standard <code>15 ms</code>, Auto-Reconnect alle 1,5 s). Optional kannst du dort <code>StageLight beim Start automatisch starten (lokal)</code> anhaken (startet <code>StageLight.exe --no-open</code>, falls lokal noch nicht aktiv). Sobald StageLight einmal verbunden war, speichert StagePlayer Pro die Szenenbibliothek lokal in <code>%APPDATA%\StagePlayerPro\stagelight_scenes_cache.json</code>, sodass Licht-Cues auch offline am Laptop programmiert werden können:</p>
+        <p>Unter <code>Setup ▾ → Bühnentechnik (WING / StageLight) → StageLight (DMX-Bridge)...</code> aktivierst du die WebSocket-Verbindung zu StageLight (<code>ws://127.0.0.1:8090/ws/stageplayer</code>, einstellbarer Latenz-Vorlauf <code>stageLightLeadMs</code> 0–60 ms, Standard <code>15 ms</code>, Auto-Reconnect alle 1,5 s). Optional kannst du dort <code>StageLight beim Start automatisch starten (lokal)</code> anhaken (startet <code>StageLight.exe --no-open</code>, falls lokal noch nicht aktiv). Sobald StageLight einmal verbunden war, speichert StagePlayer Pro die Szenenbibliothek lokal in <code>%APPDATA%\StagePlayerPro\stagelight_scenes_cache.json</code>, sodass Licht-Cues auch offline am Laptop programmiert werden können:</p>
         <ol>
           <li><strong>Click-Spur analysieren:</strong> Klicke auf <code>Clickspur analysieren</code> (für den aktuellen Song) oder <code>Alle Songs analysieren</code> (Stapellauf für die gesamte Bibliothek). Zwei Hochpassfilter (750 Hz / 1600 Hz) + Perkussions-Erkennung blenden gesprochene Cues („1-2-3-4“, „Chorus“) aus, verfolgen Tempowechsel in Medleys und erkennen Takt 1.</li>
           <li><strong>Takt 1 korrigieren:</strong> Falls der Klick auf einer Zählzeit verschoben erkannt wurde, schiebt <code>Beat-1 +1</code> die Takt-1-Markierung sauber um einen Schlag weiter.</li>
@@ -1095,7 +1146,7 @@ Beispiel Bank 1: MSB (CC #0) = 0, LSB (CC #32) = 1, PC = 0  → ID 129</code></p
         <h3>Licht-Spur (<code>lights.json</code>), Live-Record &amp; DMXC3-Importer</h3>
         <ul>
           <li><strong>Cues setzen:</strong> Öffne <code>Licht-Bar</code> (oder aktiviere <code>● Licht-Rec</code> für Live-Aufnahme im Takt), wähle eine StageLight-Szene und klicke <code>Cue setzen</code> — oder mache einen <strong>Rechtsklick direkt auf die bernsteinfarbene Licht-Spur</strong>.</li>
-          <li><strong>Klare Rückmeldung (neu in v2.0.0):</strong> Ist <code>Live-Lock</code> aktiv oder StageLight nicht verbunden/Szenenliste leer, erscheint jetzt eine eindeutige Hinweismeldung statt eines stillen Abbruchs. Offline kannst du bestehende Cues im Kontextmenü dennoch auf den nächsten Beat einrasten oder löschen sowie den DMXC3-MIDI-Import starten.</li>
+          <li><strong>Klare Rückmeldung (ab v2.0.0):</strong> Ist <code>Live-Lock</code> aktiv oder StageLight nicht verbunden/Szenenliste leer, erscheint jetzt eine eindeutige Hinweismeldung statt eines stillen Abbruchs. Offline kannst du bestehende Cues im Kontextmenü dennoch auf den nächsten Beat einrasten oder löschen sowie den DMXC3-MIDI-Import starten.</li>
           <li><strong>Verschieben, Kopieren &amp; Löschen:</strong> Cues per Drag verschieben (rastet mit aktivem <code>Snap</code> innerhalb eines 2,0-s-Fensters auf Beats ein), mit <kbd>Strg</kbd> + Ziehen duplizieren (grüne <code>+</code>-Vorschau) und per <code>×</code>-Button oder <kbd>Entf</kbd>/<kbd>Backspace</kbd> löschen.</li>
           <li><strong>Seek-Rekonstruktion:</strong> Springst du per Klick in den Song oder startest mitten im Stück, sucht der Scheduler automatisch den zuletzt gültigen Licht-Cue vor dieser Position und triggert ihn sofort in StageLight.</li>
           <li><strong>DMXC3-MIDI-Import &amp; Repertoire-Check:</strong> Importiert bestehende <code>light.mid</code>/<code>licht.mid</code>-Dateien (Noten 3–40 inkl. Note 35 Velocity-Split &amp; Note 40 Pause; Noten 1 &amp; 2 werden ignoriert). Der <code>Repertoire-Check</code> prüft alle Song-Ordner auf <code>beats.json</code>, <code>lights.json</code> und fehlende Szenen-IDs gegen die aktive StageLight-Bibliothek.</li>
@@ -1105,7 +1156,7 @@ Beispiel Bank 1: MSB (CC #0) = 0, LSB (CC #32) = 1, PC = 0  → ID 129</code></p
       <!-- Kapitel 8 -->
       <section class="chapter" id="kap8">
         <h2><span class="chap-num">8</span> Behringer WING Rack (Direct OSC ohne FX-MIDI)</h2>
-        <p>Dieses Kapitel integriert unsere komplette <strong>Behringer WING Rack Einrichtungsanleitung</strong> direkt auf dem aktuellen Stand von v2.0.0: StagePlayer Pro steuert das WING Rack über direkte UDP-OSC-1.0-Pakete (Port <code>2223</code>) — das alte FX-MIDI-Kabel sowie die FX-MIDI-Weiterleitung in Mixing Station entfallen komplett.</p>
+        <p>Dieses Kapitel integriert unsere komplette <strong>Behringer WING Rack Einrichtungsanleitung</strong> direkt auf dem aktuellen Stand von v2.3.0: StagePlayer Pro steuert das WING Rack über direkte UDP-OSC-1.0-Pakete (Port <code>2223</code>) — das alte FX-MIDI-Kabel sowie die FX-MIDI-Weiterleitung in Mixing Station entfallen komplett.</p>
 
         <h3>Netzwerk- &amp; Router-Vorbereitung</h3>
         <ul>
@@ -1117,10 +1168,10 @@ Beispiel Bank 1: MSB (CC #0) = 0, LSB (CC #32) = 1, PC = 0  → ID 129</code></p
 
         <h3>Verbindung, FX-Slot-Scan &amp; Delay-Tempo testen</h3>
         <ol>
-          <li>In StagePlayer Pro auf <code>Setup ▾ → Behringer WING Rack (OSC)...</code> klicken.</li>
+          <li>In StagePlayer Pro auf <code>Setup ▾ → Bühnentechnik (WING / StageLight) → Behringer WING Rack (OSC)...</code> klicken.</li>
           <li>Haken bei <code>Behringer WING Direct OSC aktiv (ohne MIDI)</code> setzen und auf <code>WING suchen</code> klicken (Broadcast <code>"WING?"</code> auf UDP <code>2222</code>). Falls nichts erscheint: IP vom WING-Display (<em>Setup → Network</em>) manuell eintragen, Port auf <code>2223</code> belassen und mit <code>Übernehmen</code> speichern.</li>
           <li>Auf <code>FX-Slots scannen</code> klicken: StagePlayer Pro liest alle 16 Slots (<code>/fx/1..16/mdl</code>) aus und markiert erkannte Delay-Modelle.</li>
-          <li>Bei <code>FX Slot</code> den passenden Slot wählen (Standard <code>FX Slot 2</code>). Als <code>Delay Param / Pfad</code> ist in v2.0.0 standardmäßig <strong><code>time</code></strong> hinterlegt (der Scanner prüft automatisch <code>time</code> bzw. Fallback <code>1</code>; falls sich dein Delay-ms-Wert bei anderem Modell nicht bewegt, ggf. <code>3</code> testen oder genauen Modellnamen + Slot prüfen).</li>
+          <li>Bei <code>FX Slot</code> den passenden Slot wählen (Standard <code>FX Slot 2</code>). Als <code>Delay Param / Pfad</code> ist standardmäßig <strong><code>time</code></strong> hinterlegt (der Scanner prüft automatisch <code>time</code> bzw. Fallback <code>1</code>; falls sich dein Delay-ms-Wert bei anderem Modell nicht bewegt, ggf. <code>3</code> testen oder genauen Modellnamen + Slot prüfen).</li>
           <li>Song mit <code>beats.json</code> laden, Notenwert testen und auf <code>Delay-Tempo senden</code> klicken — am WING bzw. in Mixing Station prüfen, ob sich der ms-Wert passend einstellt.</li>
         </ol>
 
@@ -1153,6 +1204,16 @@ Beispiel Bank 1: MSB (CC #0) = 0, LSB (CC #32) = 1, PC = 0  → ID 129</code></p
 
         <h3><code>fx.mid</code> importieren &amp; WING-FX-Timeline bearbeiten</h3>
         <p>Teste den Import zunächst an einem Song über <code>FX-MIDI → wing.json (Song)</code> und übertrage danach mit <code>Alle Songs (FX-MIDI → WING)</code> alle bestehenden <code>fx.mid</code>-Dateien automatisch in <code>wing.json</code> (ein eingestellter Delay-Notenwert bleibt dabei erhalten). In der violetten <strong>WING FX-Spur</strong> direkt unter der Licht-Spur setzt, verschiebst (mit Beat-Snap), kopierst (<kbd>Strg</kbd>+Ziehen) oder löschst du Cues genauso komfortabel wie bei der Licht-Timeline.</p>
+
+        <h3>Mikrofon Ansage-Boost (<code>/ch/&lt;1..40&gt;/fdr</code>)</h3>
+        <p>Seit v2.2.0 kann StagePlayer Pro die Gesangs-/Moderationsmikrofone zwischen den Songs automatisch für Ansagen anheben und beim Songstart sofort wieder auf Normal-Pegel absenken:</p>
+        <ul>
+          <li><strong>Bis zu 4 Kanäle frei wählbar:</strong> Im Dialog <code>Behringer WING Rack (OSC)...</code> unter <em>Ansage-Boost (Mikrofone – bis zu 4 Kanäle)</em> bis zu 4 Slots (<code>Aus</code> oder <code>CH 1..40</code>) und einen gemeinsamen Boost-Wert (<code>0,5–10,0 dB</code>) festlegen. <strong><code>Kanäle laden</code></strong> liest die Kanalnamen automatisch vom Pult (<code>/ch/&lt;n&gt;/$name</code> + Fallback <code>/ch/&lt;n&gt;/name</code>).</li>
+          <li><strong>Relativer Fader-Boost:</strong> Vor dem Umschalten werden die aktuellen Fader-Werte per OSC ausgelesen; beim Zurückschalten zieht StagePlayer Pro exakt die angewendete Differenz wieder ab — manuelle FOH-Korrekturen während der Ansage bleiben erhalten.</li>
+          <li><strong>Automatische Transport-Umschaltung:</strong> Bei <strong>Song-Start</strong> erfolgt sofort die Absenkung auf Normal-Pegel; nach <strong>Song-Ende / Stopp</strong> hebt der Player nach einer Sicherheitsverzögerung von <strong><code>500 ms</code></strong> auf Ansage-Pegel an.</li>
+          <li><strong>Optische Kontrolle &amp; manueller Override:</strong> Der Status-Button in der oberen Hauptleiste (<code>MIC: AUS</code> / <code>MIC NORMAL</code> / <code>ANSAGE +X.X dB</code> / <code>MIC: WING-FEHLER!</code>) lässt sich jederzeit — auch bei aktivem <strong><code>Live-Lock</code></strong> — manuell umschalten. Per Rechtsklick sind <em>Automatik</em>, <em>Status Reset ohne Fader-Bewegung</em> und <em>WING Einstellungen</em> erreichbar; im Dialog stehen <code>Normal -&gt; Ansage</code> / <code>Ansage -&gt; Normal</code> sowie <code>Status Reset</code> bereit.</li>
+          <li><strong>Persistenz:</strong> Alle Ansage-Boost-Einstellungen (<code>wingMicBoostAutoEnabled</code>, <code>wingMicBoostDb</code>, <code>wingMicBoostChannels</code>) werden lokal in <code>config.json</code> und pro <strong>Hardware-Profil</strong> gespeichert.</li>
+        </ul>
       </section>
 
       <!-- Kapitel 9 -->
@@ -1162,6 +1223,7 @@ Beispiel Bank 1: MSB (CC #0) = 0, LSB (CC #32) = 1, PC = 0  → ID 129</code></p
         <ul>
           <li><strong>Status-Header &amp; Verbindungsüberwachung:</strong> Zeigt WS-, Audio-, MIDI-IN- und MIDI-OUT-LEDs, Live-Lock, Redundanz-Rolle sowie Clip/XRun. Bei Verbindungsabbruch erscheint ein unübersehbares rotes Offline-Banner inkl. automatischem Reconnect alle 1,4 Sekunden.</li>
           <li><strong>Live-Wellenform &amp; 2-Tap-Stopp-Schutz:</strong> 320-Balken-Canvas mit IN/OUT und Playhead. Während der Wiedergabe aktiviert der erste Tipp auf <code>STOPP</code> ein <strong>2,6-Sekunden-Bestätigungsfenster</strong> (<em>„TIPPE ZUM STOPPEN!“</em>) gegen versehentliche Touch-Auslösungen.</li>
+          <li><strong>WING Mikrofon Ansage-Boost (direkt unter START/STOPP):</strong> Live-Status- und Umschalt-Button für Tablet &amp; Smartphone, um Ansage-/Normal-Pegel auch abseits des Rechners sofort zu prüfen oder umzuschalten.</li>
           <li><strong>Playlist, Runden &amp; Bibliothek:</strong> Wechsel zwischen Playlists, Runden-Schnellwahl-Chips und direkter Song-Suche.</li>
           <li><strong>Aufklappbares Monitoring &amp; Song-Mix:</strong> 25-Hz-Pegelmeter, Mute/Solo-Status, MIDI-Aktivitäts-LEDs und direkter <code>Song-Mix (Einzelspuren)</code> (<code>-12..+12 dB</code> je Spur).</li>
         </ul>
@@ -1170,7 +1232,7 @@ Beispiel Bank 1: MSB (CC #0) = 0, LSB (CC #32) = 1, PC = 0  → ID 129</code></p
       <!-- Kapitel 10 -->
       <section class="chapter" id="kap10">
         <h2><span class="chap-num">10</span> Redundanz, 1-kHz-Life-Sign &amp; RAM-Preload</h2>
-        <p>Unter <code>Setup ▾ → Redundanz, Backup-Sync &amp; RAM-Preload...</code> koppelst du Haupt- und Backup-Laptop per LAN auf UDP-Port <code>45454</code>. Beide Rechner senden alle <strong>50 ms</strong> ihren Zustand (inkl. Hintergrund-Keepalive alle 45 ms); bei Positionsabweichungen <code>&gt; 65 ms</code> synchronisiert der Backup-PC automatisch nach.</p>
+        <p>Unter <code>Setup ▾ → Sicherheit, Redundanz &amp; Diagnose → Redundanz, Backup-Sync &amp; RAM-Preload...</code> koppelst du Haupt- und Backup-Laptop per LAN auf UDP-Port <code>45454</code>. Beide Rechner senden alle <strong>50 ms</strong> ihren Zustand (inkl. Hintergrund-Keepalive alle 45 ms); bei Positionsabweichungen <code>&gt; 65 ms</code> synchronisiert der Backup-PC automatisch nach.</p>
 
         <div class="diagram-card">
           <svg viewBox="0 0 920 260" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Redundanz- und Failover-Ablauf">
@@ -1218,7 +1280,7 @@ Beispiel Bank 1: MSB (CC #0) = 0, LSB (CC #32) = 1, PC = 0  → ID 129</code></p
         </ul>
 
         <h3>Laufzeit-Härtung &amp; Blackbox-Diagnose</h3>
-        <p>Unter <code>Setup ▾ → Show-Log &amp; Echtzeit-Diagnose</code> (oder Klick auf die Footer-Pills) findest du drei Diagnosekarten:</p>
+        <p>Unter <code>Setup ▾ → Sicherheit, Redundanz &amp; Diagnose → Show-Log &amp; Echtzeit-Diagnose (Blackbox)...</code> (oder Klick auf die Footer-Pills) findest du drei Diagnosekarten:</p>
         <ul>
           <li><strong>1. System &amp; Energie:</strong> Windows-Standby &amp; Display-Aus blockieren, hohe Prozess-Priorität (<code>HIGH_PRIORITY_CLASS</code>), <strong>MMCSS Pro Audio</strong> (<code>AvSetMmThreadCharacteristicsW</code> am Audio-Thread), Schließen-Schutz und Leertaste im Live-Lock.</li>
           <li><strong>2. Audio-Ausgangsschutz:</strong> Soft-Limiter-Status, Echtzeit-CPU- &amp; Peak-Werte, XRuns/Dropouts und Callback-Alter.</li>
@@ -1266,9 +1328,10 @@ Beispiel Bank 1: MSB (CC #0) = 0, LSB (CC #32) = 1, PC = 0  → ID 129</code></p
             </thead>
             <tbody>
               <tr><td>Web-Remote (iPad / Handy)</td><td>TCP <code>8080</code> (HTTP + WS <code>/ws</code>)</td><td>Eingehend aus Bühnen-WLAN (konfigurierbar)</td></tr>
+              <tr><td>BandHelper OSC-Fernsteuerung</td><td>UDP <code>9000</code> (OSC 1.0, konfigurierbar)</td><td>Eingehend (Unicast &amp; Broadcast) für Songwahl, Start/Stopp &amp; Havarie</td></tr>
               <tr><td>StageLight DMX-Bridge</td><td>TCP <code>8090</code> (WS <code>/ws/stageplayer</code>)</td><td>Ausgehend von StagePlayer Pro → StageLight</td></tr>
               <tr><td>Behringer WING Discovery</td><td>UDP <code>2222</code> (Broadcast <code>"WING?"</code>)</td><td>Ausgehend / Antwort zur automatischen Pult-Suche</td></tr>
-              <tr><td>Behringer WING Direct OSC</td><td>UDP <code>2223</code> (OSC 1.0)</td><td>Bidirektional: Delay-ms, Mutegroups, Bus-14/15-Faderabfrage</td></tr>
+              <tr><td>Behringer WING Direct OSC</td><td>UDP <code>2223</code> (OSC 1.0)</td><td>Bidirektional: Delay-ms, Mutegroups, Bus-14/15-Faderabfrage &amp; Mikrofon Ansage-Boost (<code>/ch/&lt;1..40&gt;/fdr</code>)</td></tr>
               <tr><td>Redundanz-Sync (Master/Backup)</td><td>UDP <code>45454</code> (JSON)</td><td>Bidirektional im 50-ms-Takt zwischen Haupt- und Backup-PC</td></tr>
             </tbody>
           </table>
@@ -1323,12 +1386,13 @@ Beispiel Bank 1: MSB (CC #0) = 0, LSB (CC #32) = 1, PC = 0  → ID 129</code></p
             <button class="btn reset-checklist-btn" type="button">Checkliste zurücksetzen</button>
           </div>
           <ul class="checklist">
-            <li><input type="checkbox" id="c_sp_1"><label for="c_sp_1"><strong>StageLight</strong> zuerst starten und prüfen, dass in <code>Setup ▾ → StageLight (DMX-Bridge)...</code> <code>Verbunden</code> inkl. Szenenanzahl steht.</label></li>
+            <li><input type="checkbox" id="c_sp_1"><label for="c_sp_1"><strong>StageLight</strong> zuerst starten und prüfen, dass in <code>Setup ▾ → Bühnentechnik (WING / StageLight) → StageLight (DMX-Bridge)...</code> <code>Verbunden</code> inkl. Szenenanzahl steht.</label></li>
             <li><input type="checkbox" id="c_sp_2"><label for="c_sp_2"><strong>Audio-Interface &amp; Pegel:</strong> Header-Pill zeigt grünen ASIO-Status (48 kHz / korrekte Ausgänge Out 1–8); <code>Show-Check</code> meldet <code>OK</code>.</label></li>
-            <li><input type="checkbox" id="c_sp_3"><label for="c_sp_3"><strong>Behringer WING OSC:</strong> <code>Delay-Tempo senden</code> am Test-Song prüfen; MG1, MG2 und +4 dB Bus 14+15 reagieren am Pult.</label></li>
+            <li><input type="checkbox" id="c_sp_3"><label for="c_sp_3"><strong>Behringer WING OSC &amp; Ansage-Boost:</strong> <code>Delay-Tempo senden</code> am Test-Song prüfen; MG1, MG2, +4 dB Bus 14+15 und der <code>MIC</code>-Boost reagieren am Pult ohne Fehler.</label></li>
+            <li><input type="checkbox" id="c_sp_7"><label for="c_sp_7"><strong>BandHelper OSC (falls genutzt):</strong> Port <code>9000</code> lauscht; unter <code>Setup ▾ → Fernsteuerung (MIDI / OSC) → OSC-Sender-Filter</code> ist das richtige Hauptgerät (z. B. <code>Nur &lt;Name&gt;</code>) gewählt.</label></li>
             <li><input type="checkbox" id="c_sp_4"><label for="c_sp_4"><strong>Repertoire-Check:</strong> Keine fehlenden <code>beats.json</code> und keine ungültigen Szenen-IDs in <code>lights.json</code>.</label></li>
             <li><input type="checkbox" id="c_sp_5"><label for="c_sp_5"><strong>Web-Remote &amp; Redundanz:</strong> Falls eingesetzt, QR-Code für Tablets testen und grünen Redundanz-Status am Backup-PC prüfen.</label></li>
-            <li><input type="checkbox" id="c_sp_6"><label for="c_sp_6"><strong><code>Live-Lock</code> aktivieren</strong>, sobald Soundcheck und Cue-Anpassungen abgeschlossen sind.</label></li>
+            <li><input type="checkbox" id="c_sp_6"><label for="c_sp_6"><strong><code>Live-Lock</code> aktivieren</strong>, sobald Soundcheck und Cue-Anpassungen abgeschlossen sind (<code>MIC</code>-Boost &amp; <code>OSC-Sender-Filter</code> bleiben erreichbar).</label></li>
           </ul>
         </div>
 
@@ -1356,6 +1420,8 @@ Beispiel Bank 1: MSB (CC #0) = 0, LSB (CC #32) = 1, PC = 0  → ID 129</code></p
               <tr><td>Rechtsklick auf Licht-Spur / <code>Cue setzen</code> verweigert Eingabe</td><td><code>Live-Lock</code> ist aktiv oder StageLight hat noch keine Szenenbibliothek gesendet.</td><td><code>Live-Lock</code> entsperren (oder <kbd>Umschalt</kbd>+Klick) bzw. StageLight starten und auf <code>Verbunden</code> prüfen.</td></tr>
               <tr><td><code>WING suchen</code> findet kein Pult</td><td>Windows-Firewall auf „Öffentliches Netzwerk“ oder PC &amp; WING in anderem Subnetz.</td><td>Netzwerk auf <em>Privates Netzwerk</em> umstellen, UDP 2222/2223 prüfen oder IP vom WING-Display direkt eintippen.</td></tr>
               <tr><td>Delay-Zeit in ms bewegt sich am WING nicht</td><td>Falscher FX-Slot oder abweichender Delay-Parameter beim genutzten Effektmodell.</td><td><code>FX-Slots scannen</code> erneut ausführen, Delay-Slot prüfen und ggf. Parameter-Feld (<code>time</code> / <code>1</code> / <code>3</code>) testen.</td></tr>
+              <tr><td>OSC-Pakete von BandHelper kommen nicht an oder zeigen <code>[FILTER]</code></td><td>Windows-Firewall blockiert UDP <code>9000</code>, falscher Port oder Gerät nicht im aktiven Sender-IP-Filter eingetragen.</td><td>Netzwerk auf <em>Privates Netzwerk</em> stellen (UDP <code>9000</code> erlauben), Port prüfen und im OSC-Dialog per <code>← Letzte IP</code> übernehmen bzw. Filter unter <code>Setup ▾ → Fernsteuerung (MIDI / OSC) → OSC-Sender-Filter</code> anpassen.</td></tr>
+              <tr><td>Header zeigt <code>MIC: WING-FEHLER!</code></td><td>WING nicht erreichbar oder Fader-Abfrage für einen gewählten Mikrofonkanal fehlgeschlagen.</td><td>Netzwerkverbindung &amp; WING-IP prüfen; falls die Fader manuell am Pult bereits stimmen, per Rechtsklick auf den Button <em>Status Reset ohne Fader-Bewegung</em> ausführen.</td></tr>
               <tr><td>Backup-PC folgt nicht oder Master bleibt stumm</td><td>UDP <code>45454</code> blockiert oder Split-Brain-Schutz nach Master-Rückkehr aktiv.</td><td>LAN/Firewall prüfen; Master gezielt über <code>Master wieder aktivieren</code> bzw. <code>Zurück in Standby</code> übergeben.</td></tr>
               <tr><td>Knacksen oder Dropouts (<code>XRUN</code> steigt)</td><td>Zu kleiner ASIO-Puffer oder Windows-Energiesparmodus aktiv.</td><td>In <code>Audio-Interface &amp; Ausgänge...</code> Puffer leicht erhöhen (z. B. 256/512 Samples) und Standby-Schutz im Show-Log aktiv lassen.</td></tr>
             </tbody>
@@ -1364,7 +1430,7 @@ Beispiel Bank 1: MSB (CC #0) = 0, LSB (CC #32) = 1, PC = 0  → ID 129</code></p
       </section>
 
       <footer class="suite-footer">
-        <div><strong>StageAudio Suite</strong> · Band- &amp; Techniker-Dokumentation (Stand v2.0.0)</div>
+        <div><strong>StageAudio Suite</strong> · Band- &amp; Techniker-Dokumentation (Stand v2.3.0)</div>
         <div class="suite-links">
           <a href="../../StageLight/docs/StageLight_Handbuch.html">→ StageLight Handbuch</a>
           <a href="../../StageSync/docs/StageSync_Handbuch.html">→ StageSync Handbuch</a>
