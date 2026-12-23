@@ -133,6 +133,21 @@ html, body {
 .hero-btn:active { transform: scale(0.97); filter: brightness(1.18); }
 .hero-sub { font-size: 11px; font-weight: 600; opacity: 0.85; font-family: ui-monospace, Consolas, monospace; }
 
+.sl-actions-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.btn-sl-start {
+  min-height: 68px; font-size: 15px; letter-spacing: 0.3px;
+  background: #3b2510; border-color: #f59e0b; color: #fef3c7;
+}
+.btn-sl-start .hero-sub { color: #fcd34d; }
+.btn-sl-pause {
+  min-height: 68px; font-size: 15px; letter-spacing: 0.3px;
+  background: #102c3d; border-color: #38bdf8; color: #e0f2fe;
+}
+.btn-sl-pause .hero-sub { color: #7dd3fc; }
+.sl-time-row { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.sl-status-line { font-size: 11px; color: var(--muted); font-family: ui-monospace, Consolas, monospace; }
+.sl-status-line.on { color: #34d399; }
+
 .btn-play {
   min-height: 76px; font-size: 21px; letter-spacing: 0.6px;
   background: var(--accent-dark); border-color: var(--accent);
@@ -266,13 +281,13 @@ const THEME_MAP = {
 let currentView = 'dual';
 const stateCache = { 1: null, 2: null };
 const openDrawers = {
-  1: { cf:false, fo:false, ctrl:false, cue:false, pl:false },
-  2: { cf:false, fo:false, ctrl:false, cue:false, pl:false }
+  1: { cf:false, fo:false, sl:false, ctrl:false, cue:false, pl:false },
+  2: { cf:false, fo:false, sl:false, ctrl:false, cue:false, pl:false }
 };
 try {
   const saved = JSON.parse(localStorage.getItem('wavedeck_remote_sections') || 'null');
   if (saved) {
-    [1,2].forEach(i => ['ctrl','cue','pl'].forEach(k => { if (typeof saved[i]?.[k] === 'boolean') openDrawers[i][k] = saved[i][k]; }));
+    [1,2].forEach(i => ['sl','ctrl','cue','pl'].forEach(k => { if (typeof saved[i]?.[k] === 'boolean') openDrawers[i][k] = saved[i][k]; }));
   }
 } catch {}
 const draggingSlider = { 1: { vol:false }, 2: { vol:false } };
@@ -312,6 +327,30 @@ function buildDeckMarkup(id) {
           <span id="d${id}-play-txt">▶ PLAY</span>
           <span class="hero-sub" id="d${id}-play-sub">Start / Pause</span>
         </button>
+      </div>
+
+      <div class="section-box">
+        <div class="section-hdr clickable" onclick="toggleSection(${id},'sl')">
+          <span class="section-title" style="color:#fbbf24"><span class="dot" id="d${id}-sl-dot"></span>☀ PAUSE / SET ENDE <span class="hdr-meta" id="d${id}-sl-meta">4.0s</span></span>
+          <button class="mini-btn" id="d${id}-sl-toggle" type="button">Anzeigen ▾</button>
+        </div>
+        <div class="collapse-body" id="d${id}-sl-body">
+          <div class="sl-actions-row">
+            <button class="hero-btn btn-sl-start" onclick="cmd(${id},'/api/stagelight/pause-end')">
+              <span>☀ PAUSE ENDE</span>
+              <span class="hero-sub" id="d${id}-sl-start-sub">Fade-Out + Set-Start</span>
+            </button>
+            <button class="hero-btn btn-sl-pause" onclick="cmd(${id},'/api/stagelight/set-end')">
+              <span>🎵 SET ENDE</span>
+              <span class="hero-sub" id="d${id}-sl-pause-sub">Fade-In + Pause-Licht</span>
+            </button>
+          </div>
+          <div class="sl-time-row">
+            <span style="font-size:11px;font-weight:800;color:#94a3b8;margin-right:4px">Übergang:</span>
+            ${[2,3,4,6,8,10].map(s=>`<button class="preset-chip" id="d${id}-slt-${s}" onclick="cmd(${id},'/api/stagelight/transition?seconds=${s}')">${s}s</button>`).join('')}
+          </div>
+          <div class="sl-status-line" id="d${id}-sl-status">StageLight: prüfe Verbindung …</div>
+        </div>
       </div>
 
       <div class="section-box">
@@ -439,7 +478,7 @@ function toggleSection(id, key) {
   try { localStorage.setItem('wavedeck_remote_sections', JSON.stringify(openDrawers)); } catch {}
 }
 
-[1,2].forEach(i => ['ctrl','cue','pl'].forEach(k => applySectionState(i, k)));
+[1,2].forEach(i => ['sl','ctrl','cue','pl'].forEach(k => applySectionState(i, k)));
 
 function toggleFullscreen() {
   if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
@@ -592,6 +631,22 @@ function renderDeck(id, s) {
 
   const cueMeta = document.getElementById(`d${id}-cue-meta`);
   cueMeta.textContent = (s.cueCount > 0 && s.activeCueName && s.activeCueName !== '—') ? `· ${s.activeCueName}` : '';
+
+  const slOn = !!s.stageLightConnected;
+  const slSecs = Number(s.stageLightTransitionSeconds || 4.0);
+  document.getElementById(`d${id}-sl-dot`).classList.toggle('on', slOn);
+  document.getElementById(`d${id}-sl-meta`).textContent = `${slSecs.toFixed(1)}s`;
+  const slStatus = document.getElementById(`d${id}-sl-status`);
+  slStatus.classList.toggle('on', slOn);
+  const startScene = s.stageLightSetStartScene || 'dmxc3_21_song_setstart';
+  const pauseScene = s.stageLightPauseScene || 'dmxc3_20_song_setpause';
+  slStatus.textContent = slOn
+    ? `StageLight verbunden · Start: ${startScene} · Pause: ${pauseScene}`
+    : `StageLight offline · Audio-Fade läuft trotzdem (${slSecs.toFixed(1)} s)`;
+  [2,3,4,6,8,10].forEach(sec => {
+    const chip = document.getElementById(`d${id}-slt-${sec}`);
+    if (chip) chip.classList.toggle('active', Math.abs(slSecs - sec) < 0.05);
+  });
 }
 
 async function pollDeck(id) {

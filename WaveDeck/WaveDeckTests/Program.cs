@@ -333,5 +333,29 @@ await RunTest("TransportBarControl repeated undock/redock keeps all controls vis
     return Task.CompletedTask;
 });
 
+await RunTest("RemoteWebUi contains collapsible Pause/Set Ende section and StageLight snapshot serializes", () =>
+{
+    Assert(RemoteWebUi.Html.Contains("/api/stagelight/pause-end", StringComparison.Ordinal), "Missing /api/stagelight/pause-end in RemoteWebUi.Html");
+    Assert(RemoteWebUi.Html.Contains("/api/stagelight/set-end", StringComparison.Ordinal), "Missing /api/stagelight/set-end in RemoteWebUi.Html");
+    Assert(RemoteWebUi.Html.Contains("/api/stagelight/transition?seconds=", StringComparison.Ordinal), "Missing /api/stagelight/transition in RemoteWebUi.Html");
+    Assert(RemoteWebUi.Html.Contains("d${id}-sl-body", StringComparison.Ordinal), "Missing collapsible sl section body");
+    Assert(RemoteWebUi.Html.Contains("toggleSection(${id},'sl')", StringComparison.Ordinal), "Missing sl section toggle");
+
+    var snap = new RemoteStatusSnapshot
+    {
+        Instance = 1,
+        StageLightConnected = true,
+        StageLightTransitionSeconds = 6.0,
+        StageLightSetStartScene = "dmxc3_21_song_setstart",
+        StageLightPauseScene = "dmxc3_20_song_setpause"
+    };
+    string json = JsonSerializer.Serialize(snap, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+    Assert(json.Contains("\"stageLightConnected\":true", StringComparison.Ordinal), "Missing stageLightConnected in snapshot JSON");
+    Assert(json.Contains("\"stageLightTransitionSeconds\":6", StringComparison.Ordinal), "Missing stageLightTransitionSeconds in snapshot JSON");
+    Assert(json.Contains("\"stageLightSetStartScene\":\"dmxc3_21_song_setstart\"", StringComparison.Ordinal), "Missing stageLightSetStartScene in snapshot JSON");
+    Assert(json.Contains("\"stageLightPauseScene\":\"dmxc3_20_song_setpause\"", StringComparison.Ordinal), "Missing stageLightPauseScene in snapshot JSON");
+    return Task.CompletedTask;
+});
+
 Console.WriteLine($"WaveDeckTests finished: {passed} passed, {failed} failed.");
 return failed == 0 ? 0 : 1;

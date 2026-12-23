@@ -1,5 +1,5 @@
 #define MyAppName "WaveDeck"
-#define MyAppVersion "1.1.0"
+#define MyAppVersion "1.2.0"
 #define MyAppPublisher "StageAudio"
 #define MyAppExeName "WaveDeck.exe"
 #ifndef ExePath

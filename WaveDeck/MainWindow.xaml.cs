@@ -904,6 +904,10 @@ public partial class MainWindow : Window
             ActiveCueName = activeCue?.Name ?? "—",
             ActiveCueTime = activeCue?.TimeDisplay ?? "00:00.0",
             CueCount = _currentTrack?.CuePoints.Count ?? 0,
+            StageLightConnected = _stageLightConnected,
+            StageLightTransitionSeconds = Math.Round(_settings.StageLightTransitionSeconds, 1),
+            StageLightSetStartScene = _settings.StageLightSetStartSceneId ?? string.Empty,
+            StageLightPauseScene = _settings.StageLightPauseSceneId ?? string.Empty,
             Cues = _currentTrack?.CuePoints.Select(c => new RemoteCueDto
             {
                 Id = c.Id,
@@ -1103,6 +1107,21 @@ public partial class MainWindow : Window
                         double.TryParse(gStr, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var db))
                     {
                         GainSlider.Value = Math.Clamp(db, -18, 12);
+                    }
+                    break;
+                case "stagelight/pause-end":
+                    _ = ExecutePauseEndAsync();
+                    break;
+                case "stagelight/set-end":
+                    _ = ExecuteSetEndAsync();
+                    break;
+                case "stagelight/transition":
+                    if (query.TryGetValue("seconds", out var sltStr) &&
+                        double.TryParse(sltStr, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var slt))
+                    {
+                        _transportBar.StageLightTransitionSeconds = Math.Clamp(slt, 0.5, 20.0);
+                        SyncStageLightSettingsFromBar();
+                        _settings.Save(App.InstanceNumber);
                     }
                     break;
                 case "crossfade-time":

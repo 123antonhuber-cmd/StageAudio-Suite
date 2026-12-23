@@ -62,6 +62,10 @@ public sealed class RemoteStatusSnapshot
     public string ActiveCueName { get; init; } = "—";
     public string ActiveCueTime { get; init; } = "00:00.0";
     public int CueCount { get; init; }
+    public bool StageLightConnected { get; init; }
+    public double StageLightTransitionSeconds { get; init; } = 4.0;
+    public string StageLightSetStartScene { get; init; } = string.Empty;
+    public string StageLightPauseScene { get; init; } = string.Empty;
     public List<RemoteCueDto> Cues { get; init; } = [];
     public List<RemoteTrackDto> Playlist { get; init; } = [];
 }

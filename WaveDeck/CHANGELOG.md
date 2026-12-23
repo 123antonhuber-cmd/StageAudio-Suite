@@ -1,5 +1,15 @@
 # Changelog — WaveDeck
 
+## v1.2.0 (2026-12-23)
+- **Web-Remote: Ausklappbarer Bereich „☀ PAUSE / SET ENDE“**:
+  - Direkt unter `PLAY` in der Tablet Web-Remote (`:18401` / `:18402`) ausklappbar (Klappzustand wird in `localStorage` gespeichert).
+  - Enthält StageLight-Status-LED, die großen Touch-Buttons **`☀ PAUSE ENDE`** (`/api/stagelight/pause-end`) und **`🎵 SET ENDE`** (`/api/stagelight/set-end`), wählbare Übergangszeit (`2s–10s` via `/api/stagelight/transition?seconds=...`) sowie Status-/Szenenanzeige.
+- **Nativer Linux-Port (`WaveDeck/linux/`, C++20 / JUCE 8)**:
+  - Native ALSA/JACK Audio-Engine für WAV, FLAC, OGG, MP3 und AIFF mit Dual-Deck Equal-Power-Crossfade, Fade-In/Fade-Out, Moderation-Ducking und Peak-VU.
+  - Vollständige StageLight HTTP-Bridge (`:8090`) inkl. `PAUSE ENDE` / `SET ENDE`, Szenen-Abruf & Konfigurationsdatei (`~/.config/WaveDeck/settings.json`).
+  - Integrierte Tablet Web-Remote (`:18401` inkl. ausklappbarem `PAUSE / SET ENDE`-Bereich) & `WaveDeckLinuxTests`.
+  - Paketiert im Linux-Release-Skript (`WaveDeck-v1.2.0-linux-*.tar.gz` + `StageAudio-Suite-linux-*.tar.gz`).
+
 ## v1.1.0 (2026-12-21)
 - **Vollintegration in die StageAudio Suite**: WaveDeck ist nun Teil des Monorepos inkl. Inno Setup 6 Installer, Portable-ZIP, Unit-Tests (`WaveDeckTests`) und GitHub Actions CI.
 - **StageLight HTTP-Bridge (`:8090`)**:

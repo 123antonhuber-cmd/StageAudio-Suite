@@ -10,6 +10,7 @@ obj/
 *.snupkg
 publish/
 out/
+linux/build/
 
 # Logs & temporary files
 *.log
