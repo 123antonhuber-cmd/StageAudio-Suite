@@ -78,6 +78,8 @@ private:
     void executeBatchSync(const std::vector<TargetKind>& kindsToSync, const juce::String& userNote);
     void startDiffPreview(TargetKind kind, bool syncActionMode);
     void startExecuteSync(TargetKind kind, const juce::String& userNote);
+    void startUsbPullPreview(const juce::File& explicitSnapshotDir = {});
+    void startExecuteUsbPull(const juce::File& snapshotDir, const juce::String& userNote);
     void startVerifySha256(TargetKind kind);
     void joinFinishedWorkerIfNeeded();
 };

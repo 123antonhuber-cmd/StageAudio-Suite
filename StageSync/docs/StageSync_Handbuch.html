@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>StageSync v1.0.0 — Referenz-Handbuch | StageAudio Suite</title>
+<title>StageSync v1.1.0 — Referenz-Handbuch | StageAudio Suite</title>
 <style>
 :root {
   --bg: #0b0f17;
@@ -445,7 +445,7 @@ mark.hl { background: var(--warn); color: #0b0f17; padding: 0 2px; border-radius
     <button class="btn menu-btn" id="menuBtn" type="button" aria-label="Inhaltsverzeichnis öffnen">☰ Inhalt</button>
     <span class="brand-suite">StageAudio Suite</span>
     <span class="brand-title">StageSync — Handbuch</span>
-    <span class="brand-ver">v1.0.0</span>
+    <span class="brand-ver">v1.1.0</span>
   </div>
   <div class="toolbar-actions">
     <button class="btn" id="toggleDetailsBtn" type="button">Alle Details öffnen</button>
@@ -477,10 +477,10 @@ mark.hl { background: var(--warn); color: #0b0f17; padding: 0 2px; border-radius
   <main class="content-wrap">
     <div class="content">
       <div class="hero">
-        <h1>StageSync v1.0.0 — Band- &amp; Techniker-Handbuch</h1>
-        <p>Vollständige Bedienungs- &amp; Einrichtungsanleitung für unser 3-2-1-Bühnen-Backup-System: Synchronisation, NTFS-Hardlink-Snapshots, Versionierung, SHA-256-Integritätsprüfung und geschützte Wiederherstellung für StagePlayer Pro &amp; StageLight.</p>
+        <h1>StageSync v1.1.0 — Band- &amp; Techniker-Handbuch</h1>
+        <p>Vollständige Bedienungs- &amp; Einrichtungsanleitung für unser 3-2-1-Bühnen-Backup-System: Synchronisation, NTFS-Hardlink-Snapshots, Offline USB-zu-Backup-PC Update, Versionierung, SHA-256-Integritätsprüfung und geschützte Wiederherstellung für StagePlayer Pro &amp; StageLight.</p>
         <div class="meta-pills">
-          <span class="pill pill-green">StageSync v1.0.0</span>
+          <span class="pill pill-green">StageSync v1.1.0</span>
           <span class="pill pill-cyan">1. Backup-PC (LAN / SMB)</span>
           <span class="pill pill-green">2. USB-SSD (NTFS-Hardlinks · GUID)</span>
           <span class="pill pill-amber">3. Cloud (Current\ + History\)</span>
@@ -564,8 +564,8 @@ mark.hl { background: var(--warn); color: #0b0f17; padding: 0 2px; border-radius
 
         <h3>Installation &amp; Start</h3>
         <ul>
-          <li><strong>Windows-Installer:</strong> <code>StageSync_Setup_v1.0.0.exe</code> ausführen (x64, <code>PrivilegesRequired=lowest</code>, Standardpfad <code>%LOCALAPPDATA%\Programs\StageAudio\StageSync</code> bzw. <code>C:\Program Files\StageAudio\StageSync</code>). Legt Startmenü-Einträge in <code>StageAudio\StageSync</code> (inkl. Link auf dieses Handbuch) und optional ein Desktop-Icon an.</li>
-          <li><strong>Portable-Version:</strong> <code>StageSync_v1.0.0_Windows_Portable.zip</code> entpacken und <code>StageSync.exe</code> starten (bei SmartScreen: <em>Weitere Informationen → Trotzdem ausführen</em>).</li>
+          <li><strong>Windows-Installer:</strong> <code>StageSync_Setup_v1.1.0.exe</code> ausführen (x64, <code>PrivilegesRequired=lowest</code>, Standardpfad <code>%LOCALAPPDATA%\Programs\StageAudio\StageSync</code> bzw. <code>C:\Program Files\StageAudio\StageSync</code>). Legt Startmenü-Einträge in <code>StageAudio\StageSync</code> (inkl. Link auf dieses Handbuch) und optional ein Desktop-Icon an.</li>
+          <li><strong>Portable-Version:</strong> <code>StageSync_v1.1.0_Windows_Portable.zip</code> entpacken und <code>StageSync.exe</code> starten (bei SmartScreen: <em>Weitere Informationen → Trotzdem ausführen</em>).</li>
           <li><strong>Einzelinstanz:</strong> Es läuft immer nur genau eine StageSync-Instanz (<code>1240 × 820 px</code>).</li>
         </ul>
 
@@ -741,6 +741,7 @@ mark.hl { background: var(--warn); color: #0b0f17; padding: 0 2px; border-radius
           <li><strong>Ziel &amp; Stand wählen:</strong> Oben links zwischen <code>Externe USB-SSD (Voll-Snapshots)</code>, <code>Cloud-Ordner (Änderungs-Historie)</code> oder <code>Backup-PC (_StageSync_History)</code> wählen und links den gewünschten Zeitpunkt anklicken.</li>
           <li><strong>Gezielt filtern:</strong> Rechts im Suchfeld z. B. <code>Gute Laune</code>, <code>lights.json</code> oder <code>scenes.json</code> eingeben.</li>
           <li><strong>Wiederherstellen oder Explorer öffnen:</strong> Mit <code>Ausgewählte Datei wiederherstellen</code> holst du eine einzelne Datei zurück; liegt sie in einem Unterordner (z. B. <code>Gute Laune/lights.json</code>), stellt <code>Ganzen Song-/Unterordner wiederherstellen</code> alle Dateien dieses Songs aus der gewählten Version wieder her. <code>Im Explorer öffnen</code> öffnet den Ordner direkt im Windows-Explorer.</li>
+          <li><strong>Offline Backup-PC Update per USB (ab v1.1.0):</strong> Um einen zweiten PC ohne LAN-Freigabe komplett auf den aktuellen Stand zu bringen, stecke den StageSync-USB-Stick bzw. die USB-SSD an und klicke auf Karte 2 auf <code>Vom USB auf diesen PC syncen...</code> (nimmt automatisch den neuesten Snapshot) oder hier im Tab 2 auf <code>Ganzen Snapshot auf PC syncen...</code> (für einen gezielt gewählten Snapshot). StageSync erkennt das Medium automatisch, zeigt die gewohnte Diff-Vorschau an, sichert überschriebene/gelöschte Dateien vorab in <code>RestoreSafetyBackup</code> und lässt die lokale <code>StagePlayerPro App-Config</code> unangetastet.</li>
         </ol>
 
         <div class="callout callout-tip">
@@ -812,7 +813,7 @@ mark.hl { background: var(--warn); color: #0b0f17; padding: 0 2px; border-radius
       </section>
 
       <footer class="suite-footer">
-        <div><strong>StageAudio Suite</strong> · Band- &amp; Techniker-Dokumentation (Stand v1.0.0)</div>
+        <div><strong>StageAudio Suite</strong> · Band- &amp; Techniker-Dokumentation (Stand v1.1.0)</div>
         <div class="suite-links">
           <a href="../../StagePlayerPro/docs/StagePlayerPro_Handbuch.html">→ StagePlayer Pro Handbuch</a>
           <a href="../../StageLight/docs/StageLight_Handbuch.html">→ StageLight Handbuch</a>

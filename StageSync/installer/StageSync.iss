@@ -1,5 +1,5 @@
 #define MyAppName "StageSync"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.1.0"
 #define MyAppPublisher "StageAudio"
 #define MyAppExeName "StageSync.exe"
 #ifndef ExePath

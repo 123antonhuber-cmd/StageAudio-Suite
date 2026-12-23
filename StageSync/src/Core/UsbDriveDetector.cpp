@@ -132,6 +132,52 @@ bool writeJsonFile(const juce::File& file, const juce::DynamicObject& obj)
     return file.replaceWithText(text);
 }
 
+juce::File probeDriveRootForStageSyncFolder(const juce::File& driveRoot, const juce::String& fallbackRel)
+{
+    const juce::File locator = driveRoot.getChildFile(UsbDriveDetector::kDriveLocatorFileName);
+    if (locator.existsAsFile())
+    {
+        const auto parsed = juce::JSON::parse(locator.loadFileAsString());
+        if (const auto* obj = parsed.getDynamicObject())
+        {
+            juce::String locRel = obj->getProperty("relativeFolder").toString().trim();
+#ifndef _WIN32
+            locRel = locRel.replaceCharacter('\\', '/');
+#endif
+            if (locRel.isNotEmpty())
+            {
+                const juce::File candidate = driveRoot.getChildFile(locRel);
+                if (UsbDriveDetector::readTargetGuidFromFolder(candidate).isNotEmpty()
+                    || candidate.getChildFile("Snapshots").isDirectory())
+                {
+                    return candidate;
+                }
+            }
+        }
+    }
+
+    juce::String rel = fallbackRel.trim().isNotEmpty() ? fallbackRel.trim() : juce::String("StageSync_Backup");
+#ifndef _WIN32
+    rel = rel.replaceCharacter('\\', '/');
+#endif
+    {
+        const juce::File candidate = driveRoot.getChildFile(rel);
+        if (UsbDriveDetector::readTargetGuidFromFolder(candidate).isNotEmpty()
+            || candidate.getChildFile("Snapshots").isDirectory())
+        {
+            return candidate;
+        }
+    }
+
+    if (UsbDriveDetector::readTargetGuidFromFolder(driveRoot).isNotEmpty()
+        && driveRoot.getChildFile("Snapshots").isDirectory())
+    {
+        return driveRoot;
+    }
+
+    return {};
+}
+
 } // namespace
 
 juce::String UsbDriveDetector::readTargetGuidFromFolder(const juce::File& folder)
@@ -292,6 +338,61 @@ juce::File UsbDriveDetector::resolveUsbTargetFolder(const TargetConfig& usbCfg)
                 }
             }
         }
+    }
+#endif
+
+    return {};
+}
+
+juce::File UsbDriveDetector::discoverOrResolveUsbTargetFolder(const TargetConfig& usbCfg)
+{
+    const juce::File configured = resolveUsbTargetFolder(usbCfg);
+    if (configured.isDirectory())
+        return configured;
+
+#ifdef _WIN32
+    const DWORD driveMask = ::GetLogicalDrives();
+    for (int pass = 0; pass < 2; ++pass)
+    {
+        // Pass 0: DRIVE_REMOVABLE (USB sticks) on C:..Z:
+        // Pass 1: DRIVE_FIXED (USB-SSDs / external drives) on D:..Z:, then C:
+        std::vector<int> indices;
+        if (pass == 0)
+        {
+            for (int i = 2; i < 26; ++i)
+                indices.push_back(i);
+        }
+        else
+        {
+            for (int i = 3; i < 26; ++i)
+                indices.push_back(i);
+            indices.push_back(2);
+        }
+
+        for (int i : indices)
+        {
+            if ((driveMask & (1u << i)) == 0)
+                continue;
+
+            const wchar_t rootW[4] = { static_cast<wchar_t>(L'A' + i), L':', L'\\', L'\0' };
+            const UINT driveType = ::GetDriveTypeW(rootW);
+            if (pass == 0 && driveType != DRIVE_REMOVABLE)
+                continue;
+            if (pass == 1 && driveType != DRIVE_FIXED)
+                continue;
+
+            const juce::File driveRoot { juce::String(rootW) };
+            const juce::File found = probeDriveRootForStageSyncFolder(driveRoot, usbCfg.usbRelativeFolder);
+            if (found.isDirectory())
+                return found;
+        }
+    }
+#else
+    for (const auto& driveRoot : listLinuxMountRoots())
+    {
+        const juce::File found = probeDriveRootForStageSyncFolder(driveRoot, usbCfg.usbRelativeFolder);
+        if (found.isDirectory())
+            return found;
     }
 #endif
 

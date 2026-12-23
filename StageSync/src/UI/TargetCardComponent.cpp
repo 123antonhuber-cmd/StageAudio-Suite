@@ -109,6 +109,16 @@ TargetCardComponent::TargetCardComponent(TargetKind kind)
         subtitleLabel.setText(utf8("NTFS Hardlink-Snapshots (0 Byte für Unverändertes)"), juce::dontSendNotification);
         primaryPathLabel.setText(utf8("Backup-Ordner auf USB-SSD (auto-erkannt per GUID)"), juce::dontSendNotification);
         syncBtn.setButtonText(utf8("Snapshot erstellen..."));
+
+        usbPullBtn.setButtonText(utf8("Vom USB auf diesen PC syncen..."));
+        usbPullBtn.setTooltip(utf8("Aktualisiert diesen PC (z. B. Backup-PC) mit dem neuesten Snapshot vom USB-Medium – inkl. Diff-Vorschau, Sicherheitsbackup & Schutz der lokalen Audio-/Hardware-Config"));
+        usbPullBtn.setColour(juce::TextButton::buttonColourId, Colours::accentCyan.withAlpha(0.26f));
+        usbPullBtn.onClick = [this]()
+        {
+            if (onPullFromUsbToLocal)
+                onPullFromUsbToLocal();
+        };
+        addAndMakeVisible(usbPullBtn);
     }
     else
     {
@@ -355,6 +365,7 @@ void TargetCardComponent::updateFromState(const TargetConfig& target,
     warnCombo.setEnabled(!busy);
     previewBtn.setEnabled(!busy);
     syncBtn.setEnabled(!busy);
+    usbPullBtn.setEnabled(!busy);
     verifyBtn.setEnabled(!busy);
 
     repaint();
@@ -417,16 +428,35 @@ void TargetCardComponent::resized()
         area.removeFromTop(8);
     }
 
-    auto bottomBtns = area.removeFromBottom(68);
-    auto row2 = bottomBtns.removeFromBottom(32);
-    bottomBtns.removeFromBottom(6);
-    auto row1 = bottomBtns;
+    if (targetKind == TargetKind::UsbSsd)
+    {
+        auto bottomBtns = area.removeFromBottom(104);
+        auto row3 = bottomBtns.removeFromBottom(30);
+        bottomBtns.removeFromBottom(6);
+        auto row2 = bottomBtns.removeFromBottom(32);
+        bottomBtns.removeFromBottom(6);
+        auto row1 = bottomBtns;
 
-    const int halfW = (row1.getWidth() - 6) / 2;
-    previewBtn.setBounds(row1.removeFromLeft(halfW));
-    row1.removeFromLeft(6);
-    verifyBtn.setBounds(row1);
-    syncBtn.setBounds(row2);
+        const int halfW = (row1.getWidth() - 6) / 2;
+        previewBtn.setBounds(row1.removeFromLeft(halfW));
+        row1.removeFromLeft(6);
+        verifyBtn.setBounds(row1);
+        syncBtn.setBounds(row2);
+        usbPullBtn.setBounds(row3);
+    }
+    else
+    {
+        auto bottomBtns = area.removeFromBottom(68);
+        auto row2 = bottomBtns.removeFromBottom(32);
+        bottomBtns.removeFromBottom(6);
+        auto row1 = bottomBtns;
+
+        const int halfW = (row1.getWidth() - 6) / 2;
+        previewBtn.setBounds(row1.removeFromLeft(halfW));
+        row1.removeFromLeft(6);
+        verifyBtn.setBounds(row1);
+        syncBtn.setBounds(row2);
+    }
 
     area.removeFromBottom(8);
     auto warnRow = area.removeFromBottom(24);

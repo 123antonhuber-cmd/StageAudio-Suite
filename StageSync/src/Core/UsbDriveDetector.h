@@ -18,6 +18,8 @@ public:
 
     static juce::File resolveUsbTargetFolder(const TargetConfig& usbCfg);
 
+    static juce::File discoverOrResolveUsbTargetFolder(const TargetConfig& usbCfg);
+
     static juce::String readTargetGuidFromFolder(const juce::File& folder);
 };
 

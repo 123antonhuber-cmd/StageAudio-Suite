@@ -14,6 +14,7 @@
 ### 2. Externe USB-SSD (NTFS Hardlink-Snapshots)
 - **Automatische Laufwerkserkennung:** Beim Einrichten legt StageSync eine eindeutige Kennungsdatei (`.stagesync_target.json`) an. Danach erkennt StageSync die SSD automatisch – egal welchen Laufwerksbuchstaben (`D:`, `E:`, `F:` …) Windows vergibt.
 - **Voll-Snapshots ohne Speicher-Explosion:** Jeder Sicherungslauf erzeugt unter `Snapshots\<Datum_Uhrzeit_Notiz>\` einen vollständigen, im normalen Windows-Explorer nutzbaren Ordnerbaum. Unveränderte Dateien werden per **NTFS-Hardlink** verknüpft und belegen **0 Byte zusätzlichen Speicher**.
+- **Offline Backup-PC Update per USB (`v1.1.0`):** Über **`Vom USB auf diesen PC syncen...`** (Karte 2) bzw. **`Ganzen Snapshot auf PC syncen...`** (Tab 2) lässt sich ein Backup-PC auch ohne Netzwerkfreigabe direkt vom angesteckten USB-Stick / der USB-SSD aktualisieren – inkl. Diff-Vorschau, vorherigem Sicherheitsbackup in `RestoreSafetyBackup` und Schutz der lokalen `StagePlayerPro App-Config`.
 
 ### 3. Cloud-Ordner (`Current\` + `History\`)
 - Für lokale Cloud-Ordner (OneDrive, Google Drive, Dropbox, Nextcloud).

@@ -142,12 +142,15 @@ MainComponent::MainComponent()
         card->onBrowseSecondary = [this](TargetKind k) { browseSecondaryPath(k); };
         card->onPreviewDiff = [this](TargetKind k) { startDiffPreview(k, false); };
         card->onSyncNow = [this](TargetKind k) { startDiffPreview(k, true); };
+        if (kinds[i] == TargetKind::UsbSsd)
+            card->onPullFromUsbToLocal = [this]() { startUsbPullPreview({}); };
         card->onVerifySha256 = [this](TargetKind k) { startVerifySha256(k); };
 
         addAndMakeVisible(*card);
     }
 
     versionBrowser.onLogMessage = [this](const juce::String& msg) { appendLog(msg); };
+    versionBrowser.onSyncFullSnapshotToLocal = [this](const juce::File& folder) { startUsbPullPreview(folder); };
     addChildComponent(versionBrowser);
 
     progressPhaseLabel.setText(utf8("Bereit."), juce::dontSendNotification);
@@ -708,6 +711,157 @@ void MainComponent::startExecuteSync(TargetKind kind, const juce::String& userNo
                 safeThis->appendLog(targetCopy.displayName + " FEHLER: " + res.errorMessage);
                 juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,
                                                        utf8("Synchronisation fehlgeschlagen"), res.errorMessage);
+            }
+            safeThis->refreshCards();
+        });
+    });
+}
+
+void MainComponent::startUsbPullPreview(const juce::File& explicitSnapshotDir)
+{
+    if (jobRunning.load())
+        return;
+    joinFinishedWorkerIfNeeded();
+
+    const auto groupsCopy = config.sourceGroups;
+    const auto usbTargetCopy = config.getTarget(TargetKind::UsbSsd);
+
+    cancelRequested.store(false, std::memory_order_release);
+    jobRunning.store(true, std::memory_order_release);
+    refreshCards();
+    appendLog(utf8("Prüfe USB-Snapshot für Import auf diesen PC..."));
+
+    auto safeThis = juce::Component::SafePointer<MainComponent>(this);
+    workerThread = std::thread([this, safeThis, groupsCopy, usbTargetCopy, explicitSnapshotDir]()
+    {
+        auto plan = SyncEngine::computeUsbPullDiffPlan(groupsCopy, usbTargetCopy, explicitSnapshotDir, &cancelRequested,
+            [this](const SyncProgress& p)
+            {
+                std::lock_guard<std::mutex> lock(progressMutex);
+                sharedProgress = p;
+            });
+
+        juce::File discoveredUsbRoot;
+        juce::String discoveredGuid;
+        if (plan.ok && usbTargetCopy.usbVolumeGuid.trim().isEmpty())
+        {
+            const juce::File candidateRoot = juce::File(plan.resolvedTargetRoot).getParentDirectory().getParentDirectory();
+            const juce::String guid = UsbDriveDetector::readTargetGuidFromFolder(candidateRoot);
+            if (guid.isNotEmpty())
+            {
+                discoveredUsbRoot = candidateRoot;
+                discoveredGuid = guid;
+            }
+        }
+
+        juce::MessageManager::callAsync([safeThis, plan, discoveredUsbRoot, discoveredGuid]()
+        {
+            if (safeThis == nullptr)
+                return;
+            safeThis->jobRunning.store(false, std::memory_order_release);
+            safeThis->progressBarValue = 0.0;
+            safeThis->progressPhaseLabel.setText(utf8("Bereit."), juce::dontSendNotification);
+            safeThis->progressFileLabel.setText({}, juce::dontSendNotification);
+
+            if (!plan.ok)
+            {
+                safeThis->refreshCards();
+                safeThis->appendLog(utf8("USB → Dieser PC: ") + plan.errorMessage);
+                juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,
+                                                       utf8("USB → Dieser PC"), plan.errorMessage);
+                return;
+            }
+
+            if (discoveredGuid.isNotEmpty()
+                && safeThis->config.getTarget(TargetKind::UsbSsd).usbVolumeGuid.trim().isEmpty())
+            {
+                auto& usbTarget = safeThis->config.getTarget(TargetKind::UsbSsd);
+                usbTarget.primaryPath = discoveredUsbRoot.getFullPathName();
+                usbTarget.usbVolumeGuid = discoveredGuid;
+                if (usbTarget.usbRelativeFolder.trim().isEmpty())
+                    usbTarget.usbRelativeFolder = discoveredUsbRoot.getFileName();
+                safeThis->config.save();
+                safeThis->appendLog(utf8("StageSync USB-Medium automatisch erkannt: ") + discoveredUsbRoot.getFullPathName());
+            }
+
+            safeThis->refreshCards();
+
+            const juce::File snapshotDir(plan.resolvedTargetRoot);
+            const juce::String title = utf8("USB → Dieser PC (Snapshot ") + snapshotDir.getFileName() + ")";
+            DiffPreviewDialog::showModal(safeThis, title, plan, true,
+                                         [safeThis, snapshotDir](const juce::String& note)
+            {
+                if (safeThis != nullptr)
+                    safeThis->startExecuteUsbPull(snapshotDir, note);
+            }, utf8("Auf diesen PC einspielen"));
+        });
+    });
+}
+
+void MainComponent::startExecuteUsbPull(const juce::File& snapshotDir, const juce::String& userNote)
+{
+    if (jobRunning.load())
+        return;
+    joinFinishedWorkerIfNeeded();
+
+    const auto groupsCopy = config.sourceGroups;
+    const auto usbTargetCopy = config.getTarget(TargetKind::UsbSsd);
+
+    cancelRequested.store(false, std::memory_order_release);
+    jobRunning.store(true, std::memory_order_release);
+    refreshCards();
+    appendLog(utf8("Starte USB → Dieser PC Synchronisation aus Snapshot ") + snapshotDir.getFileName() + "...");
+
+    auto safeThis = juce::Component::SafePointer<MainComponent>(this);
+    workerThread = std::thread([this, safeThis, groupsCopy, usbTargetCopy, snapshotDir, userNote]()
+    {
+        auto res = SyncEngine::executeUsbPullToLocalPc(groupsCopy,
+                                                       usbTargetCopy,
+                                                       snapshotDir,
+                                                       userNote,
+                                                       SyncEngine::getDefaultRestoreSafetyBackupDir(),
+                                                       &cancelRequested,
+            [this](const SyncProgress& p)
+            {
+                std::lock_guard<std::mutex> lock(progressMutex);
+                sharedProgress = p;
+            });
+
+        juce::MessageManager::callAsync([safeThis, snapshotDir, res]()
+        {
+            if (safeThis == nullptr)
+                return;
+            safeThis->jobRunning.store(false, std::memory_order_release);
+            safeThis->progressBarValue = 0.0;
+            safeThis->progressPhaseLabel.setText(res.ok ? utf8("USB-Import abgeschlossen.") : utf8("Fehler."),
+                                                 juce::dontSendNotification);
+            safeThis->progressFileLabel.setText({}, juce::dontSendNotification);
+
+            if (res.ok)
+            {
+                safeThis->cachedDiffs[static_cast<size_t>(TargetKind::UsbSsd)].reset();
+                const juce::String summary =
+                    utf8("USB → Dieser PC OK (") + snapshotDir.getFileName() + "): "
+                    + juce::String(res.copiedFiles) + utf8(" kopiert (") + formatByteSize(res.copiedBytes) + "), "
+                    + juce::String(res.archivedOldFiles) + utf8(" in RestoreSafetyBackup gesichert, ")
+                    + juce::String(res.deletedFiles) + utf8(" gelöscht.");
+                safeThis->appendLog(summary);
+
+                juce::String boxMsg = utf8("Der Snapshot \"") + snapshotDir.getFileName() + utf8("\" wurde erfolgreich auf diesen PC eingespielt.\n\n")
+                    + utf8("Kopiert: ") + juce::String(res.copiedFiles) + " (" + formatByteSize(res.copiedBytes) + ")\n"
+                    + utf8("Vorherige Dateien gesichert: ") + juce::String(res.archivedOldFiles) + "\n"
+                    + utf8("Gelöscht: ") + juce::String(res.deletedFiles) + "\n\n"
+                    + utf8("Deine lokale StagePlayerPro App-Config (Audio-/Hardware-Routing & Redundanz-Rolle) blieb unangetastet.");
+                juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::InfoIcon,
+                                                       utf8("USB-Synchronisation abgeschlossen"),
+                                                       boxMsg);
+            }
+            else
+            {
+                safeThis->appendLog(utf8("USB → Dieser PC FEHLER: ") + res.errorMessage);
+                juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,
+                                                       utf8("USB-Synchronisation fehlgeschlagen"),
+                                                       res.errorMessage);
             }
             safeThis->refreshCards();
         });

@@ -334,6 +334,94 @@ void testSha256BitRotDetectionAndSafeRestore(const juce::File& sandbox)
     std::cout << "[PASS] Test 4: SHA-256 Bit-Rot Detection & Safe 1-Click Restore\n";
 }
 
+void testUsbToBackupPcOfflinePullSync(const juce::File& sandbox)
+{
+    const juce::File mainSrc = sandbox.getChildFile("t5_main");
+    const juce::File usbRoot = sandbox.getChildFile("t5_usb");
+    const juce::File backupRoot = sandbox.getChildFile("t5_backup");
+    const juce::File safetyDir = sandbox.getChildFile("t5_safety");
+    const juce::Time t1(1797204000000LL);
+    const juce::Time t2(1797204060000LL);
+
+    // Haupt-PC Stand (Quelle fuer USB-Snapshot)
+    const auto mainSongs = mainSrc.getChildFile("Stageplayer").getChildFile("Songs");
+    require(writeBinaryFileWithTime(mainSongs.getChildFile("SongA").getChildFile("track.mp3"), 4096, 11, t1), "t5 main track");
+    require(writeTextFileWithTime(mainSongs.getChildFile("SongA").getChildFile("lights.json"), "{\"v\":2}", t2), "t5 main lights v2");
+    require(writeBinaryFileWithTime(mainSongs.getChildFile("SongNew").getChildFile("click.wav"), 2048, 22, t2), "t5 main new song");
+    require(writeTextFileWithTime(mainSrc.getChildFile("StageLight/config/scenes.json"), "{\"s\":2}", t2), "t5 main scenes");
+    require(writeTextFileWithTime(mainSrc.getChildFile("HauptPC_AppConfig/StagePlayerPro/config.json"), "{\"role\":\"MASTER_HAUPTPC\"}", t2), "t5 main appcfg");
+
+    const auto mainGroups = makeTestGroups(mainSrc);
+    stagesync::TargetConfig mainUsbCfg;
+    mainUsbCfg.kind = stagesync::TargetKind::UsbSsd;
+    mainUsbCfg.primaryPath = usbRoot.getFullPathName();
+    mainUsbCfg.enabledGroups = {
+        { "songs", true },
+        { "stagelight", true },
+        { "host_appconfig", true }
+    };
+    juce::String initErr;
+    require(stagesync::UsbDriveDetector::initializeUsbTargetFolder(usbRoot, mainUsbCfg.usbVolumeGuid, mainUsbCfg.usbRelativeFolder, initErr), "t5 init usb");
+    const auto pushRes = stagesync::SyncEngine::executeSync(mainGroups, mainUsbCfg, "HauptPC_Stand");
+    require(pushRes.ok, "t5 push main -> usb ok");
+
+    // Backup-PC Ausgangsstand (aelter + geloeschter Song + eigene lokale Hardware-Config)
+    const auto backupSongs = backupRoot.getChildFile("Stageplayer").getChildFile("Songs");
+    require(writeBinaryFileWithTime(backupSongs.getChildFile("SongA").getChildFile("track.mp3"), 4096, 11, t1), "t5 backup track unchanged");
+    require(writeTextFileWithTime(backupSongs.getChildFile("SongA").getChildFile("lights.json"), "{\"v\":1}", t1), "t5 backup lights v1");
+    require(writeBinaryFileWithTime(backupSongs.getChildFile("SongRemoved").getChildFile("old.mp3"), 1024, 33, t1), "t5 backup removed song");
+    const juce::File backupAppCfg = backupRoot.getChildFile("HauptPC_AppConfig/StagePlayerPro/config.json");
+    require(writeTextFileWithTime(backupAppCfg, "{\"role\":\"BACKUP_PC_LOCAL_ASIO\"}", t1), "t5 backup local appcfg");
+
+    auto backupGroups = makeTestGroups(backupRoot);
+    for (auto& g : backupGroups)
+    {
+        if (g.id == "host_appconfig")
+            g.forbidOnBackupPc = true;
+    }
+
+    // Auf Backup-PC ist USB-Medium zwar erreichbar, aber noch ohne GUID eingetragen
+    stagesync::TargetConfig backupUsbCfg;
+    backupUsbCfg.kind = stagesync::TargetKind::UsbSsd;
+    backupUsbCfg.primaryPath = usbRoot.getFullPathName();
+    backupUsbCfg.enabledGroups = {
+        { "songs", true },
+        { "stagelight", true },
+        { "host_appconfig", true } // muss trotzdem durch forbidOnBackupPc blockiert werden!
+    };
+
+    const auto plan = stagesync::SyncEngine::computeUsbPullDiffPlan(backupGroups, backupUsbCfg);
+    require(plan.ok, "t5 pull diff ok");
+    require(plan.addedCount == 2 && plan.modifiedCount == 1 && plan.deletedCount == 1 && plan.unchangedCount == 1,
+            "t5 pull diff counts match (+2 new, ~1 mod, -1 del, =1 unchanged)");
+
+    const auto pullRes = stagesync::SyncEngine::executeUsbPullToLocalPc(
+        backupGroups, backupUsbCfg, {}, "BackupUpdate", safetyDir);
+    require(pullRes.ok, "t5 execute pull ok");
+    require(pullRes.copiedFiles == 3 && pullRes.deletedFiles == 1 && pullRes.archivedOldFiles == 2,
+            "t5 pull copied 3, deleted 1, archived 2");
+
+    require(backupSongs.getChildFile("SongNew/click.wav").existsAsFile(), "t5 new song pulled");
+    require(backupRoot.getChildFile("StageLight/config/scenes.json").loadFileAsString() == "{\"s\":2}", "t5 stagelight scenes pulled");
+    require(backupSongs.getChildFile("SongA/lights.json").loadFileAsString() == "{\"v\":2}", "t5 lights updated to v2");
+    require(!backupSongs.getChildFile("SongRemoved").exists(), "t5 removed song folder deleted and pruned");
+    require(backupAppCfg.loadFileAsString() == "{\"role\":\"BACKUP_PC_LOCAL_ASIO\"}",
+            "t5 backup-pc local app config must never be overwritten");
+
+    juce::Array<juce::File> safetyLights;
+    safetyDir.findChildFiles(safetyLights, juce::File::findFiles, true, "lights.json");
+    require(!safetyLights.isEmpty() && safetyLights.getFirst().loadFileAsString() == "{\"v\":1}",
+            "t5 safety backup kept old lights.json v1");
+    juce::Array<juce::File> safetyRemoved;
+    safetyDir.findChildFiles(safetyRemoved, juce::File::findFiles, true, "old.mp3");
+    require(!safetyRemoved.isEmpty(), "t5 safety backup kept removed old.mp3");
+
+    const auto planAfter = stagesync::SyncEngine::computeUsbPullDiffPlan(backupGroups, backupUsbCfg);
+    require(planAfter.ok && !planAfter.hasChanges(), "t5 second pull diff shows 0 changes");
+
+    std::cout << "[PASS] Test 5: Offline USB -> Backup-PC Pull Sync, Safety Backup & Hardware-Config Protection\n";
+}
+
 } // namespace
 
 int main()
@@ -350,6 +438,7 @@ int main()
         testUsbSsdHardlinkSnapshotsAndGuid(sandbox);
         testCloudDeltaVaultAndRetentionPruning(sandbox);
         testSha256BitRotDetectionAndSafeRestore(sandbox);
+        testUsbToBackupPcOfflinePullSync(sandbox);
 
         std::cout << "ALL TESTS PASSED\n";
     }

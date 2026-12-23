@@ -26,6 +26,20 @@ public:
                                   std::atomic<bool>* cancelFlag = nullptr,
                                   ProgressCallback onProgress = nullptr);
 
+    static DiffPlan computeUsbPullDiffPlan(const std::vector<SourceGroup>& localGroups,
+                                           const TargetConfig& usbTarget,
+                                           const juce::File& explicitSnapshotDir = {},
+                                           std::atomic<bool>* cancelFlag = nullptr,
+                                           ProgressCallback onProgress = nullptr);
+
+    static SyncResult executeUsbPullToLocalPc(const std::vector<SourceGroup>& localGroups,
+                                              const TargetConfig& usbTarget,
+                                              const juce::File& explicitSnapshotDir,
+                                              const juce::String& userNote,
+                                              const juce::File& safetyBackupBaseDir = getDefaultRestoreSafetyBackupDir(),
+                                              std::atomic<bool>* cancelFlag = nullptr,
+                                              ProgressCallback onProgress = nullptr);
+
     static VerifyResult verifyTargetSha256(const std::vector<SourceGroup>& groups,
                                            const TargetConfig& target,
                                            std::atomic<bool>* cancelFlag = nullptr,

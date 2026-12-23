@@ -1382,4 +1382,276 @@ juce::File SyncEngine::getDefaultRestoreSafetyBackupDir()
         .getChildFile("RestoreSafetyBackup");
 }
 
+DiffPlan SyncEngine::computeUsbPullDiffPlan(const std::vector<SourceGroup>& localGroups,
+                                            const TargetConfig& usbTarget,
+                                            const juce::File& explicitSnapshotDir,
+                                            std::atomic<bool>* cancelFlag,
+                                            ProgressCallback onProgress)
+{
+    DiffPlan plan;
+    plan.targetKind = TargetKind::UsbSsd;
+
+    juce::File snapshotDir = explicitSnapshotDir;
+    if (!snapshotDir.isDirectory())
+    {
+        const juce::File usbRoot = UsbDriveDetector::discoverOrResolveUsbTargetFolder(usbTarget);
+        if (!usbRoot.isDirectory())
+        {
+            plan.errorMessage = utf8("Kein StageSync-USB-Medium gefunden. Bitte USB-Stick / USB-SSD anschließen oder Zielordner wählen.");
+            return plan;
+        }
+        snapshotDir = findLatestUsbSnapshotDir(usbRoot);
+        if (!snapshotDir.isDirectory())
+        {
+            plan.errorMessage = utf8("Auf dem USB-Medium wurde noch kein Snapshot unter Snapshots\\ gefunden.");
+            return plan;
+        }
+    }
+
+    plan.resolvedTargetRoot = snapshotDir.getFullPathName();
+    const int totalGroups = std::max(1, static_cast<int>(localGroups.size()));
+
+    for (size_t gi = 0; gi < localGroups.size(); ++gi)
+    {
+        if (cancelFlag != nullptr && cancelFlag->load(std::memory_order_acquire))
+        {
+            plan.errorMessage = utf8("Vorgang abgebrochen.");
+            return plan;
+        }
+
+        const auto& g = localGroups[gi];
+        // Hardware-Config protection: never pull main-PC app config onto a Backup-PC
+        if (g.forbidOnBackupPc)
+            continue;
+        if (!usbTarget.isGroupEnabled(g.id))
+            continue;
+
+        const juce::File snapGroupDir = snapshotDir.getChildFile(g.archiveSlug);
+        if (!snapGroupDir.isDirectory())
+        {
+            plan.warnings.add(utf8("Nicht im USB-Snapshot enthalten (übersprungen): ") + g.displayName);
+            continue;
+        }
+
+        const juce::String localPathTrim = g.sourcePath.trim();
+        if (localPathTrim.isEmpty())
+        {
+            plan.warnings.add(utf8("Lokaler Zielpfad ist leer (übersprungen): ") + g.displayName);
+            continue;
+        }
+#ifndef _WIN32
+        if (localPathTrim.length() >= 2 && localPathTrim[1] == ':')
+        {
+            plan.warnings.add(utf8("Windows-Pfad unter Linux übersprungen (bitte unter Quellen & Ordner anpassen): ") + localPathTrim);
+            continue;
+        }
+#endif
+
+        const juce::File localGroupDir(localPathTrim);
+        emitProgress(onProgress,
+                     static_cast<double>(gi) / static_cast<double>(totalGroups),
+                     utf8("Vergleiche USB-Snapshot mit lokalem Ordner: ") + g.displayName + "...",
+                     snapGroupDir.getFullPathName());
+
+        std::map<juce::String, juce::File> usbFiles;
+        collectFilesMap(snapGroupDir, false, usbFiles, cancelFlag);
+
+        std::map<juce::String, juce::File> localFiles;
+        if (localGroupDir.isDirectory())
+            collectFilesMap(localGroupDir, false, localFiles, cancelFlag);
+
+        for (const auto& [rel, usbFile] : usbFiles)
+        {
+            if (cancelFlag != nullptr && cancelFlag->load(std::memory_order_acquire))
+            {
+                plan.errorMessage = utf8("Vorgang abgebrochen.");
+                return plan;
+            }
+
+            const int64_t usbSize = usbFile.getSize();
+            auto it = localFiles.find(rel);
+            if (it == localFiles.end())
+            {
+                DiffEntry de;
+                de.groupId = g.id;
+                de.groupName = g.displayName;
+                de.archiveSlug = g.archiveSlug;
+                de.relativePath = rel;
+                de.sourceFile = usbFile;
+                de.targetFile = localGroupDir.getChildFile(rel);
+                de.action = DiffAction::Added;
+                de.sizeBytes = usbSize;
+                plan.entries.push_back(std::move(de));
+                ++plan.addedCount;
+                plan.bytesToCopy += usbSize;
+            }
+            else if (!FileHasher::filesMatchQuick(usbFile, it->second))
+            {
+                DiffEntry de;
+                de.groupId = g.id;
+                de.groupName = g.displayName;
+                de.archiveSlug = g.archiveSlug;
+                de.relativePath = rel;
+                de.sourceFile = usbFile;
+                de.targetFile = it->second;
+                de.action = DiffAction::Modified;
+                de.sizeBytes = usbSize;
+                de.oldSizeBytes = it->second.getSize();
+                plan.entries.push_back(std::move(de));
+                ++plan.modifiedCount;
+                plan.bytesToCopy += usbSize;
+            }
+            else
+            {
+                ++plan.unchangedCount;
+                plan.unchangedBytes += usbSize;
+            }
+        }
+
+        for (const auto& [rel, localFile] : localFiles)
+        {
+            if (usbFiles.find(rel) == usbFiles.end())
+            {
+                DiffEntry de;
+                de.groupId = g.id;
+                de.groupName = g.displayName;
+                de.archiveSlug = g.archiveSlug;
+                de.relativePath = rel;
+                de.targetFile = localFile;
+                de.action = DiffAction::Deleted;
+                de.oldSizeBytes = localFile.getSize();
+                plan.entries.push_back(std::move(de));
+                ++plan.deletedCount;
+            }
+        }
+    }
+
+    emitProgress(onProgress, 1.0, utf8("USB-Import Vergleich abgeschlossen"), {});
+    plan.ok = true;
+    return plan;
+}
+
+SyncResult SyncEngine::executeUsbPullToLocalPc(const std::vector<SourceGroup>& localGroups,
+                                               const TargetConfig& usbTarget,
+                                               const juce::File& explicitSnapshotDir,
+                                               const juce::String& userNote,
+                                               const juce::File& safetyBackupBaseDir,
+                                               std::atomic<bool>* cancelFlag,
+                                               ProgressCallback onProgress)
+{
+    SyncResult result;
+    const DiffPlan plan = computeUsbPullDiffPlan(localGroups, usbTarget, explicitSnapshotDir, cancelFlag, onProgress);
+    if (!plan.ok)
+    {
+        result.errorMessage = plan.errorMessage;
+        result.cancelled = (cancelFlag != nullptr && cancelFlag->load(std::memory_order_acquire));
+        return result;
+    }
+
+    const juce::File snapshotDir(plan.resolvedTargetRoot);
+    const juce::String nowIso = juce::Time::getCurrentTime().toISO8601(true);
+    result.finishedIso = nowIso;
+
+    const juce::String baseNote = userNote.trim().isNotEmpty()
+        ? ("Vor_USB_Sync_" + userNote.trim())
+        : ("Vor_USB_Sync_" + snapshotDir.getFileName());
+    const juce::String runId = makeUniqueRunIdInFolder(safetyBackupBaseDir, makeRunId(baseNote));
+    result.runId = runId;
+
+    if (plan.hasChanges())
+    {
+        const juce::File safetyRunDir = safetyBackupBaseDir.getChildFile(runId);
+        std::vector<ArchivedRecord> archivedRecords;
+        const size_t totalOps = std::max<size_t>(1, plan.entries.size());
+
+        for (size_t i = 0; i < plan.entries.size(); ++i)
+        {
+            if (cancelFlag != nullptr && cancelFlag->load(std::memory_order_acquire))
+            {
+                result.cancelled = true;
+                result.errorMessage = utf8("USB-Import durch Benutzer abgebrochen.");
+                return result;
+            }
+
+            const auto& entry = plan.entries[i];
+            emitProgress(onProgress,
+                         static_cast<double>(i) / static_cast<double>(totalOps),
+                         utf8("Synchronisiere vom USB-Medium auf diesen PC..."),
+                         entry.relativePath);
+
+            if ((entry.action == DiffAction::Modified || entry.action == DiffAction::Deleted)
+                && entry.targetFile.existsAsFile())
+            {
+                const juce::File safetyDst = safetyRunDir.getChildFile(entry.archiveSlug).getChildFile(entry.relativePath);
+                juce::String archErr;
+                if (!FileHasher::copyFileAtomicPreservingTime(entry.targetFile, safetyDst, archErr))
+                {
+                    result.errorMessage = utf8("Sicherheitskopie vor USB-Import fehlgeschlagen: ") + archErr;
+                    return result;
+                }
+                ++result.archivedOldFiles;
+                archivedRecords.push_back({
+                    entry.archiveSlug,
+                    entry.relativePath,
+                    entry.action == DiffAction::Modified ? "modified" : "deleted",
+                    entry.oldSizeBytes
+                });
+            }
+
+            if (entry.action == DiffAction::Added || entry.action == DiffAction::Modified)
+            {
+                juce::String cpErr;
+                if (!FileHasher::copyFileAtomicPreservingTime(entry.sourceFile, entry.targetFile, cpErr))
+                {
+                    result.errorMessage = cpErr;
+                    return result;
+                }
+                ++result.copiedFiles;
+                result.copiedBytes += entry.sizeBytes;
+            }
+            else if (entry.action == DiffAction::Deleted)
+            {
+                if (entry.targetFile.existsAsFile())
+                {
+                    const juce::File parentDir = entry.targetFile.getParentDirectory();
+                    if (!entry.targetFile.deleteFile())
+                    {
+                        result.errorMessage = utf8("Lokale Datei konnte nicht gelöscht werden: ") + entry.targetFile.getFullPathName();
+                        return result;
+                    }
+                    ++result.deletedFiles;
+
+                    for (const auto& g : localGroups)
+                    {
+                        if (g.id == entry.groupId)
+                        {
+                            const juce::File localGroupRoot(g.sourcePath.trim());
+                            if (localGroupRoot.isDirectory())
+                                pruneEmptyParentDirectories(localGroupRoot, parentDir);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        if (result.archivedOldFiles > 0)
+        {
+            safetyRunDir.createDirectory();
+            writeRunManifest(safetyRunDir, runId, nowIso, baseNote, false,
+                             plan.addedCount, plan.modifiedCount, plan.deletedCount,
+                             result.copiedBytes, archivedRecords);
+        }
+
+        result.prunedVersions = pruneOldVersionFolders(safetyBackupBaseDir, std::max(10, usbTarget.maxVersionsToKeep));
+    }
+
+    result.totalMirroredFiles = plan.unchangedCount + result.copiedFiles;
+    result.totalMirroredBytes = plan.unchangedBytes + result.copiedBytes;
+
+    emitProgress(onProgress, 1.0, utf8("USB-Import auf diesen PC abgeschlossen"), {});
+    result.ok = true;
+    return result;
+}
+
 } // namespace stagesync

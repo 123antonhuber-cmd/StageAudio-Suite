@@ -193,7 +193,7 @@ $Apps += @(
     },
     @{
         Name       = 'StageSync'
-        Version    = '1.0.0'
+        Version    = '1.1.0'
         Dir        = Join-Path $ScratchRoot 'StageSync'
         Exe        = Join-Path $ScratchRoot 'StageSync\build\StageSync_artefacts\Release\StageSync.exe'
         TestExe    = Join-Path $ScratchRoot 'StageSync\build\StageSyncTests_artefacts\Release\StageSyncTests.exe'
@@ -323,7 +323,7 @@ Enthaltene Pakete:
 - StagePlayer v1.0.0     (Standard Audio-/MIDI-Player)
 - StagePlayer Pro v2.3.0 (Audio/MIDI + BandHelper OSC :9000 + StageLight-Bridge + StageRec ASIO-Bridge + WING OSC & Ansage-Boost)
 - StageLight v1.0.0      (FX5 USB-DMX Controller & WebSocket-Bridge Port 8090)
-- StageSync v1.0.0       (3-2-1 Live-System Sync, NTFS-Snapshots & Wiederherstellung)
+- StageSync v1.1.0       (3-2-1 Live-System Sync, NTFS-Snapshots, Offline USB -> Backup-PC Sync & Wiederherstellung)
 - StageRec v1.0.0        (Multitrack-Recorder & Virtual Soundcheck + WING OSC ALT-Schutz)
 - WaveDeck v1.2.0        (Pausen-/Zuspiel-Mediaplayer mit StageLight HTTP-Bridge: Pause Ende / Set Ende & Web-Remote)
 

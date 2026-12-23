@@ -20,6 +20,7 @@ public:
     void resized() override;
 
     std::function<void(const juce::String&)> onLogMessage;
+    std::function<void(const juce::File& snapshotFolder)> onSyncFullSnapshotToLocal;
 
 private:
     class RunsTableModel : public juce::TableListBoxModel
@@ -59,6 +60,7 @@ private:
     juce::ComboBox targetCombo;
     juce::TextButton refreshBtn;
     juce::TextButton openExplorerBtn;
+    juce::TextButton syncSnapshotToPcBtn;
 
     juce::Label runsHeaderLabel;
     juce::TableListBox runsTable;
@@ -72,6 +74,7 @@ private:
     juce::TextButton restoreFolderBtn;
 
     void refreshFilesForSelectedRun();
+    void updateSnapshotSyncButtonState();
     void performRestore(bool entireSongFolder);
     TargetKind getSelectedTargetKind() const noexcept;
 };

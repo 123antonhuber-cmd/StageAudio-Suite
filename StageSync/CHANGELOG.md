@@ -2,6 +2,13 @@
 
 Alle relevanten Änderungen für die Produktiv-Veröffentlichung von **StageSync**.
 
+## [1.1.0] – 2026-12-23
+### Neu
+- **Offline Backup-PC Sync per USB-Medium (`Vom USB auf diesen PC syncen...`):** Aktualisiert einen Backup-PC komplett ohne LAN-Freigabe direkt aus dem neuesten Snapshot eines angesteckten StageSync-USB-Sticks / einer USB-SSD.
+- **Snapshot-Auswahl im Tab „2. Versionen & Wiederherstellung“:** Mit **`Ganzen Snapshot auf PC syncen...`** kann auch gezielt ein älterer vollständiger USB-Snapshot auf den lokalen PC eingespielt werden.
+- **Automatische USB-Medium-Erkennung auf neuen Backup-PCs:** Erkennt angesteckte StageSync-Medien über `.stagesync_usb_locator.json` / `.stagesync_target.json` bzw. `Snapshots\`, auch wenn auf dem Backup-PC zuvor noch keine GUID hinterlegt war.
+- **Volles Sicherheitsnetz:** Zeigt vor dem Einspielen die gewohnte Diff-Vorschau (`NEU`, `GEÄNDERT`, `GELÖSCHT`), sichert überschriebene/gelöschte Dateien vorher atomar unter `%APPDATA%\StageSync\RestoreSafetyBackup\` und schützt die lokale `StagePlayerPro App-Config` (`forbidOnBackupPc`).
+
 ## [1.0.0] – 2026-12-14
 ### Release-Bereitschaft
 - Erster offizieller Produktiv-Release (`v1.0.0`) von **StageSync**.

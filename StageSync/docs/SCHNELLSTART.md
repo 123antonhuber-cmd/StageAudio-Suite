@@ -1,11 +1,11 @@
-# Schnellstart-Anleitung — StageSync (v1.0.0)
+# Schnellstart-Anleitung — StageSync (v1.1.0)
 
 **StageSync** hält dein komplettes **StageAudio**-Bühnensystem (Songs, `stageplayer_library.json`, `beats.json`, `lights.json`, `wing.json` und StageLight-Configs) nach dem **3-2-1-Prinzip** synchron.
 
 ---
 
 ## 1. Installation
-- **Windows-Installer:** `StageSync_Setup_v1.0.0.exe` ausführen.
+- **Windows-Installer:** `StageSync_Setup_v1.1.0.exe` ausführen.
 - **Portable-Version:** ZIP-Archiv entpacken und `StageSync.exe` starten.
 
 ---
@@ -29,3 +29,4 @@
 2. **Sync starten** — StageSync zeigt immer zuerst eine vollständige **Diff-Vorschau** (`NEU`, `GEÄNDERT`, `GELÖSCHT`). Erst nach deiner Bestätigung (optional mit Versions-Notiz) wird geschrieben.
 3. **SHA-256-Tiefenprüfung:** Verifiziert Bit-genau die Integrität der gesicherten Dateien.
 4. **Wiederherstellung (Tab „2. Versionen & Wiederherstellung“):** Einzelne Songs, `lights.json`, `scenes.json` oder komplette Stände zurückholen. Vor dem Zurückschreiben sichert StageSync automatisch den aktuellen Stand unter `%APPDATA%\StageSync\RestoreSafetyBackup\`.
+5. **Offline Backup-PC Update per USB (`v1.1.0`):** USB-Stick / USB-SSD am Backup-PC anstecken und in Karte 2 auf **`Vom USB auf diesen PC syncen...`** (oder im Tab 2 auf **`Ganzen Snapshot auf PC syncen...`**) klicken. StageSync erkennt das Medium automatisch, zeigt die Diff-Vorschau an, sichert überschriebene/gelöschte Dateien vorab in `RestoreSafetyBackup` und lässt die lokale `StagePlayerPro App-Config` unangetastet.

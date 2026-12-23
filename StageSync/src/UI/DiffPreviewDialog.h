@@ -14,7 +14,8 @@ class DiffPreviewDialog : public juce::Component,
 public:
     DiffPreviewDialog(const juce::String& targetTitle,
                       const DiffPlan& plan,
-                      bool syncActionMode);
+                      bool syncActionMode,
+                      const juce::String& customConfirmButtonText = {});
 
     void paint(juce::Graphics& g) override;
     void resized() override;
@@ -26,7 +27,8 @@ public:
                           const juce::String& targetTitle,
                           const DiffPlan& plan,
                           bool syncActionMode,
-                          std::function<void(const juce::String& userNote)> onStartSync);
+                          std::function<void(const juce::String& userNote)> onStartSync,
+                          const juce::String& customConfirmButtonText = {});
 
 private:
     int getNumRows() override;

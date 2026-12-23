@@ -32,6 +32,17 @@ VersionBrowserPanel::VersionBrowserPanel(const SyncConfig& configRef)
     };
     addAndMakeVisible(openExplorerBtn);
 
+    syncSnapshotToPcBtn.setButtonText(utf8("Ganzen Snapshot auf PC syncen..."));
+    syncSnapshotToPcBtn.setTooltip(utf8("Spiegelt den gewählten USB-Snapshot komplett auf diesen PC (inkl. Diff-Vorschau, Sicherheitsbackup & Schutz der lokalen Audio-/Hardware-Config)"));
+    syncSnapshotToPcBtn.setColour(juce::TextButton::buttonColourId, Colours::accentCyan.withAlpha(0.26f));
+    syncSnapshotToPcBtn.setEnabled(false);
+    syncSnapshotToPcBtn.onClick = [this]()
+    {
+        if (selectedRunIdx >= 0 && static_cast<size_t>(selectedRunIdx) < runs.size() && onSyncFullSnapshotToLocal)
+            onSyncFullSnapshotToLocal(runs[static_cast<size_t>(selectedRunIdx)].folder);
+    };
+    addAndMakeVisible(syncSnapshotToPcBtn);
+
     runsHeaderLabel.setText(utf8("Gespeicherte Stände / Versionen"), juce::dontSendNotification);
     runsHeaderLabel.setFont(juce::Font(juce::FontOptions(13.0f).withStyle("Bold")));
     runsHeaderLabel.setColour(juce::Label::textColourId, Colours::textPrimary);
@@ -102,6 +113,16 @@ void VersionBrowserPanel::refreshRuns()
 
     refreshFilesForSelectedRun();
     openExplorerBtn.setEnabled(selectedRunIdx >= 0);
+    updateSnapshotSyncButtonState();
+}
+
+void VersionBrowserPanel::updateSnapshotSyncButtonState()
+{
+    const bool validSnap = (getSelectedTargetKind() == TargetKind::UsbSsd)
+        && selectedRunIdx >= 0
+        && static_cast<size_t>(selectedRunIdx) < runs.size()
+        && runs[static_cast<size_t>(selectedRunIdx)].isFullSnapshot;
+    syncSnapshotToPcBtn.setEnabled(validSnap);
 }
 
 void VersionBrowserPanel::refreshFilesForSelectedRun()
@@ -220,6 +241,7 @@ void VersionBrowserPanel::RunsTableModel::selectedRowsChanged(int lastRowSelecte
 {
     owner.selectedRunIdx = lastRowSelected;
     owner.openExplorerBtn.setEnabled(lastRowSelected >= 0);
+    owner.updateSnapshotSyncButtonState();
     owner.refreshFilesForSelectedRun();
 }
 
@@ -297,6 +319,8 @@ void VersionBrowserPanel::resized()
     auto area = getLocalBounds().reduced(14);
 
     auto topRow = area.removeFromTop(30);
+    syncSnapshotToPcBtn.setBounds(topRow.removeFromRight(265));
+    topRow.removeFromRight(8);
     targetLabel.setBounds(topRow.removeFromLeft(140));
     targetCombo.setBounds(topRow.removeFromLeft(290));
     topRow.removeFromLeft(10);

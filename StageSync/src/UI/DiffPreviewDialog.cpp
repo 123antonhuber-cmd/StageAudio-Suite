@@ -6,7 +6,8 @@ namespace stagesync
 
 DiffPreviewDialog::DiffPreviewDialog(const juce::String& targetTitle,
                                      const DiffPlan& plan,
-                                     bool syncActionMode)
+                                     bool syncActionMode,
+                                     const juce::String& customConfirmButtonText)
     : diffPlan(plan)
 {
     summaryLabel.setFont(juce::Font(juce::FontOptions(14.5f).withStyle("Bold")));
@@ -56,7 +57,9 @@ DiffPreviewDialog::DiffPreviewDialog(const juce::String& targetTitle,
     noteEditor.setTextToShowWhenEmpty(utf8("z. B. Stand nach Probe / Vor Gig"), Colours::textMuted);
     addAndMakeVisible(noteEditor);
 
-    startSyncBtn.setButtonText(syncActionMode ? utf8("Synchronisation jetzt starten") : utf8("Diese Änderungen jetzt synchronisieren"));
+    startSyncBtn.setButtonText(customConfirmButtonText.isNotEmpty()
+        ? customConfirmButtonText
+        : (syncActionMode ? utf8("Synchronisation jetzt starten") : utf8("Diese Änderungen jetzt synchronisieren")));
     startSyncBtn.setColour(juce::TextButton::buttonColourId, Colours::startBtnBg);
     startSyncBtn.setColour(juce::TextButton::textColourOffId, Colours::startBtnText);
     startSyncBtn.onClick = [this]()
@@ -209,9 +212,10 @@ void DiffPreviewDialog::showModal(juce::Component* parent,
                                   const juce::String& targetTitle,
                                   const DiffPlan& plan,
                                   bool syncActionMode,
-                                  std::function<void(const juce::String& userNote)> onStartSync)
+                                  std::function<void(const juce::String& userNote)> onStartSync,
+                                  const juce::String& customConfirmButtonText)
 {
-    auto* dlg = new DiffPreviewDialog(targetTitle, plan, syncActionMode);
+    auto* dlg = new DiffPreviewDialog(targetTitle, plan, syncActionMode, customConfirmButtonText);
 
     juce::DialogWindow::LaunchOptions opts;
     opts.content.setOwned(dlg);

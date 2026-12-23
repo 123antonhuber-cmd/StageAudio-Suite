@@ -28,6 +28,7 @@ public:
     std::function<void(TargetKind)> onBrowseSecondary;
     std::function<void(TargetKind)> onPreviewDiff;
     std::function<void(TargetKind)> onSyncNow;
+    std::function<void()> onPullFromUsbToLocal;
     std::function<void(TargetKind)> onVerifySha256;
 
 private:
@@ -67,6 +68,7 @@ private:
 
     juce::TextButton previewBtn;
     juce::TextButton syncBtn;
+    juce::TextButton usbPullBtn;
     juce::TextButton verifyBtn;
 
     void rebuildGroupToggles(const TargetConfig& target, const std::vector<SourceGroup>& groups);
