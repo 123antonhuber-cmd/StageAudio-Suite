@@ -1,4 +1,5 @@
 #include "UI/MainComponent.h"
+#include "UI/QrDialogComponent.h"
 
 #include <thread>
 
@@ -7,41 +8,93 @@ namespace wavedeck
 
 namespace
 {
-const juce::Colour kBgPrimary   { 0xff0d1118 };
-const juce::Colour kBgPanel     { 0xff141924 };
-const juce::Colour kBgInset     { 0xff0a0e16 };
-const juce::Colour kBorder      { 0xff26344a };
-const juce::Colour kAccent      { 0xff38bdf8 };
-const juce::Colour kAccentDark  { 0xff0284c7 };
-const juce::Colour kAmberBg     { 0xff3b2510 };
-const juce::Colour kAmberBorder { 0xfff59e0b };
-const juce::Colour kBlueBg      { 0xff102c3d };
-const juce::Colour kTextMain    { 0xfff1f5f9 };
-const juce::Colour kTextMuted   { 0xff94a3b8 };
+class IconMiniButton : public juce::TextButton
+{
+public:
+    IconMiniButton(VectorIcon icon, const juce::String& tooltip)
+        : icon_(icon)
+    {
+        setTooltip(tooltip);
+    }
+
+    void setIcon(VectorIcon icon) { icon_ = icon; repaint(); }
+    void setIconColour(juce::Colour c) { iconCol_ = c; repaint(); }
+
+    void paintButton(juce::Graphics& g, bool highlighted, bool down) override
+    {
+        getLookAndFeel().drawButtonBackground(g, *this,
+            findColour(getToggleState() ? juce::TextButton::buttonOnColourId : juce::TextButton::buttonColourId),
+            highlighted, down);
+        const float sz = juce::jmin(static_cast<float>(getWidth()), static_cast<float>(getHeight())) * 0.56f;
+        const juce::Rectangle<float> box((getWidth() - sz) * 0.5f, (getHeight() - sz) * 0.5f, sz, sz);
+        drawVectorIcon(g, icon_, box, getToggleState() ? juce::Colours::white : iconCol_, 1.8f);
+    }
+
+private:
+    VectorIcon icon_;
+    juce::Colour iconCol_{ 0xffe2e8f0 };
+};
 } // namespace
 
 MainComponent::MainComponent(int instanceNumber)
+    : theme_(findThemeByKey("Cyan"))
 {
+    setLookAndFeel(&lookAndFeel_);
+    setWantsKeyboardFocus(true);
+
     config_ = WaveDeckConfig::load(instanceNumber);
     loadedScenes_ = StageLightClient::getDefaultFallbackScenes();
 
-    audio_.setVolume(config_.volume);
-    audio_.setModerationDuckDb(config_.moderationDuckDb);
-    audio_.setCrossfadeEnabled(config_.crossfadeEnabled);
-    audio_.setCrossfadeSeconds(config_.crossfadeSeconds);
+    // Audio init
+    applyDspConfigToAudio();
     const auto audioErr = audio_.initialiseAudio(2);
 
-    titleLabel_.setText("WAVEDECK [" + juce::String(config_.instanceNumber) + "] — Linux v1.2.0", juce::dontSendNotification);
-    titleLabel_.setFont(juce::FontOptions(17.0f, juce::Font::bold));
-    titleLabel_.setColour(juce::Label::textColourId, kAccent);
-    addAndMakeVisible(titleLabel_);
+    // Header
+    brandTitleLabel_.setText("WAVEDECK", juce::dontSendNotification);
+    brandTitleLabel_.setFont(juce::FontOptions(14.0f, juce::Font::bold));
+    brandTitleLabel_.setColour(juce::Label::textColourId, juce::Colour(0xfff8fafc));
+    addAndMakeVisible(brandTitleLabel_);
 
-    remoteInfoLabel_.setColour(juce::Label::textColourId, kTextMuted);
-    remoteInfoLabel_.setJustificationType(juce::Justification::centredRight);
-    addAndMakeVisible(remoteInfoLabel_);
+    brandSubLabel_.setText("INSTANZ " + juce::String(config_.instanceNumber), juce::dontSendNotification);
+    brandSubLabel_.setFont(juce::FontOptions(9.5f, juce::Font::bold));
+    addAndMakeVisible(brandSubLabel_);
 
     audioSetupBtn_.onClick = [this] { openAudioSettings(); };
     addAndMakeVisible(audioSetupBtn_);
+
+    const auto& allThemes = getAllThemes();
+    int selThemeIdx = 1;
+    for (size_t i = 0; i < allThemes.size(); ++i)
+    {
+        themeCombo_.addItem(getThemeDisplayName(allThemes[i]), static_cast<int>(i + 1));
+        if (config_.themeKey.equalsIgnoreCase(allThemes[i].key))
+            selThemeIdx = static_cast<int>(i + 1);
+    }
+    themeCombo_.setSelectedId(selThemeIdx, juce::dontSendNotification);
+    themeCombo_.onChange = [this]
+    {
+        const int idx = themeCombo_.getSelectedId() - 1;
+        if (idx >= 0 && idx < static_cast<int>(getAllThemes().size()))
+        {
+            config_.themeKey = getAllThemes()[static_cast<size_t>(idx)].key;
+            applyTheme(config_.themeKey);
+            config_.save();
+        }
+    };
+    addAndMakeVisible(themeCombo_);
+
+    addAndMakeVisible(vuMeter_);
+
+    muteBtn_.setButtonText(config_.muted ? "Stumm" : "Ton");
+    muteBtn_.setClickingTogglesState(true);
+    muteBtn_.setToggleState(config_.muted, juce::dontSendNotification);
+    muteBtn_.onClick = [this]
+    {
+        config_.muted = muteBtn_.getToggleState();
+        audio_.setMuted(config_.muted);
+        muteBtn_.setButtonText(config_.muted ? "Stumm" : "Ton");
+    };
+    addAndMakeVisible(muteBtn_);
 
     volumeSlider_.setRange(0.0, 100.0, 1.0);
     volumeSlider_.setValue(config_.volume * 100.0, juce::dontSendNotification);
@@ -55,33 +108,69 @@ MainComponent::MainComponent(int instanceNumber)
     addAndMakeVisible(volumeSlider_);
 
     volumeLabel_.setText(juce::String(static_cast<int>(config_.volume * 100.0)) + "%", juce::dontSendNotification);
-    volumeLabel_.setColour(juce::Label::textColourId, kTextMain);
+    volumeLabel_.setFont(juce::FontOptions(11.5f, juce::Font::bold));
+    volumeLabel_.setJustificationType(juce::Justification::centredRight);
     addAndMakeVisible(volumeLabel_);
 
-    nowPlayingLabel_.setText("Kein Track geladen", juce::dontSendNotification);
-    nowPlayingLabel_.setFont(juce::FontOptions(18.0f, juce::Font::bold));
-    nowPlayingLabel_.setColour(juce::Label::textColourId, kTextMain);
-    addAndMakeVisible(nowPlayingLabel_);
+    // Player Hero + Waveform
+    nowPlayingTitleLabel_.setText("Kein Track geladen", juce::dontSendNotification);
+    nowPlayingTitleLabel_.setFont(juce::FontOptions(18.0f, juce::Font::bold));
+    nowPlayingTitleLabel_.setColour(juce::Label::textColourId, juce::Colour(0xfff8fafc));
+    addAndMakeVisible(nowPlayingTitleLabel_);
 
-    remainingLabel_.setText("-00:00.0", juce::dontSendNotification);
-    remainingLabel_.setFont(juce::FontOptions(24.0f, juce::Font::bold));
-    remainingLabel_.setColour(juce::Label::textColourId, kAccent);
-    remainingLabel_.setJustificationType(juce::Justification::centredRight);
-    addAndMakeVisible(remainingLabel_);
+    nowPlayingSubLabel_.setText("Linux v1.3.0  |  ALSA / JACK", juce::dontSendNotification);
+    nowPlayingSubLabel_.setFont(juce::FontOptions(11.5f));
+    nowPlayingSubLabel_.setColour(juce::Label::textColourId, juce::Colour(0xff94a3b8));
+    addAndMakeVisible(nowPlayingSubLabel_);
 
-    seekSlider_.setRange(0.0, 1.0, 0.001);
-    seekSlider_.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
-    seekSlider_.onDragStart = [this] { draggingSeek_ = true; };
-    seekSlider_.onDragEnd = [this]
+    timeDisplayLabel_.setText("00:00.0 / 00:00", juce::dontSendNotification);
+    timeDisplayLabel_.setFont(juce::FontOptions(14.0f, juce::Font::bold));
+    timeDisplayLabel_.setJustificationType(juce::Justification::centredRight);
+    addAndMakeVisible(timeDisplayLabel_);
+
+    remainingDisplayLabel_.setText("-00:00", juce::dontSendNotification);
+    remainingDisplayLabel_.setFont(juce::FontOptions(17.0f, juce::Font::bold));
+    remainingDisplayLabel_.setJustificationType(juce::Justification::centredRight);
+    addAndMakeVisible(remainingDisplayLabel_);
+
+    waveform_.onSeekRequested = [this](double sec) { audio_.seek(sec); };
+    waveform_.onAddCueRequested = [this](double sec) { addCueAtPosition(sec); };
+    waveform_.onZoomChanged = [this](double z)
     {
-        draggingSeek_ = false;
-        const double dur = audio_.getDurationSeconds();
-        if (dur > 0.1)
-            audio_.seek(seekSlider_.getValue() * dur);
+        zoomSlider_.setValue(z, juce::dontSendNotification);
+        zoomValueLabel_.setText(juce::String(z, 1) + "x", juce::dontSendNotification);
     };
-    addAndMakeVisible(seekSlider_);
+    addAndMakeVisible(waveform_);
 
-    playPauseBtn_.setColour(juce::TextButton::buttonColourId, kAccentDark);
+    addCueBtn_.onClick = [this] { addCueAtPosition(audio_.getPositionSeconds()); };
+    prevCueBtn_.onClick = [this] { jumpToPrevCue(); };
+    nextCueBtn_.onClick = [this] { jumpToNextCue(); };
+    startCueBtn_.onClick = [this] { jumpToStartCue(); };
+    clearCuesBtn_.onClick = [this] { removeLastCue(); };
+    addAndMakeVisible(addCueBtn_);
+    addAndMakeVisible(prevCueBtn_);
+    addAndMakeVisible(nextCueBtn_);
+    addAndMakeVisible(startCueBtn_);
+    addAndMakeVisible(clearCuesBtn_);
+
+    zoomOutBtn_.onClick = [this] { waveform_.zoomByFactor(1.0 / 1.5); };
+    zoomInBtn_.onClick = [this] { waveform_.zoomByFactor(1.5); };
+    zoomResetBtn_.onClick = [this] { waveform_.setZoomLevel(1.0); };
+    zoomSlider_.setRange(1.0, 32.0, 0.5);
+    zoomSlider_.setValue(1.0, juce::dontSendNotification);
+    zoomSlider_.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
+    zoomSlider_.onValueChange = [this] { waveform_.setZoomLevel(zoomSlider_.getValue()); };
+    zoomValueLabel_.setText("1.0x", juce::dontSendNotification);
+    zoomValueLabel_.setFont(juce::FontOptions(11.0f, juce::Font::bold));
+    zoomValueLabel_.setJustificationType(juce::Justification::centredRight);
+    addAndMakeVisible(zoomOutBtn_);
+    addAndMakeVisible(zoomSlider_);
+    addAndMakeVisible(zoomInBtn_);
+    addAndMakeVisible(zoomResetBtn_);
+    addAndMakeVisible(zoomValueLabel_);
+
+    // Transport Row 1
+    playPauseBtn_.setCompactHorizontal(true);
     playPauseBtn_.onClick = [this]
     {
         if (audio_.isPlaying()) audio_.pause();
@@ -90,15 +179,25 @@ MainComponent::MainComponent(int instanceNumber)
     };
     addAndMakeVisible(playPauseBtn_);
 
-    crossfadeBtn_.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff143858));
+    crossfadeBtn_.setCompactHorizontal(true);
     crossfadeBtn_.onClick = [this]
     {
-        const int next = playlist_.getNextIndex(currentIndex_, true);
+        const int next = playlist_.getNextIndex(currentIndex_, true, config_.shuffleEnabled);
         if (next >= 0) loadTrackAtIndex(next, true, true);
     };
     addAndMakeVisible(crossfadeBtn_);
 
-    fadeOutBtn_.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff113435));
+    for (double s : { 1.0, 2.0, 3.0, 4.0, 6.0, 8.0, 10.0 })
+        cfTimeCombo_.addItem(juce::String(s, 0) + "s", static_cast<int>(s * 10));
+    cfTimeCombo_.setSelectedId(juce::jmax(10, static_cast<int>(config_.crossfadeSeconds * 10)), juce::dontSendNotification);
+    cfTimeCombo_.onChange = [this]
+    {
+        config_.crossfadeSeconds = static_cast<double>(cfTimeCombo_.getSelectedId()) / 10.0;
+        audio_.setCrossfadeSeconds(config_.crossfadeSeconds);
+    };
+    addAndMakeVisible(cfTimeCombo_);
+
+    fadeOutBtn_.setCompactHorizontal(true);
     fadeOutBtn_.onClick = [this]
     {
         if (audio_.isFadingOut()) audio_.cancelFadeOut();
@@ -106,45 +205,85 @@ MainComponent::MainComponent(int instanceNumber)
     };
     addAndMakeVisible(fadeOutBtn_);
 
-    moderationBtn_.setClickingTogglesState(true);
+    for (double s : { 1.0, 2.0, 3.0, 5.0, 8.0, 12.0, 15.0 })
+        foTimeCombo_.addItem(juce::String(s, 0) + "s", static_cast<int>(s * 10));
+    foTimeCombo_.setSelectedId(juce::jmax(10, static_cast<int>(config_.fadeOutSeconds * 10)), juce::dontSendNotification);
+    foTimeCombo_.onChange = [this]
+    {
+        config_.fadeOutSeconds = static_cast<double>(foTimeCombo_.getSelectedId()) / 10.0;
+    };
+    addAndMakeVisible(foTimeCombo_);
+
     moderationBtn_.onClick = [this]
     {
-        audio_.setModerationActive(moderationBtn_.getToggleState());
-        moderationBtn_.setButtonText(moderationBtn_.getToggleState() ? "REDUZIERT" : "MODERATION");
+        const bool next = !audio_.isModerationActive();
+        audio_.setModerationActive(next);
+        updateHeroButtonStyles();
     };
     addAndMakeVisible(moderationBtn_);
 
-    pauseEndBtn_.setColour(juce::TextButton::buttonColourId, kAmberBg);
-    pauseEndBtn_.setColour(juce::TextButton::textColourOffId, juce::Colour(0xfffef3c7));
-    pauseEndBtn_.onClick = [this] { executePauseEnd(); };
-    addAndMakeVisible(pauseEndBtn_);
-
-    setEndBtn_.setColour(juce::TextButton::buttonColourId, kBlueBg);
-    setEndBtn_.setColour(juce::TextButton::textColourOffId, juce::Colour(0xffe0f2fe));
-    setEndBtn_.onClick = [this] { executeSetEnd(); };
-    addAndMakeVisible(setEndBtn_);
-
+    prevBtn_.setButtonText("Zur.");
+    prevBtn_.setTooltip("Vorheriger Track");
     prevBtn_.onClick = [this]
     {
         const int prev = playlist_.getPrevIndex(currentIndex_, true);
         if (prev >= 0) loadTrackAtIndex(prev, audio_.isPlaying());
     };
+    stopBtn_.setButtonText("Stop");
+    stopBtn_.setTooltip("Stopp (zurueck zum Startpunkt)");
     stopBtn_.onClick = [this]
     {
         const auto* t = playlist_.get(currentIndex_);
-        audio_.stop(t != nullptr ? t->cuePointSeconds : 0.0);
+        audio_.stop(t != nullptr ? t->getPrimaryCueSeconds() : 0.0);
     };
+    nextBtn_.setButtonText("Weiter");
+    nextBtn_.setTooltip(u8("N\xc3\xa4" "chster Track"));
     nextBtn_.onClick = [this]
     {
-        const int next = playlist_.getNextIndex(currentIndex_, true);
+        const int next = playlist_.getNextIndex(currentIndex_, true, config_.shuffleEnabled);
         if (next >= 0) loadTrackAtIndex(next, audio_.isPlaying());
     };
     addAndMakeVisible(prevBtn_);
     addAndMakeVisible(stopBtn_);
     addAndMakeVisible(nextBtn_);
 
-    slStatusLabel_.setText("StageLight: prüfe Verbindung…", juce::dontSendNotification);
-    slStatusLabel_.setColour(juce::Label::textColourId, kAmberBorder);
+    repeatBtn_.onClick = [this]
+    {
+        config_.repeatMode = (config_.repeatMode + 1) % 3;
+        repeatBtn_.setButtonText(config_.repeatMode == 0 ? "Wdh: Aus" : (config_.repeatMode == 1 ? "Wdh: Liste" : "Wdh: Track"));
+    };
+    repeatBtn_.setButtonText(config_.repeatMode == 0 ? "Wdh: Aus" : (config_.repeatMode == 1 ? "Wdh: Liste" : "Wdh: Track"));
+    addAndMakeVisible(repeatBtn_);
+
+    shuffleBtn_.setButtonText("Zufall");
+    shuffleBtn_.setClickingTogglesState(true);
+    shuffleBtn_.setToggleState(config_.shuffleEnabled, juce::dontSendNotification);
+    shuffleBtn_.onClick = [this] { config_.shuffleEnabled = shuffleBtn_.getToggleState(); };
+    addAndMakeVisible(shuffleBtn_);
+
+    trackEndCombo_.addItem(u8("Ende: N\xc3\xa4" "chsten"), 1);
+    trackEndCombo_.addItem("Ende: Stoppen", 2);
+    trackEndCombo_.addItem("Ende: Pause", 3);
+    trackEndCombo_.setSelectedId(static_cast<int>(config_.trackEndAction) + 1, juce::dontSendNotification);
+    trackEndCombo_.onChange = [this]
+    {
+        config_.trackEndAction = static_cast<TrackEndAction>(juce::jlimit(0, 2, trackEndCombo_.getSelectedId() - 1));
+        audio_.setCrossfadeEnabled(config_.crossfadeEnabled && config_.trackEndAction == TrackEndAction::AutoPlayNext);
+    };
+    addAndMakeVisible(trackEndCombo_);
+
+    dockBtn_.setTooltip("Touch-Bedienfeld abdocken / andocken");
+    dockBtn_.onClick = [this] { toggleTransportDock(); };
+    addAndMakeVisible(dockBtn_);
+
+    // Transport Row 2 (StageLight — full 44px height!)
+    pauseEndBtn_.onClick = [this] { executePauseEnd(); };
+    setEndBtn_.onClick = [this] { executeSetEnd(); };
+    addAndMakeVisible(pauseEndBtn_);
+    addAndMakeVisible(setEndBtn_);
+
+    slStatusLabel_.setText(u8("StageLight: pr\xc3\xbc" "fe \xe2\x80\xa6"), juce::dontSendNotification);
+    slStatusLabel_.setFont(juce::FontOptions(11.0f, juce::Font::bold));
     addAndMakeVisible(slStatusLabel_);
 
     slHostEdit_.setText(config_.stageLightHost, false);
@@ -156,8 +295,8 @@ MainComponent::MainComponent(int instanceNumber)
     addAndMakeVisible(slPortEdit_);
 
     populateSceneCombos(loadedScenes_);
-    slSetStartCombo_.onChange = [this] { syncConfigFromUi(); };
-    slPauseCombo_.onChange = [this] { syncConfigFromUi(); };
+    slSetStartCombo_.onChange = [this] { syncConfigFromUi(); config_.save(); };
+    slPauseCombo_.onChange = [this] { syncConfigFromUi(); config_.save(); };
     addAndMakeVisible(slSetStartCombo_);
     addAndMakeVisible(slPauseCombo_);
 
@@ -172,27 +311,28 @@ MainComponent::MainComponent(int instanceNumber)
     addAndMakeVisible(slTransitionSlider_);
 
     slTransitionLabel_.setText(juce::String(config_.stageLightTransitionSeconds, 1) + " s", juce::dontSendNotification);
-    slTransitionLabel_.setColour(juce::Label::textColourId, kAccent);
+    slTransitionLabel_.setFont(juce::FontOptions(11.0f, juce::Font::bold));
+    slTransitionLabel_.setJustificationType(juce::Justification::centredRight);
     addAndMakeVisible(slTransitionLabel_);
 
     slRefreshBtn_.onClick = [this] { syncConfigFromUi(); refreshStageLightAsync(true); };
     addAndMakeVisible(slRefreshBtn_);
 
-    playlistBox_.setModel(this);
-    playlistBox_.setColour(juce::ListBox::backgroundColourId, kBgInset);
-    playlistBox_.setRowHeight(28);
-    addAndMakeVisible(playlistBox_);
+    // Middle Zone
+    playlistHeaderLabel_.setText("PLAYLIST  (0 Tracks)", juce::dontSendNotification);
+    playlistHeaderLabel_.setFont(juce::FontOptions(11.5f, juce::Font::bold));
+    addAndMakeVisible(playlistHeaderLabel_);
 
     addFilesBtn_.onClick = [this] { addAudioFiles(); };
-    loadM3uBtn_.onClick = [this] { loadPlaylist(); };
-    saveM3uBtn_.onClick = [this] { savePlaylist(); };
+    loadM3uBtn_.onClick = [this] { loadPlaylistDialog(); };
+    saveM3uBtn_.onClick = [this] { savePlaylistDialog(); };
     removeBtn_.onClick = [this]
     {
         const int sel = playlistBox_.getSelectedRow();
         if (sel >= 0)
         {
             playlist_.removeAt(sel);
-            if (currentIndex_ == sel) currentIndex_ = -1;
+            if (currentIndex_ == sel) { currentIndex_ = -1; waveform_.clear(); }
             else if (currentIndex_ > sel) --currentIndex_;
             playlistBox_.updateContent();
         }
@@ -201,6 +341,7 @@ MainComponent::MainComponent(int instanceNumber)
     {
         playlist_.clear();
         currentIndex_ = -1;
+        waveform_.clear();
         playlistBox_.updateContent();
     };
     addAndMakeVisible(addFilesBtn_);
@@ -209,121 +350,409 @@ MainComponent::MainComponent(int instanceNumber)
     addAndMakeVisible(removeBtn_);
     addAndMakeVisible(clearBtn_);
 
-    statusBarLabel_.setText(audioErr.isEmpty() ? "Bereit — StageAudio WaveDeck Linux" : ("Audio-Hinweis: " + audioErr),
-                            juce::dontSendNotification);
-    statusBarLabel_.setColour(juce::Label::textColourId, kTextMuted);
+    playlistBox_.setModel(this);
+    playlistBox_.setRowHeight(26);
+    addAndMakeVisible(playlistBox_);
+
+    playlistBrowser_.onFileActivated = [this](const juce::File& f) { loadPlaylistFile(f, true); };
+    playlistBrowser_.onFileAddRequested = [this](const juce::File& f) { loadPlaylistFile(f, false); };
+    playlistBrowser_.onSavePlaylistHere = [this](const juce::File& dir) { savePlaylistIntoDir(dir); };
+    playlistBrowser_.onDirectoryChanged = [this](const juce::File& d) { config_.playlistBrowserPath = d.getFullPathName(); };
+    playlistBrowser_.navigateTo(config_.playlistBrowserPath.isNotEmpty()
+        ? juce::File(config_.playlistBrowserPath)
+        : juce::File::getSpecialLocation(juce::File::userDocumentsDirectory));
+    addAndMakeVisible(playlistBrowser_);
+
+    mixerPanel_.loadFromConfig(config_);
+    mixerPanel_.onSettingsChanged = [this]
+    {
+        mixerPanel_.saveToConfig(config_);
+        applyDspConfigToAudio();
+    };
+    addAndMakeVisible(mixerPanel_);
+
+    // Bottom Zone: 2 Audio File Browsers
+    leftBrowser_.onFileActivated = [this](const juce::File& f)
+    {
+        playlist_.addFile(f);
+        const int idx = playlist_.size() - 1;
+        if (auto* t = playlist_.getMutable(idx))
+            t->durationSeconds = audio_.getFileDurationSeconds(f);
+        playlistBox_.updateContent();
+        loadTrackAtIndex(idx, true);
+    };
+    leftBrowser_.onFileAddRequested = [this](const juce::File& f)
+    {
+        playlist_.addFile(f);
+        if (auto* t = playlist_.getMutable(playlist_.size() - 1))
+            t->durationSeconds = audio_.getFileDurationSeconds(f);
+        playlistBox_.updateContent();
+    };
+    leftBrowser_.onDirectoryChanged = [this](const juce::File& d) { config_.leftBrowserPath = d.getFullPathName(); };
+    leftBrowser_.navigateTo(config_.leftBrowserPath.isNotEmpty()
+        ? juce::File(config_.leftBrowserPath)
+        : juce::File::getSpecialLocation(juce::File::userMusicDirectory));
+    addAndMakeVisible(leftBrowser_);
+
+    rightBrowser_.onFileActivated = leftBrowser_.onFileActivated;
+    rightBrowser_.onFileAddRequested = leftBrowser_.onFileAddRequested;
+    rightBrowser_.onDirectoryChanged = [this](const juce::File& d) { config_.rightBrowserPath = d.getFullPathName(); };
+    rightBrowser_.navigateTo(config_.rightBrowserPath.isNotEmpty()
+        ? juce::File(config_.rightBrowserPath)
+        : juce::File::getSpecialLocation(juce::File::userHomeDirectory));
+    addAndMakeVisible(rightBrowser_);
+
+    // Footer
+    statusBarLabel_.setText(audioErr.isEmpty()
+        ? u8("Bereit  \xc2\xb7  [Leertaste] Play/Pause  \xc2\xb7  [\xe2\x86\x90/\xe2\x86\x92] \xc2\xb1" "5s  \xc2\xb7  [C] Cue  \xc2\xb7  [G] Start  \xc2\xb7  [F] Fade Out  \xc2\xb7  [X] Crossfade  \xc2\xb7  [D] Moderation  \xc2\xb7  [M] Mute")
+        : ("Audio-Hinweis: " + audioErr),
+        juce::dontSendNotification);
+    statusBarLabel_.setFont(juce::FontOptions(10.5f));
+    statusBarLabel_.setColour(juce::Label::textColourId, juce::Colour(0xff64748b));
     addAndMakeVisible(statusBarLabel_);
 
-    remote_ = std::make_unique<RemoteServer>(
-        config_.instanceNumber,
-        [this]
-        {
-            std::lock_guard<std::mutex> lock(snapshotMutex_);
-            return latestSnapshot_;
-        },
-        [this](const juce::String& cmd, const juce::StringPairArray& q)
-        {
-            return handleRemoteCommand(cmd, q);
-        });
-
-    if (remote_->start(config_.remoteLanEnabled))
+    remoteLanToggle_.setToggleState(config_.remoteLanEnabled, juce::dontSendNotification);
+    remoteLanToggle_.onClick = [this]
     {
-        const auto localIp = juce::IPAddress::getLocalAddress().toString();
-        const juce::String host = remote_->isLanBound() && localIp.isNotEmpty() ? localIp : juce::String("127.0.0.1");
-        remoteInfoLabel_.setText("Web-Remote: http://" + host + ":" + juce::String(remote_->getPort()), juce::dontSendNotification);
-    }
-    else
-    {
-        remoteInfoLabel_.setText("Web-Remote offline", juce::dontSendNotification);
-    }
+        config_.remoteLanEnabled = remoteLanToggle_.getToggleState();
+        restartRemoteServer();
+        config_.save();
+    };
+    addAndMakeVisible(remoteLanToggle_);
 
+    remoteQrBtn_.onClick = [this] { openQrDialog(); };
+    addAndMakeVisible(remoteQrBtn_);
+
+    showMixerToggle_.setToggleState(config_.showMixerPanel, juce::dontSendNotification);
+    showPlBrowserToggle_.setToggleState(config_.showPlaylistBrowser, juce::dontSendNotification);
+    showLeftBrowserToggle_.setToggleState(config_.showLeftBrowser, juce::dontSendNotification);
+    showRightBrowserToggle_.setToggleState(config_.showRightBrowser, juce::dontSendNotification);
+
+    auto onPanelToggle = [this]
+    {
+        config_.showMixerPanel = showMixerToggle_.getToggleState();
+        config_.showPlaylistBrowser = showPlBrowserToggle_.getToggleState();
+        config_.showLeftBrowser = showLeftBrowserToggle_.getToggleState();
+        config_.showRightBrowser = showRightBrowserToggle_.getToggleState();
+        resized();
+        config_.save();
+    };
+    showMixerToggle_.onClick = onPanelToggle;
+    showPlBrowserToggle_.onClick = onPanelToggle;
+    showLeftBrowserToggle_.onClick = onPanelToggle;
+    showRightBrowserToggle_.onClick = onPanelToggle;
+    addAndMakeVisible(showMixerToggle_);
+    addAndMakeVisible(showPlBrowserToggle_);
+    addAndMakeVisible(showLeftBrowserToggle_);
+    addAndMakeVisible(showRightBrowserToggle_);
+
+    applyTheme(config_.themeKey);
+    restartRemoteServer();
     updateStatusUi();
-    setSize(1024, 640);
-    startTimer(100);
+
+    setSize(1280, 820);
+    startTimer(66);
     refreshStageLightAsync(true);
 }
 
 MainComponent::~MainComponent()
 {
     stopTimer();
+    dockWindow_.reset();
     syncConfigFromUi();
+    mixerPanel_.saveToConfig(config_);
     config_.save();
     remote_.reset();
+    setLookAndFeel(nullptr);
+}
+
+void MainComponent::applyTheme(const juce::String& themeKey)
+{
+    theme_ = findThemeByKey(themeKey);
+    lookAndFeel_.applyTheme(theme_);
+
+    brandSubLabel_.setColour(juce::Label::textColourId, theme_.getAccent());
+    remainingDisplayLabel_.setColour(juce::Label::textColourId, theme_.getAccent());
+    zoomValueLabel_.setColour(juce::Label::textColourId, theme_.getAccent());
+    playlistHeaderLabel_.setColour(juce::Label::textColourId, theme_.getAccent());
+    remoteQrBtn_.setColour(juce::TextButton::textColourOffId, theme_.getAccent());
+    playlistBox_.setColour(juce::ListBox::backgroundColourId, theme_.getBgInset());
+
+    vuMeter_.setTheme(theme_);
+    waveform_.setTheme(theme_);
+    mixerPanel_.setTheme(theme_);
+    playlistBrowser_.setTheme(theme_);
+    leftBrowser_.setTheme(theme_);
+    rightBrowser_.setTheme(theme_);
+    if (dockWindow_ != nullptr)
+        dockWindow_->content().setTheme(theme_);
+
+    updateHeroButtonStyles();
+    repaint();
+    playlistBox_.repaint();
+}
+
+void MainComponent::updateHeroButtonStyles()
+{
+    const bool playing = audio_.isPlaying();
+    const bool fading = audio_.isFadingOut();
+    const bool mod = audio_.isModerationActive();
+
+    playPauseBtn_.setNeonGlow(theme_.isNeonGlow);
+    playPauseBtn_.setIcon(playing ? VectorIcon::Pause : VectorIcon::Play);
+    playPauseBtn_.setLabels(playing ? "PAUSE" : "PLAY");
+    playPauseBtn_.setStyleColours(playing ? juce::Colour(0xff059669) : theme_.getAccentDark(),
+                                  playing ? juce::Colour(0xff34d399) : theme_.getAccent(),
+                                  juce::Colours::white, juce::Colours::white, juce::Colour(0xffe2e8f0));
+
+    crossfadeBtn_.setNeonGlow(theme_.isNeonGlow);
+    crossfadeBtn_.setLabels(u8("\xc3\x9c" "BERBLENDEN"));
+    crossfadeBtn_.setStyleColours(theme_.getAccentSoft(), theme_.getAccent(), theme_.getAccent(), juce::Colour(0xfff8fafc), juce::Colour(0xffcbd5e1));
+
+    fadeOutBtn_.setNeonGlow(theme_.isNeonGlow);
+    fadeOutBtn_.setActiveState(fading);
+    if (fading)
+    {
+        const int pct = static_cast<int>(std::llround((1.0f - audio_.getFadeOutProgress()) * 100.0f));
+        fadeOutBtn_.setLabels("FADING " + juce::String(pct) + "%");
+    }
+    else
+    {
+        fadeOutBtn_.setLabels("FADE OUT");
+    }
+    fadeOutBtn_.setStyleColours(theme_.getAccent2Soft(), theme_.getAccent2(), theme_.getAccent2(), juce::Colour(0xfff8fafc), juce::Colour(0xffcbd5e1));
+
+    moderationBtn_.setNeonGlow(theme_.isNeonGlow);
+    moderationBtn_.setActiveState(mod);
+    moderationBtn_.setLabels(mod ? "REDUZIERT" : "MODERATION",
+                             mod ? ("Aktiv (" + juce::String(config_.moderationDuckDb, 0) + " dB)")
+                                 : (u8("Normal (\xe2\x86\x92 ") + juce::String(config_.moderationDuckDb, 0) + " dB)"));
+    moderationBtn_.setStyleColours(mod ? theme_.getAccent2Soft() : theme_.getBgHeader(),
+                                   mod ? theme_.getAccent2() : theme_.getBorder(),
+                                   mod ? theme_.getAccent2() : juce::Colour(0xffcbd5e1),
+                                   juce::Colours::white, juce::Colour(0xff94a3b8));
+
+    pauseEndBtn_.setLabels("PAUSE ENDE", "Fade-Out + Set-Start");
+    pauseEndBtn_.setStyleColours(juce::Colour(0xff3b2510), juce::Colour(0xfff59e0b), juce::Colour(0xfffbbf24),
+                                 juce::Colour(0xfffef3c7), juce::Colour(0xfffcd34d));
+
+    setEndBtn_.setLabels("SET ENDE", "Fade-In + Pause-Licht");
+    setEndBtn_.setStyleColours(juce::Colour(0xff102c3d), juce::Colour(0xff38bdf8), juce::Colour(0xff7dd3fc),
+                               juce::Colour(0xffe0f2fe), juce::Colour(0xff7dd3fc));
+}
+
+void MainComponent::applyDspConfigToAudio()
+{
+    audio_.setVolume(config_.volume);
+    audio_.setMuted(config_.muted);
+    audio_.setGainEnabled(config_.gainEnabled);
+    audio_.setGainDb(config_.gainDb);
+    audio_.setModerationDuckDb(config_.moderationDuckDb);
+    audio_.setPanEnabled(config_.panEnabled);
+    audio_.setPan(config_.pan);
+    audio_.setEqEnabled(config_.eqEnabled);
+    for (int i = 0; i < 5; ++i)
+        audio_.setEqBandDb(i, config_.eqGainsDb[static_cast<size_t>(i)]);
+    audio_.setCrossfadeEnabled(config_.crossfadeEnabled && config_.trackEndAction == TrackEndAction::AutoPlayNext);
+    audio_.setCrossfadeSeconds(config_.crossfadeSeconds);
 }
 
 void MainComponent::paint(juce::Graphics& g)
 {
-    g.fillAll(kBgPrimary);
-    g.setColour(kAccent);
+    g.fillAll(theme_.getBgPrimary());
+    g.setColour(theme_.getAccent());
     g.fillRect(0, 0, getWidth(), 3);
 
-    // Simple L/R VU bar at top right
-    const auto vuArea = juce::Rectangle<int>(getWidth() - 250, 18, 90, 14);
-    g.setColour(kBgInset);
-    g.fillRoundedRectangle(vuArea.toFloat(), 3.0f);
-    g.setColour(juce::Colour(0xff22c55e));
-    g.fillRect(vuArea.getX() + 1, vuArea.getY() + 2, static_cast<int>((vuArea.getWidth() - 2) * juce::jlimit(0.0, 1.0, peakL_)), 4);
-    g.fillRect(vuArea.getX() + 1, vuArea.getY() + 8, static_cast<int>((vuArea.getWidth() - 2) * juce::jlimit(0.0, 1.0, peakR_)), 4);
+    // Subtle zone card backgrounds
+    const auto pad = 10.0f;
+    const float w = static_cast<float>(getWidth()) - pad * 2.0f;
+    // Header card
+    g.setColour(theme_.getBgPanel());
+    g.fillRoundedRectangle(pad, 10.0f, w, 46.0f, 7.0f);
+    g.setColour(theme_.getBorder());
+    g.drawRoundedRectangle(pad + 0.5f, 10.5f, w - 1.0f, 45.0f, 7.0f, 1.0f);
+
+    // Brand badge box
+    const juce::Rectangle<float> badge(pad + 8.0f, 17.0f, 44.0f, 32.0f);
+    g.setColour(theme_.getAccentDark());
+    g.fillRoundedRectangle(badge, 5.0f);
+    g.setColour(theme_.getAccent());
+    g.drawRoundedRectangle(badge, 5.0f, 1.0f);
+    g.setColour(juce::Colours::white);
+    g.setFont(juce::FontOptions(12.5f, juce::Font::bold));
+    g.drawText("WD " + juce::String(config_.instanceNumber), badge, juce::Justification::centred);
 }
 
 void MainComponent::resized()
 {
-    auto r = getLocalBounds().reduced(12);
-    r.removeFromTop(4);
+    auto r = getLocalBounds().reduced(10);
+    r.removeFromTop(3);
 
-    auto header = r.removeFromTop(34);
-    titleLabel_.setBounds(header.removeFromLeft(330));
-    audioSetupBtn_.setBounds(header.removeFromRight(100));
-    header.removeFromRight(8);
-    volumeLabel_.setBounds(header.removeFromRight(42));
-    volumeSlider_.setBounds(header.removeFromRight(110));
-    header.removeFromRight(108);
-    remoteInfoLabel_.setBounds(header);
+    // 1. Header bar (zero overlap!)
+    auto hdr = r.removeFromTop(42).reduced(8, 5);
+    hdr.removeFromLeft(52); // badge painted in paint()
+    auto brandCol = hdr.removeFromLeft(96);
+    brandTitleLabel_.setBounds(brandCol.removeFromTop(18));
+    brandSubLabel_.setBounds(brandCol);
+    hdr.removeFromLeft(8);
+    audioSetupBtn_.setBounds(hdr.removeFromLeft(94));
+    hdr.removeFromLeft(8);
+    themeCombo_.setBounds(hdr.removeFromLeft(182));
+
+    // Right side of header: Volume % + Slider + Mute + dedicated VU Meter
+    volumeLabel_.setBounds(hdr.removeFromRight(38));
+    volumeSlider_.setBounds(hdr.removeFromRight(92));
+    hdr.removeFromRight(6);
+    muteBtn_.setBounds(hdr.removeFromRight(52));
+    hdr.removeFromRight(8);
+    vuMeter_.setBounds(hdr.removeFromRight(108).reduced(0, 4));
 
     r.removeFromTop(8);
-    auto nowRow = r.removeFromTop(38);
-    remainingLabel_.setBounds(nowRow.removeFromRight(140));
-    nowPlayingLabel_.setBounds(nowRow);
-    seekSlider_.setBounds(r.removeFromTop(22));
+
+    // 2. Player Hero: Now Playing + Waveform + Cue/Zoom bar
+    auto trackRow = r.removeFromTop(40);
+    auto timeCol = trackRow.removeFromRight(220);
+    remainingDisplayLabel_.setBounds(timeCol.removeFromRight(88));
+    timeDisplayLabel_.setBounds(timeCol);
+    nowPlayingTitleLabel_.setBounds(trackRow.removeFromTop(22));
+    nowPlayingSubLabel_.setBounds(trackRow);
+
+    r.removeFromTop(4);
+    const int wfHeight = getHeight() < 700 ? 96 : 122;
+    waveform_.setBounds(r.removeFromTop(wfHeight));
+    r.removeFromTop(4);
+
+    auto cueZoomRow = r.removeFromTop(26);
+    addCueBtn_.setBounds(cueZoomRow.removeFromLeft(82)); cueZoomRow.removeFromLeft(4);
+    prevCueBtn_.setBounds(cueZoomRow.removeFromLeft(78)); cueZoomRow.removeFromLeft(4);
+    nextCueBtn_.setBounds(cueZoomRow.removeFromLeft(84)); cueZoomRow.removeFromLeft(4);
+    startCueBtn_.setBounds(cueZoomRow.removeFromLeft(74)); cueZoomRow.removeFromLeft(4);
+    clearCuesBtn_.setBounds(cueZoomRow.removeFromLeft(64));
+
+    zoomValueLabel_.setBounds(cueZoomRow.removeFromRight(36));
+    zoomResetBtn_.setBounds(cueZoomRow.removeFromRight(34)); cueZoomRow.removeFromRight(3);
+    zoomInBtn_.setBounds(cueZoomRow.removeFromRight(24)); cueZoomRow.removeFromRight(3);
+    zoomSlider_.setBounds(cueZoomRow.removeFromRight(90)); cueZoomRow.removeFromRight(3);
+    zoomOutBtn_.setBounds(cueZoomRow.removeFromRight(24));
+
+    r.removeFromTop(8);
+
+    // 3. Transport Row 1 (44px Hero buttons + Utility)
+    auto tRow1 = r.removeFromTop(44);
+    auto utilArea = tRow1.removeFromRight(498);
+    dockBtn_.setBounds(utilArea.removeFromRight(76).reduced(0, 3)); utilArea.removeFromRight(4);
+    trackEndCombo_.setBounds(utilArea.removeFromRight(128).reduced(0, 3)); utilArea.removeFromRight(4);
+    shuffleBtn_.setBounds(utilArea.removeFromRight(52).reduced(0, 3)); utilArea.removeFromRight(4);
+    repeatBtn_.setBounds(utilArea.removeFromRight(78).reduced(0, 3)); utilArea.removeFromRight(4);
+    nextBtn_.setBounds(utilArea.removeFromRight(52).reduced(0, 3)); utilArea.removeFromRight(3);
+    stopBtn_.setBounds(utilArea.removeFromRight(44).reduced(0, 3)); utilArea.removeFromRight(3);
+    prevBtn_.setBounds(utilArea.removeFromRight(44).reduced(0, 3));
+
+    tRow1.removeFromRight(8);
+    const int heroGap = 6;
+    const int hw = (tRow1.getWidth() - heroGap * 3 - 54 * 2) / 4;
+    playPauseBtn_.setBounds(tRow1.removeFromLeft(hw)); tRow1.removeFromLeft(heroGap);
+    crossfadeBtn_.setBounds(tRow1.removeFromLeft(hw)); tRow1.removeFromLeft(3);
+    cfTimeCombo_.setBounds(tRow1.removeFromLeft(51).reduced(0, 3)); tRow1.removeFromLeft(heroGap);
+    fadeOutBtn_.setBounds(tRow1.removeFromLeft(hw)); tRow1.removeFromLeft(3);
+    foTimeCombo_.setBounds(tRow1.removeFromLeft(51).reduced(0, 3)); tRow1.removeFromLeft(heroGap);
+    moderationBtn_.setBounds(tRow1);
 
     r.removeFromTop(6);
-    auto heroRow = r.removeFromTop(54);
-    const int gap = 6;
-    const int bw = (heroRow.getWidth() - gap * 5) / 6;
-    playPauseBtn_.setBounds(heroRow.removeFromLeft(bw)); heroRow.removeFromLeft(gap);
-    crossfadeBtn_.setBounds(heroRow.removeFromLeft(bw)); heroRow.removeFromLeft(gap);
-    fadeOutBtn_.setBounds(heroRow.removeFromLeft(bw)); heroRow.removeFromLeft(gap);
-    moderationBtn_.setBounds(heroRow.removeFromLeft(bw)); heroRow.removeFromLeft(gap);
-    pauseEndBtn_.setBounds(heroRow.removeFromLeft(bw)); heroRow.removeFromLeft(gap);
-    setEndBtn_.setBounds(heroRow);
+
+    // 3b. Transport Row 2 (PAUSE ENDE + SET ENDE equal 44px height + StageLight controls)
+    auto tRow2 = r.removeFromTop(44);
+    auto slCfg = tRow2.removeFromRight(532);
+    slRefreshBtn_.setBounds(slCfg.removeFromRight(62).reduced(0, 6)); slCfg.removeFromRight(4);
+    slTransitionLabel_.setBounds(slCfg.removeFromRight(40));
+    slTransitionSlider_.setBounds(slCfg.removeFromRight(72)); slCfg.removeFromRight(5);
+    const int scW = 104;
+    slPauseCombo_.setBounds(slCfg.removeFromRight(scW).reduced(0, 6)); slCfg.removeFromRight(4);
+    slSetStartCombo_.setBounds(slCfg.removeFromRight(scW).reduced(0, 6)); slCfg.removeFromRight(4);
+    slPortEdit_.setBounds(slCfg.removeFromRight(46).reduced(0, 6)); slCfg.removeFromRight(3);
+    slHostEdit_.setBounds(slCfg.removeFromRight(86).reduced(0, 6));
+    slStatusLabel_.setBounds(slCfg);
+
+    tRow2.removeFromRight(8);
+    const int halfSl = (tRow2.getWidth() - heroGap) / 2;
+    pauseEndBtn_.setBounds(tRow2.removeFromLeft(halfSl));
+    tRow2.removeFromLeft(heroGap);
+    setEndBtn_.setBounds(tRow2);
 
     r.removeFromTop(8);
-    auto slRow = r.removeFromTop(28);
-    prevBtn_.setBounds(slRow.removeFromLeft(36)); slRow.removeFromLeft(4);
-    stopBtn_.setBounds(slRow.removeFromLeft(36)); slRow.removeFromLeft(4);
-    nextBtn_.setBounds(slRow.removeFromLeft(36)); slRow.removeFromLeft(12);
-    slStatusLabel_.setBounds(slRow.removeFromLeft(185)); slRow.removeFromLeft(6);
-    slHostEdit_.setBounds(slRow.removeFromLeft(110)); slRow.removeFromLeft(4);
-    slPortEdit_.setBounds(slRow.removeFromLeft(56)); slRow.removeFromLeft(6);
-    slRefreshBtn_.setBounds(slRow.removeFromRight(80)); slRow.removeFromRight(6);
-    slTransitionLabel_.setBounds(slRow.removeFromRight(46));
-    slTransitionSlider_.setBounds(slRow.removeFromRight(90)); slRow.removeFromRight(6);
-    const int comboW = (slRow.getWidth() - 6) / 2;
-    slSetStartCombo_.setBounds(slRow.removeFromLeft(comboW)); slRow.removeFromLeft(6);
-    slPauseCombo_.setBounds(slRow);
 
-    r.removeFromTop(8);
-    auto plBar = r.removeFromTop(26);
-    addFilesBtn_.setBounds(plBar.removeFromLeft(88)); plBar.removeFromLeft(4);
-    loadM3uBtn_.setBounds(plBar.removeFromLeft(90)); plBar.removeFromLeft(4);
-    saveM3uBtn_.setBounds(plBar.removeFromLeft(86)); plBar.removeFromLeft(4);
-    removeBtn_.setBounds(plBar.removeFromLeft(84)); plBar.removeFromLeft(4);
-    clearBtn_.setBounds(plBar.removeFromLeft(70));
+    // 5. Footer bar
+    auto footer = r.removeFromBottom(26);
+    showRightBrowserToggle_.setBounds(footer.removeFromRight(80)); footer.removeFromRight(4);
+    showLeftBrowserToggle_.setBounds(footer.removeFromRight(80)); footer.removeFromRight(4);
+    showPlBrowserToggle_.setBounds(footer.removeFromRight(78)); footer.removeFromRight(4);
+    showMixerToggle_.setBounds(footer.removeFromRight(66)); footer.removeFromRight(8);
+    remoteQrBtn_.setBounds(footer.removeFromRight(176)); footer.removeFromRight(6);
+    remoteLanToggle_.setBounds(footer.removeFromRight(66)); footer.removeFromRight(8);
+    statusBarLabel_.setBounds(footer);
 
-    r.removeFromTop(4);
-    statusBarLabel_.setBounds(r.removeFromBottom(22));
-    r.removeFromBottom(4);
+    r.removeFromBottom(6);
+
+    // 4. Bottom 2 Audio Browsers (if visible)
+    const bool anyBottom = config_.showLeftBrowser || config_.showRightBrowser;
+    leftBrowser_.setVisible(config_.showLeftBrowser);
+    rightBrowser_.setVisible(config_.showRightBrowser);
+    if (anyBottom)
+    {
+        auto bArea = r.removeFromBottom(juce::jmax(135, r.getHeight() * 44 / 100));
+        r.removeFromBottom(6);
+        if (config_.showLeftBrowser && config_.showRightBrowser)
+        {
+            const int bw = (bArea.getWidth() - 6) / 2;
+            leftBrowser_.setBounds(bArea.removeFromLeft(bw));
+            bArea.removeFromLeft(6);
+            rightBrowser_.setBounds(bArea);
+        }
+        else if (config_.showLeftBrowser)
+            leftBrowser_.setBounds(bArea);
+        else
+            rightBrowser_.setBounds(bArea);
+    }
+
+    // Middle Zone: Playlist + PlaylistBrowser + Mixer Rack
+    mixerPanel_.setVisible(config_.showMixerPanel);
+    playlistBrowser_.setVisible(config_.showPlaylistBrowser);
+
+    if (config_.showMixerPanel)
+    {
+        mixerPanel_.setBounds(r.removeFromRight(290));
+        r.removeFromRight(6);
+    }
+    if (config_.showPlaylistBrowser)
+    {
+        playlistBrowser_.setBounds(r.removeFromRight(juce::jmax(260, r.getWidth() * 38 / 100)));
+        r.removeFromRight(6);
+    }
+
+    auto plTop = r.removeFromTop(26);
+    clearBtn_.setBounds(plTop.removeFromRight(58)); plTop.removeFromRight(3);
+    removeBtn_.setBounds(plTop.removeFromRight(72)); plTop.removeFromRight(3);
+    saveM3uBtn_.setBounds(plTop.removeFromRight(72)); plTop.removeFromRight(3);
+    loadM3uBtn_.setBounds(plTop.removeFromRight(56)); plTop.removeFromRight(3);
+    addFilesBtn_.setBounds(plTop.removeFromRight(74)); plTop.removeFromRight(6);
+    playlistHeaderLabel_.setBounds(plTop);
+    r.removeFromTop(3);
     playlistBox_.setBounds(r);
+}
+
+bool MainComponent::keyPressed(const juce::KeyPress& key)
+{
+    if (key == juce::KeyPress::spaceKey) { playPauseBtn_.onClick(); return true; }
+    if (key == juce::KeyPress::leftKey)  { audio_.seek(juce::jmax(0.0, audio_.getPositionSeconds() - 5.0)); return true; }
+    if (key == juce::KeyPress::rightKey) { audio_.seek(audio_.getPositionSeconds() + 5.0); return true; }
+    const auto c = juce::CharacterFunctions::toLowerCase(key.getTextCharacter());
+    if (c == 'c') { addCueAtPosition(audio_.getPositionSeconds()); return true; }
+    if (c == 'g') { jumpToStartCue(); return true; }
+    if (c == 'f') { fadeOutBtn_.onClick(); return true; }
+    if (c == 'x') { crossfadeBtn_.onClick(); return true; }
+    if (c == 'd') { moderationBtn_.onClick(); return true; }
+    if (c == 'm') { muteBtn_.triggerClick(); return true; }
+    return false;
 }
 
 int MainComponent::getNumRows()
@@ -336,22 +765,22 @@ void MainComponent::paintListBoxItem(int rowNumber, juce::Graphics& g, int width
     const auto* t = playlist_.get(rowNumber);
     if (t == nullptr) return;
 
-    if (rowIsSelected)
-        g.fillAll(juce::Colour(0xff1e3a5f));
-    else if (t->isPlaying)
-        g.fillAll(juce::Colour(0xff123142));
-    else
-        g.fillAll((rowNumber % 2 == 0) ? kBgInset : kBgPanel);
+    if (rowIsSelected) g.fillAll(theme_.getAccentSoft());
+    else if (t->isPlaying) g.fillAll(theme_.getAccentSoft().withAlpha(0.65f));
+    else g.fillAll((rowNumber % 2 == 0) ? theme_.getBgInset() : theme_.getBgPanel());
 
-    g.setColour(t->isPlaying ? kAccent : kTextMain);
-    g.setFont(juce::FontOptions(13.5f, t->isPlaying ? juce::Font::bold : juce::Font::plain));
-    const juce::String prefix = t->isPlaying ? juce::String::fromUTF8("▶ ") : "  ";
-    g.drawText(prefix + juce::String(rowNumber + 1) + ". " + t->getDisplayTitle(),
-               8, 0, width - 90, height, juce::Justification::centredLeft, true);
+    if (t->isPlaying)
+        drawVectorIcon(g, VectorIcon::Play, { 6.0f, (height - 10.0f) * 0.5f, 10.0f, 10.0f }, theme_.getAccent(), 1.5f);
 
-    g.setColour(kTextMuted);
-    g.drawText(TrackItem::formatTime(t->durationSeconds),
-               width - 80, 0, 72, height, juce::Justification::centredRight);
+    g.setColour(t->isPlaying ? theme_.getAccent() : juce::Colour(0xffe2e8f0));
+    g.setFont(juce::FontOptions(12.5f, t->isPlaying ? juce::Font::bold : juce::Font::plain));
+    g.drawText(juce::String(rowNumber + 1) + ". " + t->getDisplayTitle(),
+               22, 0, width - 160, height, juce::Justification::centredLeft, true);
+
+    g.setColour(juce::Colour(0xff94a3b8));
+    g.setFont(juce::FontOptions(10.5f));
+    const juce::String meta = t->formatLabel + "  " + TrackItem::formatTime(t->durationSeconds);
+    g.drawText(meta, width - 134, 0, 126, height, juce::Justification::centredRight);
 }
 
 void MainComponent::listBoxItemDoubleClicked(int row, const juce::MouseEvent&)
@@ -371,11 +800,9 @@ void MainComponent::loadTrackAtIndex(int index, bool autoPlay, bool crossfade, d
     }
 
     for (auto& item : playlist_.items()) item.isPlaying = false;
-    bool ok = false;
-    if (crossfade && audio_.isPlaying())
-        ok = audio_.crossfadeToTrack(f, t->cuePointSeconds, config_.crossfadeSeconds);
-    else
-        ok = audio_.loadTrack(f, autoPlay, t->cuePointSeconds, fadeInSeconds);
+    const bool ok = (crossfade && audio_.isPlaying())
+        ? audio_.crossfadeToTrack(f, t->getPrimaryCueSeconds(), config_.crossfadeSeconds)
+        : audio_.loadTrack(f, autoPlay, t->getPrimaryCueSeconds(), fadeInSeconds);
 
     if (ok)
     {
@@ -383,10 +810,78 @@ void MainComponent::loadTrackAtIndex(int index, bool autoPlay, bool crossfade, d
         t->isPlaying = true;
         if (t->durationSeconds <= 0.0)
             t->durationSeconds = audio_.getDurationSeconds();
-        nowPlayingLabel_.setText(t->getDisplayTitle(), juce::dontSendNotification);
+        nowPlayingTitleLabel_.setText(t->title, juce::dontSendNotification);
+        nowPlayingSubLabel_.setText((t->artist.isNotEmpty() ? (t->artist + "  |  ") : juce::String()) + t->formatLabel, juce::dontSendNotification);
         playlistBox_.selectRow(index);
         playlistBox_.repaint();
         statusBarLabel_.setText((autoPlay ? "Spielt: " : "Geladen: ") + t->getDisplayTitle(), juce::dontSendNotification);
+        extractWaveformAsync(f, ++waveformReqId_);
+    }
+}
+
+void MainComponent::extractWaveformAsync(const juce::File& file, uint64_t requestId)
+{
+    waveform_.setLoading(true);
+    juce::Component::SafePointer<MainComponent> safeThis(this);
+    std::thread([safeThis, file, requestId]
+    {
+        auto data = WaveDeckAudioEngine::extractWaveformPeaks(file, 1600);
+        juce::MessageManager::callAsync([safeThis, data = std::move(data), requestId]
+        {
+            if (safeThis == nullptr || safeThis->waveformReqId_.load() != requestId)
+                return;
+            safeThis->waveform_.setWaveformData(data);
+        });
+    }).detach();
+}
+
+void MainComponent::addCueAtPosition(double posSeconds)
+{
+    auto* t = playlist_.getMutable(currentIndex_);
+    if (t == nullptr) return;
+    const auto& c = t->addCue(posSeconds);
+    statusBarLabel_.setText("Cue \"" + c.name + "\" bei " + TrackItem::formatTimePrecise(c.positionSeconds) + " gesetzt.", juce::dontSendNotification);
+}
+
+void MainComponent::jumpToPrevCue()
+{
+    const auto* t = playlist_.get(currentIndex_);
+    if (t == nullptr || t->cues.empty()) return;
+    const double pos = audio_.getPositionSeconds();
+    double target = t->cues.front().positionSeconds;
+    for (const auto& c : t->cues)
+        if (c.positionSeconds < pos - 0.8) target = c.positionSeconds;
+    audio_.seek(target);
+}
+
+void MainComponent::jumpToNextCue()
+{
+    const auto* t = playlist_.get(currentIndex_);
+    if (t == nullptr || t->cues.empty()) return;
+    const double pos = audio_.getPositionSeconds();
+    for (const auto& c : t->cues)
+    {
+        if (c.positionSeconds > pos + 0.25)
+        {
+            audio_.seek(c.positionSeconds);
+            return;
+        }
+    }
+}
+
+void MainComponent::jumpToStartCue()
+{
+    const auto* t = playlist_.get(currentIndex_);
+    if (t == nullptr) return;
+    audio_.seek(t->getPrimaryCueSeconds());
+}
+
+void MainComponent::removeLastCue()
+{
+    if (auto* t = playlist_.getMutable(currentIndex_))
+    {
+        t->clearCues();
+        statusBarLabel_.setText(u8("Alle Cues dieses Tracks gel\xc3\xb6scht."), juce::dontSendNotification);
     }
 }
 
@@ -412,12 +907,12 @@ void MainComponent::executePauseEnd()
         {
             if (safeThis == nullptr) return;
             safeThis->stageLightConnected_.store(res.ok);
-            safeThis->slStatusLabel_.setText(res.ok ? ("StageLight: " + sceneId) : "StageLight: Offline", juce::dontSendNotification);
+            safeThis->slStatusLabel_.setText(res.ok ? ("Online: " + sceneId) : "StageLight Offline", juce::dontSendNotification);
             safeThis->slStatusLabel_.setColour(juce::Label::textColourId, res.ok ? juce::Colour(0xff34d399) : juce::Colour(0xfff87171));
             safeThis->statusBarLabel_.setText(
                 res.ok
                     ? ("Pause Ende (" + juce::String(sec, 1) + " s): " + (audioFading ? "Audio Fade-Out + " : "") + "StageLight " + sceneId)
-                    : ("Pause Ende (" + juce::String(sec, 1) + " s): Audio Fade-Out läuft — StageLight offline."),
+                    : (u8("Pause Ende (") + juce::String(sec, 1) + u8(" s): Audio Fade-Out l\xc3\xa4uft \xe2\x80\x94 StageLight offline.")),
                 juce::dontSendNotification);
         });
     }).detach();
@@ -444,7 +939,7 @@ void MainComponent::executeSetEnd()
     }
     else
     {
-        const int next = playlist_.getNextIndex(currentIndex_, true);
+        const int next = playlist_.getNextIndex(currentIndex_, true, config_.shuffleEnabled);
         if (next >= 0) loadTrackAtIndex(next, true, false, sec);
     }
 
@@ -457,12 +952,12 @@ void MainComponent::executeSetEnd()
         {
             if (safeThis == nullptr) return;
             safeThis->stageLightConnected_.store(res.ok);
-            safeThis->slStatusLabel_.setText(res.ok ? ("StageLight: " + sceneId) : "StageLight: Offline", juce::dontSendNotification);
+            safeThis->slStatusLabel_.setText(res.ok ? ("Online: " + sceneId) : "StageLight Offline", juce::dontSendNotification);
             safeThis->slStatusLabel_.setColour(juce::Label::textColourId, res.ok ? juce::Colour(0xff34d399) : juce::Colour(0xfff87171));
             safeThis->statusBarLabel_.setText(
                 res.ok
                     ? ("Set Ende (" + juce::String(sec, 1) + " s): Audio Fade-In + StageLight " + sceneId)
-                    : ("Set Ende (" + juce::String(sec, 1) + " s): Audio Fade-In läuft — StageLight offline."),
+                    : (u8("Set Ende (") + juce::String(sec, 1) + u8(" s): Audio Fade-In l\xc3\xa4uft \xe2\x80\x94 StageLight offline.")),
                 juce::dontSendNotification);
         });
     }).detach();
@@ -489,7 +984,7 @@ void MainComponent::refreshStageLightAsync(bool forceLoadScenes)
             if (safeThis == nullptr) return;
             safeThis->stageLightPollBusy_.store(false);
             const bool wasConnected = safeThis->stageLightConnected_.exchange(status.ok);
-            safeThis->slStatusLabel_.setText(status.ok ? "StageLight: Verbunden" : "StageLight: Offline", juce::dontSendNotification);
+            safeThis->slStatusLabel_.setText(status.ok ? "StageLight Online" : "StageLight Offline", juce::dontSendNotification);
             safeThis->slStatusLabel_.setColour(juce::Label::textColourId, status.ok ? juce::Colour(0xff34d399) : juce::Colour(0xfff87171));
             if (status.ok && forceLoadScenes && !scenesRes.scenes.empty())
                 safeThis->populateSceneCombos(scenesRes.scenes);
@@ -519,6 +1014,36 @@ void MainComponent::populateSceneCombos(const std::vector<StageLightSceneItem>& 
     slPauseCombo_.setSelectedId(pauseItemId > 0 ? pauseItemId : juce::jmin(2, static_cast<int>(loadedScenes_.size())), juce::dontSendNotification);
 }
 
+void MainComponent::toggleTransportDock()
+{
+    if (dockWindow_ != nullptr)
+    {
+        dockWindow_.reset();
+        dockBtn_.setButtonText("Abdocken");
+        config_.save();
+        return;
+    }
+
+    dockWindow_ = std::make_unique<TransportDockWindow>(
+        "WaveDeck [" + juce::String(config_.instanceNumber) + u8("] \xe2\x80\x94 Live Touch-Dock"),
+        config_, lookAndFeel_);
+    auto& dc = dockWindow_->content();
+    dc.onPlayPause = [this] { playPauseBtn_.onClick(); };
+    dc.onCrossfade = [this] { crossfadeBtn_.onClick(); };
+    dc.onFadeOut = [this] { fadeOutBtn_.onClick(); };
+    dc.onModeration = [this] { moderationBtn_.onClick(); };
+    dc.onPauseEnd = [this] { executePauseEnd(); };
+    dc.onSetEnd = [this] { executeSetEnd(); };
+    dc.onPrev = [this] { prevBtn_.onClick(); };
+    dc.onStop = [this] { stopBtn_.onClick(); };
+    dc.onNext = [this] { nextBtn_.onClick(); };
+    dc.onRedock = [this] { toggleTransportDock(); };
+    dc.onConfigChanged = [this] { config_.save(); };
+    dc.onTopmostChanged = [this](bool top) { if (dockWindow_ != nullptr) dockWindow_->setAlwaysOnTop(top); };
+    dockWindow_->onClosedByUser = [this] { toggleTransportDock(); };
+    dockBtn_.setButtonText("Andocken");
+}
+
 void MainComponent::syncConfigFromUi()
 {
     config_.stageLightHost = slHostEdit_.getText().trim().isNotEmpty() ? slHostEdit_.getText().trim() : "127.0.0.1";
@@ -537,18 +1062,69 @@ void MainComponent::syncConfigFromUi()
 void MainComponent::openAudioSettings()
 {
     auto* selector = new juce::AudioDeviceSelectorComponent(audio_.getDeviceManager(), 0, 0, 2, 2, false, false, true, false);
-    selector->setSize(480, 320);
+    selector->setSize(500, 340);
     juce::DialogWindow::LaunchOptions opts;
     opts.content.setOwned(selector);
     opts.dialogTitle = "WaveDeck Audio-Setup (ALSA / JACK)";
-    opts.dialogBackgroundColour = kBgPanel;
+    opts.dialogBackgroundColour = theme_.getBgPanel();
     opts.useNativeTitleBar = true;
     opts.launchAsync();
 }
 
+juce::String MainComponent::getPrimaryRemoteUrl() const
+{
+    const int port = (remote_ != nullptr) ? remote_->getPort() : (RemoteServer::kBasePort + config_.instanceNumber);
+    if (remote_ != nullptr && remote_->isLanBound())
+    {
+        const auto ip = juce::IPAddress::getLocalAddress().toString();
+        if (ip.isNotEmpty())
+            return "http://" + ip + ":" + juce::String(port);
+    }
+    return "http://127.0.0.1:" + juce::String(port);
+}
+
+void MainComponent::updateFooterUrlButton()
+{
+    if (remote_ == nullptr || !remote_->isRunning())
+    {
+        remoteQrBtn_.setButtonText("Remote offline");
+        return;
+    }
+    remoteQrBtn_.setButtonText("QR " + getPrimaryRemoteUrl().fromFirstOccurrenceOf("://", false, false));
+}
+
+void MainComponent::openQrDialog()
+{
+    auto* qr = new QrDialogComponent(getPrimaryRemoteUrl(), theme_);
+    juce::DialogWindow::LaunchOptions opts;
+    opts.content.setOwned(qr);
+    opts.dialogTitle = "WaveDeck Tablet Web-Remote QR";
+    opts.dialogBackgroundColour = theme_.getBgPanel();
+    opts.useNativeTitleBar = true;
+    opts.launchAsync();
+}
+
+void MainComponent::restartRemoteServer()
+{
+    remote_ = std::make_unique<RemoteServer>(
+        config_.instanceNumber,
+        [this]
+        {
+            std::lock_guard<std::mutex> lock(snapshotMutex_);
+            return latestSnapshot_;
+        },
+        [this](const juce::String& cmd, const juce::StringPairArray& q)
+        {
+            return handleRemoteCommand(cmd, q);
+        });
+    remote_->start(config_.remoteLanEnabled);
+    updateFooterUrlButton();
+}
+
 void MainComponent::addAudioFiles()
 {
-    fileChooser_ = std::make_unique<juce::FileChooser>("Audio-Dateien hinzufügen", juce::File::getSpecialLocation(juce::File::userMusicDirectory), PlaylistModel::getAudioWildcardPattern());
+    fileChooser_ = std::make_unique<juce::FileChooser>(u8("Audio-Dateien hinzuf\xc3\xbcgen"),
+        juce::File::getSpecialLocation(juce::File::userMusicDirectory), PlaylistModel::getAudioWildcardPattern());
     fileChooser_->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectMultipleItems,
                               [this](const juce::FileChooser& fc)
                               {
@@ -562,24 +1138,32 @@ void MainComponent::addAudioFiles()
                               });
 }
 
-void MainComponent::loadPlaylist()
+void MainComponent::loadPlaylistFile(const juce::File& f, bool replace)
 {
-    fileChooser_ = std::make_unique<juce::FileChooser>("M3U-Playlist laden", juce::File::getSpecialLocation(juce::File::userMusicDirectory), "*.m3u;*.m3u8");
-    fileChooser_->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
-                              [this](const juce::FileChooser& fc)
-                              {
-                                  const auto f = fc.getResult();
-                                  if (f.existsAsFile() && playlist_.loadFromM3u(f, true))
-                                  {
-                                      currentIndex_ = -1;
-                                      playlistBox_.updateContent();
-                                  }
-                              });
+    if (f.existsAsFile() && playlist_.loadPlaylist(f, replace))
+    {
+        if (replace) { currentIndex_ = -1; waveform_.clear(); }
+        playlistBox_.updateContent();
+        statusBarLabel_.setText("Playlist geladen: " + f.getFileName(), juce::dontSendNotification);
+    }
 }
 
-void MainComponent::savePlaylist()
+void MainComponent::loadPlaylistDialog()
 {
-    fileChooser_ = std::make_unique<juce::FileChooser>("M3U-Playlist speichern", juce::File::getSpecialLocation(juce::File::userMusicDirectory), "*.m3u8");
+    fileChooser_ = std::make_unique<juce::FileChooser>("Playlist laden",
+        juce::File::getSpecialLocation(juce::File::userMusicDirectory), PlaylistModel::getPlaylistWildcardPattern());
+    fileChooser_->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                              [this](const juce::FileChooser& fc) { loadPlaylistFile(fc.getResult(), true); });
+}
+
+void MainComponent::savePlaylistDialog()
+{
+    savePlaylistIntoDir(juce::File::getSpecialLocation(juce::File::userDocumentsDirectory));
+}
+
+void MainComponent::savePlaylistIntoDir(const juce::File& dir)
+{
+    fileChooser_ = std::make_unique<juce::FileChooser>("M3U8-Playlist speichern", dir, "*.m3u8");
     fileChooser_->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles,
                               [this](const juce::FileChooser& fc)
                               {
@@ -587,7 +1171,8 @@ void MainComponent::savePlaylist()
                                   if (f != juce::File{})
                                   {
                                       if (f.getFileExtension().isEmpty()) f = f.withFileExtension(".m3u8");
-                                      playlist_.saveToM3u(f);
+                                      if (playlist_.saveToM3u(f))
+                                          statusBarLabel_.setText("Playlist gespeichert: " + f.getFileName(), juce::dontSendNotification);
                                   }
                               });
 }
@@ -597,7 +1182,10 @@ bool MainComponent::handleRemoteCommand(const juce::String& cmd, const juce::Str
     juce::Component::SafePointer<MainComponent> safeThis(this);
     if (cmd == "playpause" || cmd == "play" || cmd == "pause" || cmd == "stop" ||
         cmd == "prev" || cmd == "next" || cmd == "fadeout" || cmd == "crossfade" ||
-        cmd == "moderation/toggle" || cmd == "volume" || cmd == "track/play" ||
+        cmd == "moderation/toggle" || cmd == "mute/toggle" || cmd == "volume" ||
+        cmd == "crossfade-time" || cmd == "fadeout-time" || cmd == "trackend" ||
+        cmd == "track/play" || cmd == "track/crossfade" ||
+        cmd == "cue/prev" || cmd == "cue/next" || cmd == "cue/start" || cmd == "cue/add" || cmd == "cue/jump" ||
         cmd == "stagelight/pause-end" || cmd == "stagelight/set-end" || cmd == "stagelight/transition")
     {
         juce::MessageManager::callAsync([safeThis, cmd, query]
@@ -611,20 +1199,31 @@ bool MainComponent::handleRemoteCommand(const juce::String& cmd, const juce::Str
             else if (cmd == "next") safeThis->nextBtn_.onClick();
             else if (cmd == "fadeout") safeThis->fadeOutBtn_.onClick();
             else if (cmd == "crossfade") safeThis->crossfadeBtn_.onClick();
-            else if (cmd == "moderation/toggle")
+            else if (cmd == "moderation/toggle") safeThis->moderationBtn_.onClick();
+            else if (cmd == "mute/toggle") safeThis->muteBtn_.triggerClick();
+            else if (cmd == "volume") safeThis->volumeSlider_.setValue(juce::jlimit(0.0, 100.0, query.getValue("value", "85").getDoubleValue()), juce::sendNotification);
+            else if (cmd == "crossfade-time")
             {
-                const bool next = !safeThis->moderationBtn_.getToggleState();
-                safeThis->moderationBtn_.setToggleState(next, juce::sendNotification);
+                const double s = juce::jlimit(0.5, 15.0, query.getValue("seconds", "4").getDoubleValue());
+                safeThis->config_.crossfadeSeconds = s;
+                safeThis->audio_.setCrossfadeSeconds(s);
             }
-            else if (cmd == "volume")
+            else if (cmd == "fadeout-time")
+                safeThis->config_.fadeOutSeconds = juce::jlimit(0.5, 20.0, query.getValue("seconds", "3").getDoubleValue());
+            else if (cmd == "trackend")
+                safeThis->trackEndCombo_.setSelectedId(juce::jlimit(1, 3, query.getValue("mode", "0").getIntValue() + 1), juce::sendNotification);
+            else if (cmd == "track/play") safeThis->loadTrackAtIndex(query.getValue("index", "-1").getIntValue(), true, false);
+            else if (cmd == "track/crossfade") safeThis->loadTrackAtIndex(query.getValue("index", "-1").getIntValue(), true, true);
+            else if (cmd == "cue/prev") safeThis->jumpToPrevCue();
+            else if (cmd == "cue/next") safeThis->jumpToNextCue();
+            else if (cmd == "cue/start") safeThis->jumpToStartCue();
+            else if (cmd == "cue/add") safeThis->addCueAtPosition(safeThis->audio_.getPositionSeconds());
+            else if (cmd == "cue/jump")
             {
-                const double v = juce::jlimit(0.0, 100.0, query.getValue("value", "85").getDoubleValue());
-                safeThis->volumeSlider_.setValue(v, juce::sendNotification);
-            }
-            else if (cmd == "track/play")
-            {
-                const int idx = query.getValue("index", "-1").getIntValue();
-                if (idx >= 0) safeThis->loadTrackAtIndex(idx, true);
+                const auto cid = query.getValue("id", {});
+                if (const auto* t = safeThis->playlist_.get(safeThis->currentIndex_))
+                    for (const auto& c : t->cues)
+                        if (c.id == cid) { safeThis->audio_.seek(c.positionSeconds); break; }
             }
             else if (cmd == "stagelight/pause-end") safeThis->executePauseEnd();
             else if (cmd == "stagelight/set-end") safeThis->executeSetEnd();
@@ -655,6 +1254,8 @@ RemoteStatusSnapshot MainComponent::buildRemoteSnapshot()
     s.fadeOutSeconds = config_.fadeOutSeconds;
     s.crossfadeSeconds = config_.crossfadeSeconds;
     s.crossfadeAuto = config_.crossfadeEnabled;
+    s.trackEndAction = config_.trackEndAction == TrackEndAction::AutoPlayNext ? "AutoPlayNext"
+        : (config_.trackEndAction == TrackEndAction::StopAtEnd ? "StopAtEnd" : "LoadNextPaused");
 
     const auto* cur = playlist_.get(currentIndex_);
     const double pos = audio_.getPositionSeconds();
@@ -683,18 +1284,20 @@ RemoteStatusSnapshot MainComponent::buildRemoteSnapshot()
     s.stageLightSetStartScene = config_.stageLightSetStartSceneId;
     s.stageLightPauseScene = config_.stageLightPauseSceneId;
 
+    if (cur != nullptr)
+    {
+        for (size_t i = 0; i < cur->cues.size(); ++i)
+        {
+            const auto& c = cur->cues[i];
+            s.cues.push_back({ c.id, c.name, TrackItem::formatTimePrecise(c.positionSeconds), c.positionSeconds, i == 0 });
+        }
+    }
+
     for (int i = 0; i < playlist_.size(); ++i)
     {
         const auto& t = playlist_.items()[static_cast<size_t>(i)];
-        RemoteTrackDto dto;
-        dto.index = i;
-        dto.number = i + 1;
-        dto.title = t.title;
-        dto.artist = t.artist;
-        dto.durationDisplay = TrackItem::formatTime(t.durationSeconds);
-        dto.cueDisplay = TrackItem::formatTimePrecise(t.cuePointSeconds);
-        dto.isPlaying = t.isPlaying;
-        s.playlist.push_back(std::move(dto));
+        s.playlist.push_back({ i, i + 1, t.title, t.artist, TrackItem::formatTime(t.durationSeconds),
+                               TrackItem::formatTimePrecise(t.getPrimaryCueSeconds()), t.isPlaying });
     }
     return s;
 }
@@ -702,45 +1305,70 @@ RemoteStatusSnapshot MainComponent::buildRemoteSnapshot()
 void MainComponent::updateStatusUi()
 {
     const auto [pl, pr] = audio_.getPeakLevels();
-    peakL_ = juce::jmax(pl, static_cast<float>(peakL_ * 0.85));
-    peakR_ = juce::jmax(pr, static_cast<float>(peakR_ * 0.85));
-
-    playPauseBtn_.setButtonText(audio_.isPlaying() ? "PAUSE" : "PLAY");
-    fadeOutBtn_.setButtonText(audio_.isFadingOut() ? "FADING..." : "FADE OUT");
+    vuMeter_.updateLevels(pl, pr);
 
     const double pos = audio_.getPositionSeconds();
     const double dur = audio_.getDurationSeconds();
     const double rem = juce::jmax(0.0, dur - pos);
-    remainingLabel_.setText("-" + TrackItem::formatTimePrecise(rem), juce::dontSendNotification);
-    if (!draggingSeek_ && dur > 0.0)
-        seekSlider_.setValue(juce::jlimit(0.0, 1.0, pos / dur), juce::dontSendNotification);
+
+    timeDisplayLabel_.setText(TrackItem::formatTimePrecise(pos) + " / " + TrackItem::formatTime(dur), juce::dontSendNotification);
+    remainingDisplayLabel_.setText("(-" + TrackItem::formatTime(rem) + ")", juce::dontSendNotification);
+
+    const auto* cur = playlist_.get(currentIndex_);
+    static const std::vector<CuePoint> kNoCues;
+    waveform_.updatePlayback(pos, dur, cur != nullptr ? cur->cues : kNoCues);
+
+    const double plRem = playlist_.getRemainingPlaylistSeconds(currentIndex_, rem);
+    playlistHeaderLabel_.setText("PLAYLIST  (" + juce::String(playlist_.size()) + " Tracks  |  Rest: " + TrackItem::formatTime(plRem) + ")",
+                                 juce::dontSendNotification);
+
+    updateHeroButtonStyles();
+
+    if (dockWindow_ != nullptr)
+    {
+        const int nextIdx = playlist_.getNextIndex(currentIndex_, false);
+        const auto* n = playlist_.get(nextIdx);
+        dockWindow_->content().updateLiveState(
+            cur != nullptr ? cur->getDisplayTitle() : "Kein Track geladen",
+            n != nullptr ? n->getDisplayTitle() : "-",
+            "-" + TrackItem::formatTimePrecise(rem),
+            rem,
+            audio_.isPlaying(),
+            audio_.isFadingOut(),
+            audio_.isModerationActive(),
+            stageLightConnected_.load(),
+            config_.stageLightTransitionSeconds,
+            config_.fadeOutSeconds,
+            config_.crossfadeSeconds);
+    }
 
     {
         std::lock_guard<std::mutex> lock(snapshotMutex_);
         latestSnapshot_ = buildRemoteSnapshot();
     }
-    repaint(getWidth() - 260, 10, 110, 30);
 }
 
 void MainComponent::timerCallback()
 {
     if (audio_.consumeAutoCrossfadeFlag())
     {
-        const int next = playlist_.getNextIndex(currentIndex_, false);
+        const int next = playlist_.getNextIndex(currentIndex_, config_.repeatMode == 1, config_.shuffleEnabled);
         if (next >= 0) loadTrackAtIndex(next, true, true);
     }
     if (audio_.consumeTrackEndedFlag() || audio_.consumeFadeOutFinishedFlag())
     {
-        if (config_.trackEndAction == TrackEndAction::AutoPlayNext)
+        if (config_.repeatMode == 2 && currentIndex_ >= 0)
+            loadTrackAtIndex(currentIndex_, true);
+        else if (config_.trackEndAction == TrackEndAction::AutoPlayNext)
         {
-            const int next = playlist_.getNextIndex(currentIndex_, false);
+            const int next = playlist_.getNextIndex(currentIndex_, config_.repeatMode == 1, config_.shuffleEnabled);
             if (next >= 0) loadTrackAtIndex(next, true);
         }
     }
 
     updateStatusUi();
 
-    if (++pollTickCounter_ >= 50)
+    if (++pollTickCounter_ >= 75)
     {
         pollTickCounter_ = 0;
         refreshStageLightAsync(false);

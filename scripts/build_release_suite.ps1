@@ -217,7 +217,7 @@ if (Test-Path (Join-Path $ScratchRoot 'StageRec\CMakeLists.txt')) {
 if (Test-Path (Join-Path $ScratchRoot 'WaveDeck\WaveDeck.csproj')) {
     $Apps += @{
         Name       = 'WaveDeck'
-        Version    = '1.2.0'
+        Version    = '1.3.0'
         Dir        = Join-Path $ScratchRoot 'WaveDeck'
         Exe        = Join-Path $ScratchRoot 'WaveDeck\publish\WaveDeck.exe'
         TestExe    = Join-Path $ScratchRoot 'WaveDeck\WaveDeckTests\out\WaveDeckTests.exe'
@@ -325,7 +325,7 @@ Enthaltene Pakete:
 - StageLight v1.0.0      (FX5 USB-DMX Controller & WebSocket-Bridge Port 8090)
 - StageSync v1.1.0       (3-2-1 Live-System Sync, NTFS-Snapshots, Offline USB -> Backup-PC Sync & Wiederherstellung)
 - StageRec v1.0.0        (Multitrack-Recorder & Virtual Soundcheck + WING OSC ALT-Schutz)
-- WaveDeck v1.2.0        (Pausen-/Zuspiel-Mediaplayer mit StageLight HTTP-Bridge: Pause Ende / Set Ende & Web-Remote)
+- WaveDeck v1.3.0        (Pausen-/Zuspiel-Mediaplayer mit StageLight HTTP-Bridge: Pause Ende / Set Ende & Web-Remote)
 
 Dokumentation:
 Die vollstaendigen interaktiven HTML-Handbuecher liegen in den jeweiligen Paketen unter docs\*_Handbuch.html

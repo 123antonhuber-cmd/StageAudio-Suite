@@ -1,13 +1,18 @@
 #include "Audio/WaveDeckAudioEngine.h"
 
+#include <cmath>
+
 namespace wavedeck
 {
 
 WaveDeckAudioEngine::WaveDeckAudioEngine()
 {
     formatManager_.registerBasicFormats();
+    for (auto& g : eqGainsDb_)
+        g.store(0.0);
     mixA_.setSize(2, 2048);
     mixB_.setSize(2, 2048);
+    rebuildEqCoefficients_Locked();
 }
 
 WaveDeckAudioEngine::~WaveDeckAudioEngine()
@@ -21,6 +26,40 @@ juce::String WaveDeckAudioEngine::initialiseAudio(int numOutputs)
     const auto err = deviceManager_.initialiseWithDefaultDevices(0, numOutputs);
     deviceManager_.addAudioCallback(this);
     return err;
+}
+
+void WaveDeckAudioEngine::setEqBandDb(int bandIndex, double db)
+{
+    if (bandIndex < 0 || bandIndex >= 5) return;
+    eqGainsDb_[static_cast<size_t>(bandIndex)].store(juce::jlimit(-12.0, 12.0, db));
+    eqDirty_.store(true);
+}
+
+double WaveDeckAudioEngine::getEqBandDb(int bandIndex) const noexcept
+{
+    if (bandIndex < 0 || bandIndex >= 5) return 0.0;
+    return eqGainsDb_[static_cast<size_t>(bandIndex)].load();
+}
+
+void WaveDeckAudioEngine::rebuildEqCoefficients_Locked()
+{
+    const double sr = sampleRate_ > 8000.0 ? sampleRate_ : 48000.0;
+    for (size_t i = 0; i < 5; ++i)
+    {
+        const double freq = juce::jmin(kEqFrequencies[i], sr * 0.45);
+        const float gainLin = juce::Decibels::decibelsToGain(static_cast<float>(eqGainsDb_[i].load()));
+        juce::IIRCoefficients coeffs;
+        if (i == 0)
+            coeffs = juce::IIRCoefficients::makeLowShelf(sr, freq, 0.707, gainLin);
+        else if (i == 4)
+            coeffs = juce::IIRCoefficients::makeHighShelf(sr, freq, 0.707, gainLin);
+        else
+            coeffs = juce::IIRCoefficients::makePeakFilter(sr, freq, 1.15, gainLin);
+
+        eqL_[i].setCoefficients(coeffs);
+        eqR_[i].setCoefficients(coeffs);
+    }
+    eqDirty_.store(false);
 }
 
 std::unique_ptr<WaveDeckAudioEngine::Deck> WaveDeckAudioEngine::createDeck(const juce::File& file, double startSeconds)
@@ -68,6 +107,7 @@ bool WaveDeckAudioEngine::loadTrack(const juce::File& file, bool autoPlay, doubl
         outgoingDeck_.reset();
         activeDeck_ = std::move(newDeck);
         masterFadingOut_.store(false);
+        fadeOutProgress_.store(0.0f);
         autoCrossfadeFired_.store(false);
         isPlaying_.store(autoPlay);
     }
@@ -99,6 +139,7 @@ bool WaveDeckAudioEngine::crossfadeToTrack(const juce::File& file, double startS
 
     activeDeck_ = std::move(incoming);
     masterFadingOut_.store(false);
+    fadeOutProgress_.store(0.0f);
     autoCrossfadeFired_.store(false);
     isPlaying_.store(true);
     return true;
@@ -109,6 +150,7 @@ void WaveDeckAudioEngine::play()
     const juce::ScopedLock sl(lock_);
     if (activeDeck_ == nullptr) return;
     masterFadingOut_.store(false);
+    fadeOutProgress_.store(0.0f);
     isPlaying_.store(true);
 }
 
@@ -123,12 +165,14 @@ void WaveDeckAudioEngine::playWithFadeIn(double fadeInSeconds)
     activeDeck_->fadeTotalFrames = juce::jmax<int64_t>(1, static_cast<int64_t>(dur * sampleRate_));
     activeDeck_->gain = 0.0f;
     masterFadingOut_.store(false);
+    fadeOutProgress_.store(0.0f);
     isPlaying_.store(true);
 }
 
 void WaveDeckAudioEngine::pause()
 {
     masterFadingOut_.store(false);
+    fadeOutProgress_.store(0.0f);
     isPlaying_.store(false);
 }
 
@@ -136,6 +180,7 @@ void WaveDeckAudioEngine::stop(double cueSeconds)
 {
     const juce::ScopedLock sl(lock_);
     masterFadingOut_.store(false);
+    fadeOutProgress_.store(0.0f);
     isPlaying_.store(false);
     outgoingDeck_.reset();
     if (activeDeck_ != nullptr)
@@ -169,12 +214,14 @@ void WaveDeckAudioEngine::startFadeOut(double durationSeconds)
     const juce::ScopedLock sl(lock_);
     masterFadeElapsed_ = 0;
     masterFadeTotal_ = juce::jmax<int64_t>(1, static_cast<int64_t>(juce::jlimit(0.2, 20.0, durationSeconds) * sampleRate_));
+    fadeOutProgress_.store(0.0f);
     masterFadingOut_.store(true);
 }
 
 void WaveDeckAudioEngine::cancelFadeOut()
 {
     masterFadingOut_.store(false);
+    fadeOutProgress_.store(0.0f);
 }
 
 bool WaveDeckAudioEngine::isFadingIn() const noexcept
@@ -217,6 +264,52 @@ juce::String WaveDeckAudioEngine::getCurrentFilePath() const
     return activeDeck_ != nullptr ? activeDeck_->filePath : juce::String();
 }
 
+WaveformData WaveDeckAudioEngine::extractWaveformPeaks(const juce::File& file, int numBuckets)
+{
+    WaveformData data;
+    juce::AudioFormatManager fm;
+    fm.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> reader(fm.createReaderFor(file));
+    if (reader == nullptr || reader->sampleRate <= 0.0 || reader->lengthInSamples <= 0)
+        return data;
+
+    const int buckets = juce::jlimit(200, 4096, numBuckets);
+    data.durationSeconds = static_cast<double>(reader->lengthInSamples) / reader->sampleRate;
+    data.minPeaks.assign(static_cast<size_t>(buckets), 0.0f);
+    data.maxPeaks.assign(static_cast<size_t>(buckets), 0.0f);
+
+    const int64_t total = reader->lengthInSamples;
+    const int64_t step = juce::jmax<int64_t>(1, total / buckets);
+    const int readLen = static_cast<int>(juce::jmin<int64_t>(step, 1024));
+    const int numCh = juce::jmin<int>(2, static_cast<int>(reader->numChannels));
+
+    juce::AudioBuffer<float> buf(numCh, readLen);
+    for (int b = 0; b < buckets; ++b)
+    {
+        const int64_t startPos = (total * b) / buckets;
+        const int toRead = static_cast<int>(juce::jmin<int64_t>(readLen, total - startPos));
+        if (toRead <= 0) break;
+
+        buf.clear();
+        reader->read(&buf, 0, toRead, startPos, true, numCh > 1);
+
+        float mn = 0.0f;
+        float mx = 0.0f;
+        for (int s = 0; s < toRead; ++s)
+        {
+            float v = buf.getSample(0, s);
+            if (numCh > 1)
+                v = 0.5f * (v + buf.getSample(1, s));
+            if (v < mn) mn = v;
+            if (v > mx) mx = v;
+        }
+        data.minPeaks[static_cast<size_t>(b)] = mn;
+        data.maxPeaks[static_cast<size_t>(b)] = mx;
+    }
+
+    return data;
+}
+
 std::pair<float, float> WaveDeckAudioEngine::getPeakLevels() noexcept
 {
     return { peakL_.exchange(0.0f), peakR_.exchange(0.0f) };
@@ -231,6 +324,13 @@ void WaveDeckAudioEngine::audioDeviceAboutToStart(juce::AudioIODevice* device)
     const int bufSize = (device != nullptr) ? juce::jmax(512, device->getCurrentBufferSizeSamples()) : 1024;
     mixA_.setSize(2, bufSize, false, false, true);
     mixB_.setSize(2, bufSize, false, false, true);
+
+    for (size_t i = 0; i < 5; ++i)
+    {
+        eqL_[i].reset();
+        eqR_[i].reset();
+    }
+    rebuildEqCoefficients_Locked();
 
     if (activeDeck_ != nullptr)
     {
@@ -315,6 +415,9 @@ void WaveDeckAudioEngine::audioDeviceIOCallbackWithContext(
     if (!stl.isLocked())
         return;
 
+    if (eqDirty_.load())
+        rebuildEqCoefficients_Locked();
+
     if (mixA_.getNumSamples() < numSamples) mixA_.setSize(2, numSamples, false, false, true);
     if (mixB_.getNumSamples() < numSamples) mixB_.setSize(2, numSamples, false, false, true);
     mixA_.clear(0, numSamples);
@@ -348,10 +451,45 @@ void WaveDeckAudioEngine::audioDeviceIOCallbackWithContext(
         }
     }
 
-    const float baseGain = muted_.load()
-        ? 0.0f
-        : static_cast<float>(volume_.load()) *
-          (moderationActive_.load() ? juce::Decibels::decibelsToGain(static_cast<float>(moderationDuckDb_.load())) : 1.0f);
+    // Sum active + outgoing into mixA_
+    mixA_.addFrom(0, 0, mixB_, 0, 0, numSamples);
+    mixA_.addFrom(1, 0, mixB_, 1, 0, numSamples);
+
+    // 5-Band EQ processing
+    if (eqEnabled_.load())
+    {
+        auto* chL = mixA_.getWritePointer(0);
+        auto* chR = mixA_.getWritePointer(1);
+        for (size_t b = 0; b < 5; ++b)
+        {
+            if (std::abs(eqGainsDb_[b].load()) > 0.05)
+            {
+                eqL_[b].processSamples(chL, numSamples);
+                eqR_[b].processSamples(chR, numSamples);
+            }
+        }
+    }
+
+    const float preGain = gainEnabled_.load()
+        ? juce::Decibels::decibelsToGain(static_cast<float>(gainDb_.load()))
+        : 1.0f;
+    const float modGain = moderationActive_.load()
+        ? juce::Decibels::decibelsToGain(static_cast<float>(moderationDuckDb_.load()))
+        : 1.0f;
+    const float baseGain = muted_.load() ? 0.0f : (static_cast<float>(volume_.load()) * preGain * modGain);
+
+    float panGainL = 1.0f;
+    float panGainR = 1.0f;
+    if (panEnabled_.load())
+    {
+        const double norm = (pan_.load() + 1.0) * 0.5; // 0..1
+        panGainL = static_cast<float>(std::cos(norm * juce::MathConstants<double>::halfPi));
+        panGainR = static_cast<float>(std::sin(norm * juce::MathConstants<double>::halfPi));
+        // Normalize center to ~1.0
+        constexpr float kCenterScale = 1.41421356f;
+        panGainL *= kCenterScale;
+        panGainR *= kCenterScale;
+    }
 
     float maxL = 0.0f;
     float maxR = 0.0f;
@@ -362,10 +500,12 @@ void WaveDeckAudioEngine::audioDeviceIOCallbackWithContext(
         {
             ++masterFadeElapsed_;
             const double t = juce::jlimit(0.0, 1.0, static_cast<double>(masterFadeElapsed_) / static_cast<double>(masterFadeTotal_));
+            fadeOutProgress_.store(static_cast<float>(t));
             fadeGain = static_cast<float>(std::cos(t * juce::MathConstants<double>::halfPi));
             if (masterFadeElapsed_ >= masterFadeTotal_)
             {
                 masterFadingOut_.store(false);
+                fadeOutProgress_.store(0.0f);
                 isPlaying_.store(false);
                 fadeOutFinishedFlag_.store(true);
                 fadeGain = 0.0f;
@@ -373,8 +513,8 @@ void WaveDeckAudioEngine::audioDeviceIOCallbackWithContext(
         }
 
         const float g = baseGain * fadeGain;
-        const float outL = (mixA_.getSample(0, i) + mixB_.getSample(0, i)) * g;
-        const float outR = (mixA_.getSample(1, i) + mixB_.getSample(1, i)) * g;
+        const float outL = mixA_.getSample(0, i) * g * panGainL;
+        const float outR = mixA_.getSample(1, i) * g * panGainR;
 
         if (numOutputChannels >= 1 && outputChannelData[0] != nullptr)
             outputChannelData[0][i] = outL;

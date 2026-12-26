@@ -7,7 +7,7 @@ class WaveDeckApplication : public juce::JUCEApplication
 {
 public:
     const juce::String getApplicationName() override { return "WaveDeck"; }
-    const juce::String getApplicationVersion() override { return "1.2.0"; }
+    const juce::String getApplicationVersion() override { return "1.3.0"; }
     bool moreThanOneInstanceAllowed() override { return true; }
 
     void initialise(const juce::String& commandLine) override
@@ -15,9 +15,10 @@ public:
         int inst = 1;
         if (commandLine.contains("--instance="))
         {
-            inst = juce::jmax(1, commandLine.fromFirstOccurrenceOf("--instance=", false, false).upToFirstOccurrenceOf(" ", false, false).getIntValue());
+            inst = juce::jmax(1, commandLine.fromFirstOccurrenceOf("--instance=", false, false)
+                                        .upToFirstOccurrenceOf(" ", false, false).getIntValue());
         }
-        mainWindow_ = std::make_unique<MainWindow>("WaveDeck [" + juce::String(inst) + "]", inst);
+        mainWindow_ = std::make_unique<MainWindow>("WaveDeck [" + juce::String(inst) + u8("] \xe2\x80\x94 Pro Audio Mediaplayer"), inst);
     }
 
     void shutdown() override
@@ -40,7 +41,7 @@ private:
             setUsingNativeTitleBar(true);
             setContentOwned(new MainComponent(inst), true);
             setResizable(true, true);
-            setResizeLimits(820, 480, 3840, 2160);
+            setResizeLimits(960, 600, 3840, 2160);
             centreWithSize(getWidth(), getHeight());
             setVisible(true);
         }

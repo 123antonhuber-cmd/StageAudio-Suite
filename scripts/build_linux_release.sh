@@ -375,7 +375,7 @@ Enthaltene Programme:
 - StageRec       v1.0.0  (ALSA + JACK Multitrack Recorder & Virtual Soundcheck)
 - StageLight     v1.0.0  (FX5 USB-DMX via /dev/hidraw*, ALSA MIDI, Web-UI & Bridge :8090)
 - StageSync      v1.1.0  (3-2-1 Backup mit Hardlink-Snapshots, Offline USB -> Backup-PC Sync & Linux USB-Mount-Erkennung)
-- WaveDeck       v1.2.0  (ALSA/JACK Pausen- & Zuspiel-Player, StageLight-Bridge :8090, Web-Remote :18401 inkl. Pause/Set Ende)
+- WaveDeck       v1.3.0  (ALSA/JACK Studio-Player: Waveform, Cues, 5-Band-EQ, 3 Browser, Touch-Dock, QR, StageLight :8090, Web-Remote :18401)
 
 Schnellstart (Linux Mint / Ubuntu):
 1. Archiv entpacken:
@@ -398,7 +398,7 @@ tar -C "$SUITE_DIR" -czf "$RELEASE_DIR/StagePlayerPro-v2.3.0-linux-${ARCH}.tar.g
 tar -C "$SUITE_DIR" -czf "$RELEASE_DIR/StageRec-v1.0.0-linux-${ARCH}.tar.gz" StageRec
 tar -C "$SUITE_DIR" -czf "$RELEASE_DIR/StageLight-v1.0.0-linux-${ARCH}.tar.gz" StageLight
 tar -C "$SUITE_DIR" -czf "$RELEASE_DIR/StageSync-v1.1.0-linux-${ARCH}.tar.gz" StageSync
-tar -C "$SUITE_DIR" -czf "$RELEASE_DIR/WaveDeck-v1.2.0-linux-${ARCH}.tar.gz" WaveDeck
+tar -C "$SUITE_DIR" -czf "$RELEASE_DIR/WaveDeck-v1.3.0-linux-${ARCH}.tar.gz" WaveDeck
 tar -C "$STAGING_DIR" -czf "$RELEASE_DIR/StageAudio-Suite-linux-${ARCH}.tar.gz" StageAudio-Suite
 
 rm -rf "$STAGING_DIR"

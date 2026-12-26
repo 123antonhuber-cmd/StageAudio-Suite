@@ -1,5 +1,16 @@
 # Changelog — WaveDeck
 
+## v1.3.0 (2026-12-23)
+- **WaveDeck Linux Vollausbau (Windows-Parität)**:
+  - **UI & Mojibake-Fix**: Alle nicht-ASCII-Strings UTF-8-sicher über `u8(...)`, gestochen scharfe JUCE-Vektor-Icons statt Linux-Emoji-Glyphen, dediziertes Stereo-`VuMeterComponent` (keine Header-Überlappung mehr!).
+  - **12 Farbthemes**: 6 Studio- + 6 Neon-Glow-Designs (`WaveDeckLookAndFeel` + `ThemePalette`), live im Header umschaltbar.
+  - **Interaktive Wellenform & Multi-Cue**: Zoom (`1x–32x` per Mausrad/Slider), Zeitlineal, Übersichts-Minimap, farbige Cue-Marker, Linksklick = Seek, Rechtsklick = Cue setzen, Cue-Navigation (`+ Cue (C)`, `Vorh. Cue`, `Nächst. Cue`, `Start (G)`).
+  - **Studio-Mixer / DSP-Rack (einklappbar)**: Schaltbare Gain (`-18..+12 dB`), Moderation-Ducking (`-36..0 dB`), Stereo-Pan und 5-Band-Equalizer (`60 Hz–14 kHz` inkl. Presets *Flat / Bass / Sprache / Warm*).
+  - **3 Browser-Fenster**: 2 Audio-Dateibrowser + Playlist-Browser (`.m3u`, `.m3u8`, `.pls`) mit Schnellauswahl, Suchfilter & *Hier speichern*.
+  - **Abdockbares Touch-Dock (`TransportDockWindow`)**: Frei skalierbar, optional *Topmost*, voll konfigurierbares `Felder`-Menü mit 1-Klick-Presets (*Live Touch*, *4 Kacheln*, *Alle Felder*), Spaltenwahl (`Auto / 1 / 2 / 3 / 4 / 6`) und gleich großen Touch-Kacheln.
+  - **Tablet-Remote QR-Code-Dialog**: Integrierter ISO/IEC-18004-QR-Generator (aus StageLight wiederverwendet) + erweiterte Cue-/Steuerungs-API in `RemoteServer`.
+  - **Tastaturkürzel**: `Leertaste`, `←/→`, `C`, `G`, `F`, `X`, `D`, `M`.
+
 ## v1.2.0 (2026-12-23)
 - **Web-Remote: Ausklappbarer Bereich „☀ PAUSE / SET ENDE“**:
   - Direkt unter `PLAY` in der Tablet Web-Remote (`:18401` / `:18402`) ausklappbar (Klappzustand wird in `localStorage` gespeichert).

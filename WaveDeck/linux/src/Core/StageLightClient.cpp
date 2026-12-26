@@ -158,7 +158,7 @@ StageLightScenesResult StageLightClient::fetchScenes(const juce::String& host, i
 StageLightResult StageLightClient::activateScene(const juce::String& host, int port, const juce::String& sceneId, int fadeMs) const
 {
     if (sceneId.trim().isEmpty())
-        return { false, "Keine StageLight-Szene ausgewählt." };
+        return { false, juce::String::fromUTF8("Keine StageLight-Szene ausgew\xc3\xa4hlt.") };
 
     auto* payload = new juce::DynamicObject();
     payload->setProperty("action", "activate");

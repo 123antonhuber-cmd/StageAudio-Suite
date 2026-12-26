@@ -8,6 +8,15 @@
 namespace wavedeck
 {
 
+struct RemoteCueDto
+{
+    juce::String id;
+    juce::String name;
+    juce::String timeDisplay = "00:00.0";
+    double positionSeconds = 0.0;
+    bool isActive = false;
+};
+
 struct RemoteTrackDto
 {
     int index = 0;
@@ -51,6 +60,7 @@ struct RemoteStatusSnapshot
     double stageLightTransitionSeconds = 4.0;
     juce::String stageLightSetStartScene;
     juce::String stageLightPauseScene;
+    std::vector<RemoteCueDto> cues;
     std::vector<RemoteTrackDto> playlist;
 
     juce::String toJsonString() const;

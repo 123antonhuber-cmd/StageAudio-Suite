@@ -6,25 +6,41 @@
 namespace wavedeck
 {
 
+struct CuePoint
+{
+    juce::String id;
+    juce::String name;
+    double positionSeconds = 0.0;
+};
+
 struct TrackItem
 {
     juce::String filePath;
     juce::String title;
     juce::String artist;
+    juce::String formatLabel;
     double durationSeconds = 0.0;
     double cuePointSeconds = 0.0;
+    std::vector<CuePoint> cues;
     bool isPlaying = false;
 
     static juce::String formatTime(double seconds);
     static juce::String formatTimePrecise(double seconds);
     juce::String getDisplayTitle() const;
+    double getPrimaryCueSeconds() const noexcept;
+    const CuePoint& addCue(double positionSeconds, const juce::String& name = {});
+    bool removeCueById(const juce::String& cueId);
+    void clearCues();
 };
 
 class PlaylistModel
 {
 public:
     static bool isSupportedAudioFile(const juce::File& file);
+    static bool isSupportedPlaylistFile(const juce::File& file);
     static juce::String getAudioWildcardPattern();
+    static juce::String getPlaylistWildcardPattern();
+    static juce::String formatFileSize(int64_t bytes);
 
     void clear();
     void addTrack(const TrackItem& track);
@@ -39,11 +55,13 @@ public:
     TrackItem* getMutable(int index) noexcept;
 
     int indexOfPath(const juce::String& filePath) const;
-    int getNextIndex(int currentIndex, bool allowWrap) const;
+    int getNextIndex(int currentIndex, bool allowWrap, bool shuffle = false) const;
     int getPrevIndex(int currentIndex, bool allowWrap) const;
     double getRemainingPlaylistSeconds(int currentIndex, double currentRemainingSeconds) const;
 
+    bool loadPlaylist(const juce::File& playlistFile, bool replaceExisting);
     bool loadFromM3u(const juce::File& m3uFile, bool replaceExisting);
+    bool loadFromPls(const juce::File& plsFile, bool replaceExisting);
     bool saveToM3u(const juce::File& m3uFile) const;
 
 private:

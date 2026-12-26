@@ -1,6 +1,9 @@
 # Build & CMake Artefakte
 build/
 dist/
+bin/
+obj/
+node_modules/
 StageAudio_Releases/
 StageAudio_Releases_Linux/
 StageAudio_Releases_macOS/
@@ -13,6 +16,24 @@ cmake-build-*/
 *.pdb
 *.ilk
 *.exp
+
+# Flutter / Dart / Xcode / Gradle
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+**/flutter/ephemeral/
+**/Flutter/ephemeral/
+**/Pods/
+**/.symlinks/
+**/DerivedData/
+*.xcuserstate
+**/xcuserdata/
+.gradle/
+**/android/local.properties
+StageBook/coverage/
+StageBook/.widget_preview/
 
 # IDE & Editor
 .vs/
@@ -30,6 +51,26 @@ backups/
 *.dmp
 *.bak.json
 PROJECT_CONTEXT.md
+
+# Lokale StageBook-Daten, Test- & Band-Medien
+stagebook_db.json
+StageBook/assets/
+**/Bandhelper*/
+**/bandhelper*/
+*.wav
+*.flac
+*.mp3
+*.m4a
+*.aiff
+*.mp4
+*.mov
+*.zip
+*.tar.gz
+*.7z
+*.dmg
+*.apk
+*.ipa
+!StagePlayerPro/DemoSongs/**/*.wav
 
 # OS
 .DS_Store

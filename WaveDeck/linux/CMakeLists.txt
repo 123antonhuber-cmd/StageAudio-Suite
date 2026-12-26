@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(WaveDeck VERSION 1.2.0 LANGUAGES C CXX)
+project(WaveDeck VERSION 1.3.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -25,6 +25,8 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(JUCE)
 
 set(WAVEDECK_CORE_SOURCES
+    src/Core/ThemePalette.h
+    src/Core/QrCode.h
     src/Core/WaveDeckConfig.h
     src/Core/WaveDeckConfig.cpp
     src/Core/PlaylistModel.h
@@ -41,6 +43,18 @@ set(WAVEDECK_AUDIO_SOURCES
 )
 
 set(WAVEDECK_UI_SOURCES
+    src/UI/WaveDeckLookAndFeel.h
+    src/UI/WaveDeckLookAndFeel.cpp
+    src/UI/VuMeterComponent.h
+    src/UI/WaveformComponent.h
+    src/UI/WaveformComponent.cpp
+    src/UI/MixerPanelComponent.h
+    src/UI/MixerPanelComponent.cpp
+    src/UI/FileBrowserPane.h
+    src/UI/FileBrowserPane.cpp
+    src/UI/QrDialogComponent.h
+    src/UI/TransportDockWindow.h
+    src/UI/TransportDockWindow.cpp
     src/UI/MainComponent.h
     src/UI/MainComponent.cpp
     src/Main.cpp
@@ -140,5 +154,6 @@ target_link_libraries(WaveDeckLinuxTests PRIVATE
     juce::juce_core
     juce::juce_data_structures
     juce::juce_events
+    juce::juce_graphics
     juce::juce_recommended_config_flags
 )

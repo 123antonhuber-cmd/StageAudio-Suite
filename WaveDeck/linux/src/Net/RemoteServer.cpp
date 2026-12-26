@@ -270,6 +270,20 @@ juce::String RemoteStatusSnapshot::toJsonString() const
     obj->setProperty("stageLightTransitionSeconds", stageLightTransitionSeconds);
     obj->setProperty("stageLightSetStartScene", stageLightSetStartScene);
     obj->setProperty("stageLightPauseScene", stageLightPauseScene);
+    obj->setProperty("cueCount", static_cast<int>(cues.size()));
+
+    juce::Array<juce::var> cueArr;
+    for (const auto& c : cues)
+    {
+        auto* co = new juce::DynamicObject();
+        co->setProperty("id", c.id);
+        co->setProperty("name", c.name);
+        co->setProperty("timeDisplay", c.timeDisplay);
+        co->setProperty("positionSeconds", c.positionSeconds);
+        co->setProperty("isActive", c.isActive);
+        cueArr.add(juce::var(co));
+    }
+    obj->setProperty("cues", cueArr);
 
     juce::Array<juce::var> plArr;
     for (const auto& t : playlist)
