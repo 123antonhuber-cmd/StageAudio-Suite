@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../models/stagebook_models.dart';
 import '../../utils/rich_lyrics_parser.dart';
 import '../theme/stage_theme.dart';
+import 'empty_sheet_background.dart';
 
 /// Accessibility-first reflow lyrics viewer designed for the drummer (Fuegi / Jörg):
 /// - Seamless font zoom (16–84 pt) with automatic word-wrap and zero horizontal scrolling
@@ -22,6 +23,9 @@ class DrummerReflowViewer extends StatefulWidget {
     required this.stagePlayerPlaying,
     required this.stagePlayerPosSec,
     required this.stagePlayerDurationSec,
+    this.personalNotesFontSizePt = 16.0,
+    this.personalNotesColorScheme = PersonalNotesColorScheme.globalTheme,
+    this.emptyBackgroundMode = EmptySheetBackgroundMode.editPrompt,
     required this.onSaveSettings,
   });
 
@@ -32,6 +36,9 @@ class DrummerReflowViewer extends StatefulWidget {
   final bool stagePlayerPlaying;
   final double stagePlayerPosSec;
   final double stagePlayerDurationSec;
+  final double personalNotesFontSizePt;
+  final PersonalNotesColorScheme personalNotesColorScheme;
+  final EmptySheetBackgroundMode emptyBackgroundMode;
   final ValueChanged<UserSongSettings> onSaveSettings;
 
   @override
@@ -166,7 +173,7 @@ class _DrummerReflowViewerState extends State<DrummerReflowViewer> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                const Text(
+                Text(
                   'Text markieren und Formatierung wählen (kein HTML-Code sichtbar):',
                   style: TextStyle(fontSize: 12, color: StageColors.textMuted),
                 ),
@@ -283,7 +290,7 @@ class _DrummerReflowViewerState extends State<DrummerReflowViewer> {
           if (_showToolbar)
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 color: StageColors.bgElevated,
                 border: Border(bottom: BorderSide(color: StageColors.border)),
               ),
@@ -314,7 +321,7 @@ class _DrummerReflowViewerState extends State<DrummerReflowViewer> {
                   ),
                   Text(
                     '${_localFontSize.round()} pt',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontWeight: FontWeight.w700,
                       color: StageColors.cyan,
                     ),
@@ -346,20 +353,53 @@ class _DrummerReflowViewerState extends State<DrummerReflowViewer> {
               ),
             ),
 
-          // Optional personal stage cue banner
+          // Optional dynamic-height personal stage cue banner (never truncated!)
           if (widget.settings.personalNotes.isNotEmpty)
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-              color: palette.accent.withValues(alpha: 0.18),
-              child: Text(
-                widget.settings.personalNotes,
-                style: TextStyle(
-                  fontSize: (_localFontSize * 0.60).clamp(15.0, 38.0),
-                  fontWeight: FontWeight.w700,
-                  color: palette.accent,
-                ),
-              ),
+            Builder(
+              builder: (_) {
+                final noteColors =
+                    personalNotesPaletteFor(widget.personalNotesColorScheme);
+                return Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 7,
+                  ),
+                  decoration: BoxDecoration(
+                    color: noteColors.background,
+                    border: Border(
+                      bottom: BorderSide(color: noteColors.border),
+                    ),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(top: 1),
+                        child: Icon(
+                          Icons.sticky_note_2,
+                          size: (widget.personalNotesFontSizePt + 2)
+                              .clamp(14.0, 26.0),
+                          color: noteColors.icon,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          widget.settings.personalNotes,
+                          softWrap: true,
+                          style: TextStyle(
+                            fontSize: widget.personalNotesFontSizePt,
+                            height: 1.25,
+                            fontWeight: FontWeight.w700,
+                            color: noteColors.text,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
             ),
 
           // Full-height reflow rich text body + compact floating Aa toggle
@@ -388,37 +428,52 @@ class _DrummerReflowViewerState extends State<DrummerReflowViewer> {
                         }
                         return false;
                       },
-                      child: SingleChildScrollView(
-                        controller: _scrollController,
-                        padding: const EdgeInsets.fromLTRB(16, 14, 52, 24),
-                        child: displayText.trim().isEmpty
-                            ? Center(
-                                child: Padding(
-                                  padding: const EdgeInsets.only(top: 60),
-                                  child: Column(
-                                    children: [
-                                      Text(
-                                        'Noch kein persönlicher Songtext für "${widget.song.title}" vorhanden.',
-                                        textAlign: TextAlign.center,
-                                        style: TextStyle(
-                                          fontSize: 22,
-                                          color: palette.foreground
-                                              .withValues(alpha: 0.7),
-                                        ),
+                      child: displayText.trim().isEmpty
+                          ? LayoutBuilder(
+                              builder: (ctx, constraints) =>
+                                  ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  minHeight: constraints.maxHeight,
+                                ),
+                                child: EmptySheetBackground(
+                                  mode: widget.emptyBackgroundMode,
+                                  song: widget.song,
+                                  foregroundColor: palette.foreground,
+                                  editContent: Center(
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(24),
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            'Noch kein persönlicher Songtext für "${widget.song.title}" vorhanden.',
+                                            textAlign: TextAlign.center,
+                                            style: TextStyle(
+                                              fontSize: 22,
+                                              color: palette.foreground
+                                                  .withValues(alpha: 0.7),
+                                            ),
+                                          ),
+                                          const SizedBox(height: 16),
+                                          FilledButton.icon(
+                                            onPressed: _openTextEditor,
+                                            icon: const Icon(Icons.add),
+                                            label: const Text(
+                                              'Songtext / Notiz eintragen',
+                                            ),
+                                          ),
+                                        ],
                                       ),
-                                      const SizedBox(height: 16),
-                                      FilledButton.icon(
-                                        onPressed: _openTextEditor,
-                                        icon: const Icon(Icons.add),
-                                        label: const Text(
-                                          'Songtext / Notiz eintragen',
-                                        ),
-                                      ),
-                                    ],
+                                    ),
                                   ),
                                 ),
-                              )
-                            : SelectableText.rich(
+                              ),
+                            )
+                          : SingleChildScrollView(
+                              controller: _scrollController,
+                              padding:
+                                  const EdgeInsets.fromLTRB(16, 14, 52, 24),
+                              child: SelectableText.rich(
                                 parseRichLyricsToTextSpan(
                                   displayText,
                                   fontSize: _localFontSize,
@@ -426,7 +481,7 @@ class _DrummerReflowViewerState extends State<DrummerReflowViewer> {
                                   preserveInlineColors: _preserveInlineColors,
                                 ),
                               ),
-                      ),
+                            ),
                     ),
                   ),
                 ),

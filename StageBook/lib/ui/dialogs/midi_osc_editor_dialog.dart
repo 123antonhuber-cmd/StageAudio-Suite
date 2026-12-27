@@ -4,10 +4,11 @@ import 'package:uuid/uuid.dart';
 import '../../data/stagebook_repository.dart';
 import '../../models/stagebook_models.dart';
 import '../../network/stageplayer_client.dart';
+import '../../services/midi_output_service.dart';
 import '../theme/stage_theme.dart';
 
-/// Opens the reusable unified preset editor (MSB/LSB/PC in one command + CC + Delay,
-/// or OSC address/argument editing when [allowOscEdit] is true).
+/// Opens the reusable unified preset editor with inline editable MIDI blocks
+/// (Device + Channel + MSB / LSB / PC in standard order, CC, Delay) and OSC device targeting.
 Future<MidiPreset?> showMidiPresetEditDialog(
   BuildContext context, {
   required StageBookRepository repository,
@@ -24,30 +25,253 @@ Future<MidiPreset?> showMidiPresetEditDialog(
   );
 }
 
-/// Full editor for StagePlayer Pro OSC settings and per-user MIDI presets/steps
-/// attached to a single song.
-class MidiOscEditorDialog extends StatefulWidget {
-  const MidiOscEditorDialog({
+/// Compact visual block widget rendering a single [MidiCommandStep] with Device,
+/// Channel, and ordered MSB -> LSB -> PC (or CC / Delay) cells.
+class MidiStepBlockPill extends StatelessWidget {
+  const MidiStepBlockPill({
+    super.key,
+    required this.step,
+    this.compact = false,
+  });
+
+  final MidiCommandStep step;
+  final bool compact;
+
+  Widget _cell(String label, String value, Color accent) {
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 5 : 7,
+        vertical: compact ? 2 : 3,
+      ),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(5),
+        border: Border.all(color: accent.withValues(alpha: 0.45)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            '$label ',
+            style: TextStyle(
+              fontSize: compact ? 9.5 : 10.5,
+              color: StageColors.textMuted,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: compact ? 10.5 : 11.5,
+              fontWeight: FontWeight.w800,
+              color: accent,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (step.type == MidiStepType.delayMs) {
+      return Container(
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 6 : 8,
+          vertical: compact ? 3 : 4,
+        ),
+        decoration: BoxDecoration(
+          color: StageColors.bgElevated,
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: StageColors.border),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.hourglass_bottom, size: 12, color: StageColors.amber),
+            const SizedBox(width: 4),
+            Text(
+              '${step.delayMs} ms',
+              style: TextStyle(
+                fontSize: compact ? 10.5 : 11.5,
+                fontWeight: FontWeight.w700,
+                color: StageColors.amber,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final devLabel = step.deviceName.isNotEmpty
+        ? step.deviceName
+        : (step.deviceId.isNotEmpty ? step.deviceId : 'Kein Gerät');
+
+    final isPc = step.type == MidiStepType.programChange ||
+        step.type == MidiStepType.bankMsb ||
+        step.type == MidiStepType.bankLsb;
+
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 6 : 8,
+        vertical: compact ? 3 : 5,
+      ),
+      decoration: BoxDecoration(
+        color: StageColors.bgElevated,
+        borderRadius: BorderRadius.circular(7),
+        border: Border.all(color: StageColors.border),
+      ),
+      child: Wrap(
+        spacing: 4,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+            decoration: BoxDecoration(
+              color: StageColors.purple.withValues(alpha: 0.18),
+              borderRadius: BorderRadius.circular(4),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.cable, size: 11, color: StageColors.purple),
+                const SizedBox(width: 3),
+                Text(
+                  '$devLabel • Ch${step.channel}',
+                  style: TextStyle(
+                    fontSize: compact ? 10 : 11,
+                    fontWeight: FontWeight.w700,
+                    color: StageColors.textPrimary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (isPc) ...[
+            if (step.type == MidiStepType.bankMsb)
+              _cell('MSB', '${step.value}', StageColors.amber)
+            else if (step.type == MidiStepType.bankLsb)
+              _cell('LSB', '${step.value}', StageColors.cyan)
+            else ...[
+              _cell('MSB', step.bankMsb != null ? '${step.bankMsb}' : '–',
+                  StageColors.amber),
+              _cell('LSB', step.bankLsb != null ? '${step.bankLsb}' : '–',
+                  StageColors.cyan),
+              _cell('PC', '${step.number}', StageColors.green),
+            ],
+          ] else ...[
+            _cell('CC', '#${step.number}', StageColors.cyan),
+            _cell('Wert', '${step.value}', StageColors.pink),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Compact badge showing an OSC command with its target device.
+class OscCommandBlockPill extends StatelessWidget {
+  const OscCommandBlockPill({
+    super.key,
+    required this.deviceName,
+    required this.address,
+    required this.arg,
+  });
+
+  final String deviceName;
+  final String address;
+  final String arg;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      decoration: BoxDecoration(
+        color: StageColors.bgElevated,
+        borderRadius: BorderRadius.circular(7),
+        border: Border.all(color: StageColors.green.withValues(alpha: 0.45)),
+      ),
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(
+              color: StageColors.green.withValues(alpha: 0.18),
+              borderRadius: BorderRadius.circular(4),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.wifi_tethering, size: 11, color: StageColors.green),
+                const SizedBox(width: 4),
+                Text(
+                  deviceName.isNotEmpty ? deviceName : 'StagePlayer Pro',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                    color: StageColors.green,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Text(
+            address,
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              color: StageColors.cyan,
+            ),
+          ),
+          if (arg.isNotEmpty)
+            Text(
+              '"$arg"',
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: StageColors.textPrimary,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Reusable embedded panel for editing a song's StagePlayer OSC link & MIDI presets
+/// (used directly inside SongEditorDialog AND standalone in MidiOscEditorDialog).
+class SongMidiOscPanel extends StatefulWidget {
+  const SongMidiOscPanel({
     super.key,
     required this.repository,
     required this.song,
     required this.stagePlayerClient,
+    this.midiOutputService,
+    this.onSongChanged,
   });
 
   final StageBookRepository repository;
   final Song song;
   final StagePlayerClient stagePlayerClient;
+  final MidiOutputService? midiOutputService;
+  final VoidCallback? onSongChanged;
 
   @override
-  State<MidiOscEditorDialog> createState() => _MidiOscEditorDialogState();
+  State<SongMidiOscPanel> createState() => _SongMidiOscPanelState();
 }
 
-class _MidiOscEditorDialogState extends State<MidiOscEditorDialog> {
+class _SongMidiOscPanelState extends State<SongMidiOscPanel> {
   final _uuid = const Uuid();
   late final TextEditingController _oscNameCtrl;
   late final TextEditingController _oscIdCtrl;
   bool _showAllBandPresets = false;
   String? _oscFeedback;
+  String? _midiFeedback;
 
   @override
   void initState() {
@@ -71,6 +295,7 @@ class _MidiOscEditorDialogState extends State<MidiOscEditorDialog> {
     widget.song.stagePlayerSongId =
         (parsedId != null && parsedId > 0) ? parsedId : null;
     await widget.repository.upsertSong(widget.song);
+    widget.onSongChanged?.call();
     if (!mounted) return;
     setState(() => _oscFeedback = 'OSC-Verknüpfung gespeichert.');
   }
@@ -157,7 +382,8 @@ class _MidiOscEditorDialogState extends State<MidiOscEditorDialog> {
   Future<void> _attachFromCatalog() async {
     final repo = widget.repository;
     final presets = repo.db.midiPresets.values
-        .where((p) => p.active && !p.isOscPreset && !widget.song.midiPresetIds.contains(p.id))
+        .where((p) =>
+            p.active && !widget.song.midiPresetIds.contains(p.id))
         .toList()
       ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
 
@@ -175,9 +401,9 @@ class _MidiOscEditorDialogState extends State<MidiOscEditorDialog> {
                       p.toSummaryString().toLowerCase().contains(q))
                   .toList();
           return AlertDialog(
-            title: const Text('MIDI-Preset aus Katalog zuweisen'),
+            title: const Text('MIDI-/OSC-Preset aus Katalog zuweisen'),
             content: SizedBox(
-              width: 540,
+              width: 580,
               height: 440,
               child: Column(
                 children: [
@@ -186,19 +412,30 @@ class _MidiOscEditorDialogState extends State<MidiOscEditorDialog> {
                     autofocus: true,
                     onChanged: (_) => setDlgState(() {}),
                     decoration: const InputDecoration(
-                      hintText: 'Suche Preset-Name oder PC/CC...',
+                      hintText: 'Suche Preset-Name, Gerät, MSB/LSB/PC oder OSC...',
                       prefixIcon: Icon(Icons.search, size: 18),
                     ),
                   ),
                   const SizedBox(height: 8),
                   Expanded(
-                    child: ListView.builder(
+                    child: ListView.separated(
                       itemCount: filtered.length,
+                      separatorBuilder: (_, _) => const Divider(height: 1),
                       itemBuilder: (_, i) {
                         final p = filtered[i];
                         return ListTile(
                           dense: true,
-                          title: Text(p.name),
+                          leading: Icon(
+                            p.isOscPreset ? Icons.wifi_tethering : Icons.piano,
+                            size: 18,
+                            color: p.isOscPreset
+                                ? StageColors.green
+                                : StageColors.purple,
+                          ),
+                          title: Text(
+                            p.name,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
                           subtitle: Text(
                             p.toSummaryString(),
                             maxLines: 1,
@@ -206,7 +443,7 @@ class _MidiOscEditorDialogState extends State<MidiOscEditorDialog> {
                           ),
                           trailing: Text(
                             p.users.join(', '),
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 11,
                               color: StageColors.textMuted,
                             ),
@@ -231,6 +468,7 @@ class _MidiOscEditorDialogState extends State<MidiOscEditorDialog> {
     );
     if (picked != null) {
       await repo.attachExistingMidiPresetToSong(widget.song, picked.id);
+      widget.onSongChanged?.call();
       if (mounted) setState(() {});
     }
   }
@@ -247,7 +485,10 @@ class _MidiOscEditorDialogState extends State<MidiOscEditorDialog> {
       draft = MidiPreset.fromJson(existing.toJson());
     } else if (fm9Template) {
       final fm9Dev = repo.db.midiDevices.values.cast<MidiDevice?>().firstWhere(
-            (d) => (d?.name.toLowerCase().contains('fm9') ?? false),
+            (d) =>
+                d != null &&
+                !d.isOsc &&
+                d.name.toLowerCase().contains('fm9'),
             orElse: () => null,
           );
       final devId = fm9Dev?.id ?? 'FM9';
@@ -263,6 +504,7 @@ class _MidiOscEditorDialogState extends State<MidiOscEditorDialog> {
             deviceId: devId,
             deviceName: devName,
             channel: ch,
+            bankMsb: 0,
             bankLsb: 0,
             number: 0,
           ),
@@ -283,10 +525,25 @@ class _MidiOscEditorDialogState extends State<MidiOscEditorDialog> {
         ],
       );
     } else {
+      final defaultDev = repo.db.midiDevices.values.cast<MidiDevice?>().firstWhere(
+            (d) => d != null && !d.isOsc,
+            orElse: () => null,
+          );
       draft = MidiPreset(
         id: 'preset_${_uuid.v4()}',
         name: '${widget.song.title} (${activeUser.displayName})',
         users: [activeUser.id],
+        steps: [
+          MidiCommandStep(
+            type: MidiStepType.programChange,
+            deviceId: defaultDev?.id ?? '',
+            deviceName: defaultDev?.name ?? '',
+            channel: defaultDev?.channel ?? 1,
+            bankMsb: 0,
+            bankLsb: 0,
+            number: 0,
+          ),
+        ],
       );
     }
 
@@ -294,9 +551,11 @@ class _MidiOscEditorDialogState extends State<MidiOscEditorDialog> {
       context,
       repository: repo,
       preset: draft,
+      allowOscEdit: existing?.isOscPreset ?? false,
     );
     if (saved != null) {
       await repo.upsertMidiPresetForSong(widget.song, saved);
+      widget.onSongChanged?.call();
       if (mounted) setState(() {});
     }
   }
@@ -308,36 +567,192 @@ class _MidiOscEditorDialogState extends State<MidiOscEditorDialog> {
     final allSongPresets = widget.song.midiPresetIds
         .map((id) => repo.db.midiPresets[id])
         .whereType<MidiPreset>()
-        .where((p) => p.active && !p.isOscPreset)
+        .where((p) => p.active)
         .toList();
 
     final visiblePresets = _showAllBandPresets
         ? allSongPresets
         : allSongPresets.where((p) => p.appliesToUser(activeUser.id)).toList();
 
-    return AlertDialog(
-      title: Row(
+    final oscHostLabel =
+        '${repo.db.settings.stagePlayerHost}:${repo.db.settings.stagePlayerOscPort}';
+
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Icon(Icons.piano, color: StageColors.purple),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              'MIDI & OSC bearbeiten: "${widget.song.title}"',
-              overflow: TextOverflow.ellipsis,
+          // === SECTION 1: STAGEPLAYER PRO OSC ===
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: StageColors.bgMain,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: StageColors.border),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.wifi_tethering,
+                        size: 16, color: StageColors.green),
+                    const SizedBox(width: 6),
+                    const Text(
+                      'StagePlayer Pro OSC (/stageplayer/song)',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    const Spacer(),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: StageColors.green.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        'Gerät: StagePlayer Pro ($oscHostLabel)',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: StageColors.green,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      flex: 3,
+                      child: TextField(
+                        controller: _oscNameCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Songname / Ordnername',
+                          hintText: 'z.B. 99 Luftballons',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: _oscIdCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Song-ID (opt.)',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    FilledButton.icon(
+                      onPressed: _saveOscFields,
+                      icon: const Icon(Icons.save, size: 16),
+                      label: const Text('OSC speichern'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _pickFromStagePlayerLibrary,
+                      icon: const Icon(Icons.library_music, size: 16),
+                      label: const Text('Aus Bibliothek wählen'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _testOscSend,
+                      icon: const Icon(Icons.send, size: 16),
+                      label: const Text('OSC testen'),
+                    ),
+                  ],
+                ),
+                if (_oscFeedback != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      _oscFeedback!,
+                      style: TextStyle(fontSize: 12, color: StageColors.cyan),
+                    ),
+                  ),
+              ],
             ),
           ),
-        ],
-      ),
-      content: SizedBox(
-        width: 720,
-        height: 540,
-        child: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          const SizedBox(height: 14),
+
+          // === SECTION 2: MIDI & OSC PRESETS ===
+          Row(
             children: [
-              // === SECTION 1: STAGEPLAYER PRO OSC ===
-              Container(
-                padding: const EdgeInsets.all(12),
+              const Text(
+                'MIDI- / OSC-Presets für diesen Song',
+                style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
+              ),
+              const Spacer(),
+              FilterChip(
+                label: Text(
+                  _showAllBandPresets
+                      ? 'Alle Band-Presets (${allSongPresets.length})'
+                      : 'Nur ${activeUser.displayName}',
+                ),
+                selected: _showAllBandPresets,
+                onSelected: (v) => setState(() => _showAllBandPresets = v),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              FilledButton.tonalIcon(
+                onPressed: () => _openPresetEditor(),
+                icon: const Icon(Icons.add, size: 16),
+                label: const Text('Neues MIDI-Preset'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => _openPresetEditor(fm9Template: true),
+                icon: const Icon(Icons.bolt, size: 16),
+                label: const Text('FM9 PC+Scene Vorlage'),
+              ),
+              OutlinedButton.icon(
+                onPressed: _attachFromCatalog,
+                icon: const Icon(Icons.playlist_add, size: 16),
+                label: const Text('Aus Katalog zuweisen'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (_midiFeedback != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                _midiFeedback!,
+                style: TextStyle(fontSize: 12, color: StageColors.cyan),
+              ),
+            ),
+          if (visiblePresets.isEmpty)
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: StageColors.bgMain,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: StageColors.border),
+              ),
+              child: Text(
+                _showAllBandPresets
+                    ? 'Noch keine MIDI-/OSC-Presets an diesem Song.'
+                    : 'Keine Presets für "${activeUser.displayName}".\nLege oben ein neues Preset an oder weise eines aus dem Katalog zu.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: StageColors.textMuted),
+              ),
+            )
+          else
+            ...visiblePresets.map((preset) {
+              return Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
                   color: StageColors.bgMain,
                   borderRadius: BorderRadius.circular(8),
@@ -346,220 +761,171 @@ class _MidiOscEditorDialogState extends State<MidiOscEditorDialog> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Row(
-                      children: [
-                        Icon(Icons.link, size: 16, color: StageColors.green),
-                        SizedBox(width: 6),
-                        Text(
-                          'StagePlayer Pro OSC (/stageplayer/song)',
-                          style: TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
                     Row(
                       children: [
+                        Icon(
+                          preset.isOscPreset
+                              ? Icons.wifi_tethering
+                              : Icons.piano,
+                          size: 16,
+                          color: preset.isOscPreset
+                              ? StageColors.green
+                              : StageColors.purple,
+                        ),
+                        const SizedBox(width: 6),
                         Expanded(
-                          flex: 3,
-                          child: TextField(
-                            controller: _oscNameCtrl,
-                            decoration: const InputDecoration(
-                              labelText: 'Songname / Ordnername',
-                              hintText: 'z.B. 99 Luftballons',
+                          child: Text(
+                            preset.name,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: StageColors.cyan,
                             ),
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: TextField(
-                            controller: _oscIdCtrl,
-                            keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(
-                              labelText: 'Song-ID (opt.)',
+                        if (preset.users.isNotEmpty)
+                          Text(
+                            preset.users.join(', '),
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: StageColors.textMuted,
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: [
-                        FilledButton.icon(
-                          onPressed: _saveOscFields,
-                          icon: const Icon(Icons.save, size: 16),
-                          label: const Text('OSC speichern'),
-                        ),
-                        OutlinedButton.icon(
-                          onPressed: _pickFromStagePlayerLibrary,
-                          icon: const Icon(Icons.library_music, size: 16),
-                          label: const Text('Aus Bibliothek wählen'),
-                        ),
-                        OutlinedButton.icon(
-                          onPressed: _testOscSend,
-                          icon: const Icon(Icons.send, size: 16),
-                          label: const Text('OSC testen'),
-                        ),
-                      ],
-                    ),
-                    if (_oscFeedback != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: Text(
-                          _oscFeedback!,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: StageColors.cyan,
+                        if (!preset.isOscPreset &&
+                            widget.midiOutputService != null)
+                          IconButton(
+                            tooltip: 'MIDI-Befehle jetzt senden (Test)',
+                            icon: Icon(
+                              Icons.send_rounded,
+                              size: 17,
+                              color: StageColors.green,
+                            ),
+                            onPressed: () async {
+                              final report = await widget.midiOutputService!
+                                  .sendPreset(preset, repo.db.midiDevices);
+                              if (mounted) {
+                                setState(
+                                  () => _midiFeedback =
+                                      '${preset.name}: ${report.toUserMessage()}',
+                                );
+                              }
+                            },
                           ),
+                        IconButton(
+                          tooltip: 'Preset bearbeiten',
+                          icon: const Icon(Icons.edit_outlined, size: 18),
+                          onPressed: () =>
+                              _openPresetEditor(existing: preset),
                         ),
+                        IconButton(
+                          tooltip: 'Preset vom Song entfernen',
+                          icon: Icon(
+                            Icons.delete_outline,
+                            size: 18,
+                            color: StageColors.red,
+                          ),
+                          onPressed: () async {
+                            final ok = await showDialog<bool>(
+                              context: context,
+                              builder: (ctx) => AlertDialog(
+                                title: const Text('Preset vom Song entfernen?'),
+                                content: Text(
+                                  '"${preset.name}" wird von "${widget.song.title}" gelöst (bleibt im Katalog erhalten).',
+                                ),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () => Navigator.pop(ctx, false),
+                                    child: const Text('Abbrechen'),
+                                  ),
+                                  FilledButton(
+                                    onPressed: () => Navigator.pop(ctx, true),
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: StageColors.red,
+                                    ),
+                                    child: const Text('Entfernen'),
+                                  ),
+                                ],
+                              ),
+                            );
+                            if (ok == true) {
+                              await repo.removeMidiPresetFromSong(
+                                widget.song,
+                                preset.id,
+                              );
+                              widget.onSongChanged?.call();
+                              if (mounted) setState(() {});
+                            }
+                          },
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    if (preset.isOscPreset)
+                      OscCommandBlockPill(
+                        deviceName: preset.deviceName,
+                        address: preset.oscAddress,
+                        arg: preset.oscArg,
+                      )
+                    else if (preset.steps.isEmpty)
+                      Text(
+                        'Keine MIDI-Befehle definiert.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: StageColors.textMuted,
+                        ),
+                      )
+                    else
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: preset.steps
+                            .map((s) => MidiStepBlockPill(step: s))
+                            .toList(),
                       ),
                   ],
                 ),
-              ),
-              const SizedBox(height: 16),
+              );
+            }),
+        ],
+      ),
+    );
+  }
+}
 
-              // === SECTION 2: MIDI PRESETS ===
-              Row(
-                children: [
-                  const Text(
-                    'MIDI-Presets für diesen Song',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-                  ),
-                  const Spacer(),
-                  FilterChip(
-                    label: Text(
-                      _showAllBandPresets
-                          ? 'Alle Band-Presets (${allSongPresets.length})'
-                          : 'Nur ${activeUser.displayName}',
-                    ),
-                    selected: _showAllBandPresets,
-                    onSelected: (v) => setState(() => _showAllBandPresets = v),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: [
-                  FilledButton.tonalIcon(
-                    onPressed: () => _openPresetEditor(),
-                    icon: const Icon(Icons.add, size: 16),
-                    label: const Text('Neues MIDI-Preset'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () => _openPresetEditor(fm9Template: true),
-                    icon: const Icon(Icons.bolt, size: 16),
-                    label: const Text('FM9 Preset + Scene Vorlage'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: _attachFromCatalog,
-                    icon: const Icon(Icons.playlist_add, size: 16),
-                    label: const Text('Aus Katalog zuweisen'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              if (visiblePresets.isEmpty)
-                Container(
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    color: StageColors.bgMain,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: StageColors.border),
-                  ),
-                  child: Text(
-                    _showAllBandPresets
-                        ? 'Noch keine MIDI-Presets an diesem Song.'
-                        : 'Keine MIDI-Presets für "${activeUser.displayName}".\nLege oben ein neues Preset an oder weise eines aus dem Katalog zu.',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: StageColors.textMuted),
-                  ),
-                )
-              else
-                ...visiblePresets.map((preset) {
-                  return Container(
-                    margin: const EdgeInsets.only(bottom: 8),
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: StageColors.bgMain,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: StageColors.border),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                preset.name,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  color: StageColors.cyan,
-                                ),
-                              ),
-                            ),
-                            if (preset.users.isNotEmpty)
-                              Text(
-                                preset.users.join(', '),
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  color: StageColors.textMuted,
-                                ),
-                              ),
-                            IconButton(
-                              tooltip: 'Preset bearbeiten',
-                              icon: const Icon(Icons.edit_outlined, size: 18),
-                              onPressed: () =>
-                                  _openPresetEditor(existing: preset),
-                            ),
-                            IconButton(
-                              tooltip: 'Preset vom Song entfernen',
-                              icon: const Icon(
-                                Icons.delete_outline,
-                                size: 18,
-                                color: StageColors.red,
-                              ),
-                              onPressed: () async {
-                                await repo.removeMidiPresetFromSong(
-                                  widget.song,
-                                  preset.id,
-                                );
-                                if (mounted) setState(() {});
-                              },
-                            ),
-                          ],
-                        ),
-                        if (preset.steps.isEmpty)
-                          const Text(
-                            'Keine MIDI-Befehle definiert.',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: StageColors.textMuted,
-                            ),
-                          )
-                        else
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 4,
-                            children: preset.steps
-                                .map((s) => Chip(
-                                      visualDensity: VisualDensity.compact,
-                                      label: Text(
-                                        s.toReadableString(),
-                                        style: const TextStyle(fontSize: 11),
-                                      ),
-                                    ))
-                                .toList(),
-                          ),
-                      ],
-                    ),
-                  );
-                }),
-            ],
+/// Standalone dialog wrapper around [SongMidiOscPanel].
+class MidiOscEditorDialog extends StatelessWidget {
+  const MidiOscEditorDialog({
+    super.key,
+    required this.repository,
+    required this.song,
+    required this.stagePlayerClient,
+  });
+
+  final StageBookRepository repository;
+  final Song song;
+  final StagePlayerClient stagePlayerClient;
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Row(
+        children: [
+          Icon(Icons.piano, color: StageColors.purple),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'MIDI & OSC bearbeiten: "${song.title}"',
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
+        ],
+      ),
+      content: SizedBox(
+        width: 740,
+        height: 540,
+        child: SongMidiOscPanel(
+          repository: repository,
+          song: song,
+          stagePlayerClient: stagePlayerClient,
         ),
       ),
       actions: [
@@ -569,6 +935,88 @@ class _MidiOscEditorDialogState extends State<MidiOscEditorDialog> {
         ),
       ],
     );
+  }
+}
+
+/// Mutable inline-editable model for one MIDI command block inside [_MidiPresetEditDialog].
+class _EditableStepBlock {
+  _EditableStepBlock({
+    required this.keyId,
+    required this.type,
+    required this.deviceId,
+    required this.deviceName,
+    required int channel,
+    int? bankMsb,
+    int? bankLsb,
+    required int number,
+    required int value,
+    required int delayMs,
+  })  : chCtrl = TextEditingController(text: channel.toString()),
+        msbCtrl = TextEditingController(text: bankMsb?.toString() ?? ''),
+        lsbCtrl = TextEditingController(text: bankLsb?.toString() ?? ''),
+        numCtrl = TextEditingController(text: number.toString()),
+        valCtrl = TextEditingController(text: value.toString()),
+        delayCtrl = TextEditingController(text: delayMs.toString());
+
+  factory _EditableStepBlock.fromStep(String keyId, MidiCommandStep s) {
+    final normalizedType = (s.type == MidiStepType.bankMsb ||
+            s.type == MidiStepType.bankLsb)
+        ? MidiStepType.programChange
+        : s.type;
+    return _EditableStepBlock(
+      keyId: keyId,
+      type: normalizedType,
+      deviceId: s.deviceId,
+      deviceName: s.deviceName,
+      channel: s.channel,
+      bankMsb: s.type == MidiStepType.bankMsb ? s.value : s.bankMsb,
+      bankLsb: s.type == MidiStepType.bankLsb ? s.value : s.bankLsb,
+      number: s.number,
+      value: s.value,
+      delayMs: s.delayMs > 0 ? s.delayMs : 40,
+    );
+  }
+
+  final String keyId;
+  MidiStepType type;
+  String deviceId;
+  String deviceName;
+  final TextEditingController chCtrl;
+  final TextEditingController msbCtrl;
+  final TextEditingController lsbCtrl;
+  final TextEditingController numCtrl;
+  final TextEditingController valCtrl;
+  final TextEditingController delayCtrl;
+
+  MidiCommandStep toStep(Map<String, MidiDevice> devicesById) {
+    final dev = devicesById[deviceId];
+    final resolvedName = dev?.name ?? deviceName;
+    int? parseOpt(String raw) {
+      final t = raw.trim();
+      if (t.isEmpty) return null;
+      return (int.tryParse(t) ?? 0).clamp(0, 127);
+    }
+
+    return MidiCommandStep(
+      type: type,
+      deviceId: deviceId,
+      deviceName: resolvedName,
+      channel: (int.tryParse(chCtrl.text.trim()) ?? 1).clamp(1, 16),
+      bankMsb: type == MidiStepType.programChange ? parseOpt(msbCtrl.text) : null,
+      bankLsb: type == MidiStepType.programChange ? parseOpt(lsbCtrl.text) : null,
+      number: (int.tryParse(numCtrl.text.trim()) ?? 0).clamp(0, 127),
+      value: (int.tryParse(valCtrl.text.trim()) ?? 0).clamp(0, 127),
+      delayMs: (int.tryParse(delayCtrl.text.trim()) ?? 40).clamp(0, 5000),
+    );
+  }
+
+  void dispose() {
+    chCtrl.dispose();
+    msbCtrl.dispose();
+    lsbCtrl.dispose();
+    numCtrl.dispose();
+    valCtrl.dispose();
+    delayCtrl.dispose();
   }
 }
 
@@ -592,8 +1040,10 @@ class _MidiPresetEditDialogState extends State<_MidiPresetEditDialog> {
   late final TextEditingController _nameCtrl;
   late final TextEditingController _oscAddrCtrl;
   late final TextEditingController _oscArgCtrl;
+  late String _oscDeviceId;
+  late String _oscDeviceName;
   late List<String> _users;
-  late List<MidiCommandStep> _steps;
+  late List<_EditableStepBlock> _blocks;
 
   @override
   void initState() {
@@ -602,7 +1052,24 @@ class _MidiPresetEditDialogState extends State<_MidiPresetEditDialog> {
     _oscAddrCtrl = TextEditingController(text: widget.preset.oscAddress);
     _oscArgCtrl = TextEditingController(text: widget.preset.oscArg);
     _users = List<String>.from(widget.preset.users);
-    _steps = List<MidiCommandStep>.from(widget.preset.steps);
+
+    final oscDevices = widget.repository.db.midiDevices.values
+        .where((d) => d.isOsc)
+        .toList();
+    if (widget.preset.deviceId.isNotEmpty) {
+      _oscDeviceId = widget.preset.deviceId;
+      _oscDeviceName = widget.preset.deviceName;
+    } else if (oscDevices.isNotEmpty) {
+      _oscDeviceId = oscDevices.first.id;
+      _oscDeviceName = oscDevices.first.name;
+    } else {
+      _oscDeviceId = '';
+      _oscDeviceName = 'StagePlayer Pro';
+    }
+
+    _blocks = widget.preset.steps
+        .map((s) => _EditableStepBlock.fromStep(_uuid.v4(), s))
+        .toList();
   }
 
   @override
@@ -610,34 +1077,68 @@ class _MidiPresetEditDialogState extends State<_MidiPresetEditDialog> {
     _nameCtrl.dispose();
     _oscAddrCtrl.dispose();
     _oscArgCtrl.dispose();
+    for (final b in _blocks) {
+      b.dispose();
+    }
     super.dispose();
   }
 
-  Future<void> _addNewDevice() async {
+  Future<MidiDevice?> _quickCreateDevice({required DeviceProtocol protocol}) async {
     final nameCtrl = TextEditingController();
     final chCtrl = TextEditingController(text: '1');
+    final hostCtrl =
+        TextEditingController(text: widget.repository.db.settings.stagePlayerHost);
+    final portCtrl = TextEditingController(text: '9000');
+
     final created = await showDialog<MidiDevice>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Neues MIDI-Gerät'),
+        title: Text(
+          protocol == DeviceProtocol.osc
+              ? 'Neues OSC-Gerät'
+              : 'Neues MIDI-Gerät',
+        ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
               controller: nameCtrl,
               autofocus: true,
-              decoration: const InputDecoration(
-                labelText: 'Gerätename (z.B. FM9, Nord, TD-12)',
+              decoration: InputDecoration(
+                labelText: protocol == DeviceProtocol.osc
+                    ? 'Gerätename (z.B. StagePlayer Pro, WING)'
+                    : 'Gerätename (z.B. FM9, Nord, TD-12)',
               ),
             ),
             const SizedBox(height: 10),
-            TextField(
-              controller: chCtrl,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'Standard MIDI-Kanal (1–16)',
+            if (protocol == DeviceProtocol.midi)
+              TextField(
+                controller: chCtrl,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Standard MIDI-Kanal (1–16)',
+                ),
+              )
+            else
+              Row(
+                children: [
+                  Expanded(
+                    flex: 2,
+                    child: TextField(
+                      controller: hostCtrl,
+                      decoration: const InputDecoration(labelText: 'Host / IP'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      controller: portCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(labelText: 'UDP-Port'),
+                    ),
+                  ),
+                ],
               ),
-            ),
           ],
         ),
         actions: [
@@ -649,13 +1150,16 @@ class _MidiPresetEditDialogState extends State<_MidiPresetEditDialog> {
             onPressed: () {
               final n = nameCtrl.text.trim();
               if (n.isEmpty) return;
-              final ch = (int.tryParse(chCtrl.text.trim()) ?? 1).clamp(1, 16);
               Navigator.pop(
                 ctx,
                 MidiDevice(
                   id: 'dev_${_uuid.v4().substring(0, 8)}',
                   name: n,
-                  channel: ch,
+                  protocol: protocol,
+                  channel: (int.tryParse(chCtrl.text.trim()) ?? 1).clamp(1, 16),
+                  host: protocol == DeviceProtocol.osc ? hostCtrl.text.trim() : '',
+                  port: (int.tryParse(portCtrl.text.trim()) ?? 9000)
+                      .clamp(1, 65535),
                   users: [widget.repository.activeUser.id],
                 ),
               );
@@ -669,412 +1173,597 @@ class _MidiPresetEditDialogState extends State<_MidiPresetEditDialog> {
       await widget.repository.upsertMidiDevice(created);
       if (mounted) setState(() {});
     }
+    return created;
   }
 
-  Future<void> _editStep({MidiCommandStep? existing, int? index}) async {
-    final devices = widget.repository.db.midiDevices.values.toList()
+  void _addBlock(MidiStepType type) {
+    final midiDevs = widget.repository.db.midiDevices.values
+        .where((d) => !d.isOsc)
+        .toList()
       ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    // Inherit last step's device/channel for fast consecutive block entry
+    final prevNonDelay = _blocks.reversed
+        .cast<_EditableStepBlock?>()
+        .firstWhere((b) => b != null && b.type != MidiStepType.delayMs,
+            orElse: () => null);
+    final devId = prevNonDelay?.deviceId.isNotEmpty == true
+        ? prevNonDelay!.deviceId
+        : (midiDevs.isNotEmpty ? midiDevs.first.id : '');
+    final devName = prevNonDelay?.deviceName.isNotEmpty == true
+        ? prevNonDelay!.deviceName
+        : (midiDevs.isNotEmpty ? midiDevs.first.name : '');
+    final ch = prevNonDelay != null
+        ? (int.tryParse(prevNonDelay.chCtrl.text) ?? 1)
+        : (midiDevs.isNotEmpty ? midiDevs.first.channel : 1);
 
-    var stepType = existing?.type == MidiStepType.bankMsb ||
-            existing?.type == MidiStepType.bankLsb
-        ? MidiStepType.programChange
-        : (existing?.type ?? MidiStepType.programChange);
-    var selectedDevId = existing?.deviceId.isNotEmpty == true
-        ? existing!.deviceId
-        : (devices.isNotEmpty ? devices.first.id : '');
-    final chCtrl = TextEditingController(
-      text: (existing?.channel ??
-              (devices.isNotEmpty ? devices.first.channel : 1))
-          .toString(),
-    );
-    final msbCtrl = TextEditingController(
-      text: existing?.bankMsb?.toString() ??
-          (existing?.type == MidiStepType.bankMsb
-              ? existing!.value.toString()
-              : ''),
-    );
-    final lsbCtrl = TextEditingController(
-      text: existing?.bankLsb?.toString() ??
-          (existing?.type == MidiStepType.bankLsb
-              ? existing!.value.toString()
-              : ''),
-    );
-    final numCtrl = TextEditingController(
-      text: (existing?.number ?? 0).toString(),
-    );
-    final valCtrl = TextEditingController(
-      text: (existing?.value ?? 0).toString(),
-    );
-    final delayCtrl = TextEditingController(
-      text: (existing?.delayMs ?? 40).toString(),
-    );
+    setState(() {
+      _blocks.add(_EditableStepBlock(
+        keyId: _uuid.v4(),
+        type: type,
+        deviceId: devId,
+        deviceName: devName,
+        channel: ch,
+        bankMsb: type == MidiStepType.programChange ? 0 : null,
+        bankLsb: type == MidiStepType.programChange ? 0 : null,
+        number: type == MidiStepType.controlChange ? 20 : 0,
+        value: 0,
+        delayMs: 40,
+      ));
+    });
+  }
 
-    final result = await showDialog<MidiCommandStep>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlgState) {
-          final isDelay = stepType == MidiStepType.delayMs;
-          final isPc = stepType == MidiStepType.programChange;
-          return AlertDialog(
-            title: Text(
-              existing == null
-                  ? 'MIDI-Befehl hinzufügen'
-                  : 'MIDI-Befehl bearbeiten',
+  Widget _buildBlockCard(
+    int index,
+    _EditableStepBlock block,
+    List<MidiDevice> midiDevices,
+  ) {
+    final isDelay = block.type == MidiStepType.delayMs;
+    final isPc = block.type == MidiStepType.programChange;
+
+    // Ensure current device appears in dropdown even if imported as custom ID
+    final dropdownItems = <DropdownMenuItem<String>>[
+      ...midiDevices.map((d) => DropdownMenuItem(
+            value: d.id,
+            child: Text(
+              '${d.name} (Ch ${d.channel})',
+              overflow: TextOverflow.ellipsis,
             ),
-            content: SizedBox(
-              width: 460,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  DropdownButtonFormField<MidiStepType>(
-                    initialValue: stepType,
-                    decoration: const InputDecoration(labelText: 'Befehlstyp'),
+          )),
+    ];
+    final hasMatchingDev = midiDevices.any((d) => d.id == block.deviceId);
+    if (!hasMatchingDev && block.deviceId.isNotEmpty) {
+      dropdownItems.insert(
+        0,
+        DropdownMenuItem(
+          value: block.deviceId,
+          child: Text(
+            block.deviceName.isNotEmpty ? block.deviceName : block.deviceId,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      );
+    }
+
+    final badgeColor = isDelay
+        ? StageColors.amber
+        : (isPc ? StageColors.green : StageColors.cyan);
+    final badgeLabel = isDelay
+        ? 'PAUSE'
+        : (isPc ? 'PC-BLOCK (MSB → LSB → PC)' : 'CONTROL CHANGE (CC)');
+
+    return Container(
+      key: ValueKey(block.keyId),
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: StageColors.bgMain,
+        borderRadius: BorderRadius.circular(9),
+        border: Border.all(color: badgeColor.withValues(alpha: 0.5)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Block header: ordinal + type badge + move/delete
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: badgeColor.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  '${index + 1}. $badgeLabel',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    color: badgeColor,
+                  ),
+                ),
+              ),
+              const Spacer(),
+              SizedBox(
+                width: 155,
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<MidiStepType>(
+                    value: block.type,
+                    isDense: true,
+                    isExpanded: true,
+                    dropdownColor: StageColors.bgElevated,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: StageColors.textPrimary,
+                    ),
                     items: const [
                       DropdownMenuItem(
                         value: MidiStepType.programChange,
-                        child: Text('Program Change (MSB / LSB / PC)'),
+                        child: Text('PC (MSB/LSB/PC)'),
                       ),
                       DropdownMenuItem(
                         value: MidiStepType.controlChange,
-                        child: Text('Control Change (CC / Scene)'),
+                        child: Text('CC (Control Change)'),
                       ),
                       DropdownMenuItem(
                         value: MidiStepType.delayMs,
-                        child: Text('Pause / Delay (ms)'),
+                        child: Text('Pause (ms)'),
                       ),
                     ],
                     onChanged: (v) {
-                      if (v != null) setDlgState(() => stepType = v);
+                      if (v != null) setState(() => block.type = v);
                     },
                   ),
-                  const SizedBox(height: 10),
-                  if (isDelay)
-                    TextField(
-                      controller: delayCtrl,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: 'Wartezeit in Millisekunden (z.B. 40)',
-                      ),
-                    )
-                  else ...[
-                    Row(
-                      children: [
-                        Expanded(
-                          child: DropdownButtonFormField<String>(
-                            initialValue:
-                                devices.any((d) => d.id == selectedDevId)
-                                    ? selectedDevId
-                                    : null,
-                            isExpanded: true,
-                            decoration:
-                                const InputDecoration(labelText: 'Gerät'),
-                            items: devices
-                                .map((d) => DropdownMenuItem(
-                                      value: d.id,
-                                      child:
-                                          Text('${d.name} (Ch ${d.channel})'),
-                                    ))
-                                .toList(),
-                            onChanged: (v) {
-                              if (v == null) return;
-                              final dev =
-                                  devices.firstWhere((d) => d.id == v);
-                              setDlgState(() {
-                                selectedDevId = v;
-                                chCtrl.text = dev.channel.toString();
-                              });
-                            },
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        IconButton(
-                          tooltip: 'Neues MIDI-Gerät anlegen',
-                          icon: const Icon(Icons.add_circle_outline),
-                          onPressed: () async {
-                            await _addNewDevice();
-                            if (ctx.mounted) Navigator.pop(ctx);
-                          },
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    if (isPc) ...[
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextField(
-                              controller: chCtrl,
-                              keyboardType: TextInputType.number,
-                              decoration: const InputDecoration(
-                                labelText: 'Kanal (1–16)',
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: TextField(
-                              controller: msbCtrl,
-                              keyboardType: TextInputType.number,
-                              decoration: const InputDecoration(
-                                labelText: 'MSB (opt.)',
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: TextField(
-                              controller: lsbCtrl,
-                              keyboardType: TextInputType.number,
-                              decoration: const InputDecoration(
-                                labelText: 'LSB (opt.)',
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: TextField(
-                              controller: numCtrl,
-                              keyboardType: TextInputType.number,
-                              decoration: const InputDecoration(
-                                labelText: 'PC (0–127)',
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ] else ...[
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextField(
-                              controller: chCtrl,
-                              keyboardType: TextInputType.number,
-                              decoration: const InputDecoration(
-                                labelText: 'Kanal (1–16)',
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: TextField(
-                              controller: numCtrl,
-                              keyboardType: TextInputType.number,
-                              decoration: const InputDecoration(
-                                labelText: 'CC-Nr.',
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: TextField(
-                              controller: valCtrl,
-                              keyboardType: TextInputType.number,
-                              decoration: const InputDecoration(
-                                labelText: 'Wert (0–127)',
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ],
-                ],
+                ),
               ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('Abbrechen'),
+              IconButton(
+                tooltip: 'Nach oben',
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.arrow_upward, size: 16),
+                onPressed: index > 0
+                    ? () => setState(() {
+                          final item = _blocks.removeAt(index);
+                          _blocks.insert(index - 1, item);
+                        })
+                    : null,
               ),
-              FilledButton(
+              IconButton(
+                tooltip: 'Nach unten',
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.arrow_downward, size: 16),
+                onPressed: index < _blocks.length - 1
+                    ? () => setState(() {
+                          final item = _blocks.removeAt(index);
+                          _blocks.insert(index + 1, item);
+                        })
+                    : null,
+              ),
+              IconButton(
+                tooltip: 'Block entfernen',
+                visualDensity: VisualDensity.compact,
+                icon: Icon(Icons.delete_outline,
+                    size: 17, color: StageColors.red),
                 onPressed: () {
-                  final dev = devices.cast<MidiDevice?>().firstWhere(
-                        (d) => d?.id == selectedDevId,
-                        orElse: () => null,
-                      );
-                  int? parseOptBank(String raw) {
-                    final t = raw.trim();
-                    if (t.isEmpty) return null;
-                    return (int.tryParse(t) ?? 0).clamp(0, 127);
-                  }
-
-                  Navigator.pop(
-                    ctx,
-                    MidiCommandStep(
-                      type: stepType,
-                      deviceId: dev?.id ?? selectedDevId,
-                      deviceName: dev?.name ?? selectedDevId,
-                      channel:
-                          (int.tryParse(chCtrl.text.trim()) ?? 1).clamp(1, 16),
-                      bankMsb: isPc ? parseOptBank(msbCtrl.text) : null,
-                      bankLsb: isPc ? parseOptBank(lsbCtrl.text) : null,
-                      number:
-                          (int.tryParse(numCtrl.text.trim()) ?? 0).clamp(0, 127),
-                      value:
-                          (int.tryParse(valCtrl.text.trim()) ?? 0).clamp(0, 127),
-                      delayMs: (int.tryParse(delayCtrl.text.trim()) ?? 40)
-                          .clamp(0, 2000),
-                    ),
-                  );
+                  setState(() {
+                    final removed = _blocks.removeAt(index);
+                    removed.dispose();
+                  });
                 },
-                child: const Text('Übernehmen'),
               ),
             ],
-          );
-        },
+          ),
+          const SizedBox(height: 8),
+
+          if (isDelay)
+            Row(
+              children: [
+                SizedBox(
+                  width: 180,
+                  child: TextField(
+                    controller: block.delayCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Wartezeit (ms)',
+                      hintText: '40',
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Kurze Pause vor nachfolgenden CC-/Scene-Befehlen (empfohlen: 40 ms).',
+                    style:
+                        TextStyle(fontSize: 11.5, color: StageColors.textMuted),
+                  ),
+                ),
+              ],
+            )
+          else ...[
+            // Row 1: Device (editable!) + Channel
+            Row(
+              children: [
+                Expanded(
+                  flex: 3,
+                  child: DropdownButtonFormField<String>(
+                    initialValue: block.deviceId.isNotEmpty ? block.deviceId : null,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Zielgerät (MIDI)',
+                      prefixIcon: Icon(Icons.cable, size: 16),
+                    ),
+                    items: dropdownItems,
+                    onChanged: (v) {
+                      if (v == null) return;
+                      final dev = midiDevices.cast<MidiDevice?>().firstWhere(
+                            (d) => d?.id == v,
+                            orElse: () => null,
+                          );
+                      setState(() {
+                        block.deviceId = v;
+                        if (dev != null) {
+                          block.deviceName = dev.name;
+                          block.chCtrl.text = dev.channel.toString();
+                        }
+                      });
+                    },
+                  ),
+                ),
+                const SizedBox(width: 4),
+                IconButton(
+                  tooltip: 'Neues MIDI-Gerät anlegen',
+                  icon: const Icon(Icons.add_circle_outline, size: 20),
+                  onPressed: () async {
+                    final dev =
+                        await _quickCreateDevice(protocol: DeviceProtocol.midi);
+                    if (dev != null && mounted) {
+                      setState(() {
+                        block.deviceId = dev.id;
+                        block.deviceName = dev.name;
+                        block.chCtrl.text = dev.channel.toString();
+                      });
+                    }
+                  },
+                ),
+                const SizedBox(width: 6),
+                SizedBox(
+                  width: 96,
+                  child: TextField(
+                    controller: block.chCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'Kanal (1–16)'),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+
+            // Row 2: Structured command block values in typical order!
+            if (isPc)
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: StageColors.bgElevated,
+                  borderRadius: BorderRadius.circular(7),
+                  border: Border.all(color: StageColors.border),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: block.msbCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: '1. MSB (CC 0)',
+                          hintText: 'opt.',
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: Icon(Icons.arrow_forward,
+                          size: 16, color: StageColors.textMuted),
+                    ),
+                    Expanded(
+                      child: TextField(
+                        controller: block.lsbCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: '2. LSB (CC 32)',
+                          hintText: 'opt.',
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: Icon(Icons.arrow_forward,
+                          size: 16, color: StageColors.textMuted),
+                    ),
+                    Expanded(
+                      child: TextField(
+                        controller: block.numCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: '3. PC (0–127)',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            else
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: StageColors.bgElevated,
+                  borderRadius: BorderRadius.circular(7),
+                  border: Border.all(color: StageColors.border),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: block.numCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'CC-Nummer (0–127)',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        controller: block.valCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'CC-Wert (0–127)',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ],
       ),
     );
-
-    if (result != null) {
-      setState(() {
-        if (index != null) {
-          _steps[index] = result;
-        } else {
-          _steps.add(result);
-        }
-      });
-    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final allUsers = widget.repository.db.users;
+    final repo = widget.repository;
+    final allUsers = repo.db.users;
+    final midiDevices = repo.db.midiDevices.values
+        .where((d) => !d.isOsc)
+        .toList()
+      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    final oscDevices = repo.db.midiDevices.values
+        .where((d) => d.isOsc)
+        .toList()
+      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+
     final showOscSection =
         widget.allowOscEdit || widget.preset.oscAddress.isNotEmpty;
 
+    final oscDropdownItems = <DropdownMenuItem<String>>[
+      ...oscDevices.map((d) => DropdownMenuItem(
+            value: d.id,
+            child: Text(
+              '${d.name} (${d.host.isNotEmpty ? '${d.host}:${d.port}' : ':${d.port}'})',
+              overflow: TextOverflow.ellipsis,
+            ),
+          )),
+    ];
+    if (_oscDeviceId.isNotEmpty &&
+        !oscDevices.any((d) => d.id == _oscDeviceId)) {
+      oscDropdownItems.insert(
+        0,
+        DropdownMenuItem(
+          value: _oscDeviceId,
+          child: Text(_oscDeviceName.isNotEmpty ? _oscDeviceName : _oscDeviceId),
+        ),
+      );
+    }
+
+    final size = MediaQuery.sizeOf(context);
     return AlertDialog(
-      title: Text(
-        showOscSection ? 'MIDI-/OSC-Preset bearbeiten' : 'MIDI-Preset bearbeiten',
+      title: Row(
+        children: [
+          Icon(
+            showOscSection ? Icons.wifi_tethering : Icons.piano,
+            color: showOscSection ? StageColors.green : StageColors.purple,
+          ),
+          const SizedBox(width: 8),
+          Text(
+            showOscSection
+                ? 'MIDI- / OSC-Preset bearbeiten'
+                : 'MIDI-Preset bearbeiten',
+          ),
+        ],
       ),
       content: SizedBox(
-        width: 600,
-        height: 500,
+        width: (size.width * 0.88).clamp(360.0, 740.0),
+        height: (size.height * 0.78).clamp(420.0, 620.0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             TextField(
               controller: _nameCtrl,
-              decoration: const InputDecoration(labelText: 'Preset-Name'),
+              decoration: const InputDecoration(labelText: 'Preset-Name *'),
             ),
             const SizedBox(height: 10),
-            const Text(
-              'Sichtbar / aktiv für:',
-              style: TextStyle(fontSize: 12, color: StageColors.textMuted),
-            ),
-            const SizedBox(height: 4),
-            Wrap(
-              spacing: 6,
-              children: allUsers.map((u) {
-                final sel =
-                    _users.any((x) => x.toLowerCase() == u.id.toLowerCase());
-                return FilterChip(
-                  label: Text(u.displayName),
-                  selected: sel,
-                  onSelected: (checked) => setState(() {
-                    _users
-                        .removeWhere((x) => x.toLowerCase() == u.id.toLowerCase());
-                    if (checked) _users.add(u.id);
-                  }),
-                );
-              }).toList(),
-            ),
-            if (showOscSection) ...[
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _oscAddrCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'OSC-Adresse (opt.)',
-                        hintText: '/stageplayer/song',
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: TextField(
-                      controller: _oscArgCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'OSC-Argument',
-                        hintText: 'Songname',
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-            const SizedBox(height: 12),
             Row(
               children: [
                 Text(
-                  'Befehlssequenz (${_steps.length})',
-                  style: const TextStyle(fontWeight: FontWeight.w700),
+                  'Aktiv für:',
+                  style: TextStyle(fontSize: 12, color: StageColors.textMuted),
                 ),
-                const Spacer(),
-                TextButton.icon(
-                  onPressed: () => _editStep(),
-                  icon: const Icon(Icons.add, size: 16),
-                  label: const Text('Befehl hinzufügen'),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: allUsers.map((u) {
+                      final sel = _users
+                          .any((x) => x.toLowerCase() == u.id.toLowerCase());
+                      return FilterChip(
+                        visualDensity: VisualDensity.compact,
+                        label: Text(u.displayName),
+                        selected: sel,
+                        onSelected: (checked) => setState(() {
+                          _users.removeWhere(
+                              (x) => x.toLowerCase() == u.id.toLowerCase());
+                          if (checked) _users.add(u.id);
+                        }),
+                      );
+                    }).toList(),
+                  ),
                 ),
               ],
             ),
+            if (showOscSection) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: StageColors.bgMain,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                      color: StageColors.green.withValues(alpha: 0.5)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(Icons.wifi_tethering,
+                            size: 15, color: StageColors.green),
+                        const SizedBox(width: 6),
+                        Text(
+                          'OSC-Befehl & Zielgerät',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                            color: StageColors.green,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: DropdownButtonFormField<String>(
+                            initialValue: _oscDeviceId.isNotEmpty
+                                ? _oscDeviceId
+                                : null,
+                            isExpanded: true,
+                            decoration: const InputDecoration(
+                              labelText: 'OSC-Zielgerät',
+                              prefixIcon: Icon(Icons.router_outlined, size: 16),
+                            ),
+                            items: oscDropdownItems,
+                            onChanged: (v) {
+                              if (v == null) return;
+                              final dev = oscDevices
+                                  .cast<MidiDevice?>()
+                                  .firstWhere((d) => d?.id == v,
+                                      orElse: () => null);
+                              setState(() {
+                                _oscDeviceId = v;
+                                _oscDeviceName = dev?.name ?? v;
+                              });
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        IconButton(
+                          tooltip: 'Neues OSC-Gerät anlegen',
+                          icon: const Icon(Icons.add_circle_outline, size: 20),
+                          onPressed: () async {
+                            final dev = await _quickCreateDevice(
+                              protocol: DeviceProtocol.osc,
+                            );
+                            if (dev != null && mounted) {
+                              setState(() {
+                                _oscDeviceId = dev.id;
+                                _oscDeviceName = dev.name;
+                              });
+                            }
+                          },
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _oscAddrCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'OSC-Adresse',
+                              hintText: '/stageplayer/song',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: TextField(
+                            controller: _oscArgCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'OSC-Argument',
+                              hintText: 'Songname',
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  'MIDI-Befehlsblöcke (${_blocks.length})',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(width: 6),
+                FilledButton.tonalIcon(
+                  onPressed: () => _addBlock(MidiStepType.programChange),
+                  icon: const Icon(Icons.add, size: 15),
+                  label: const Text('+ PC-Block (MSB/LSB/PC)'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => _addBlock(MidiStepType.controlChange),
+                  icon: const Icon(Icons.tune, size: 15),
+                  label: const Text('+ CC'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => _addBlock(MidiStepType.delayMs),
+                  icon: const Icon(Icons.hourglass_bottom, size: 15),
+                  label: const Text('+ Pause'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
             const Divider(height: 1),
+            const SizedBox(height: 8),
             Expanded(
-              child: _steps.isEmpty
-                  ? const Center(
+              child: _blocks.isEmpty
+                  ? Center(
                       child: Text(
-                        'Noch keine Befehle. Tippe auf „Befehl hinzufügen“.',
+                        showOscSection
+                            ? 'Optional: MIDI-Befehlsblöcke über die Buttons oben hinzufügen.'
+                            : 'Noch keine MIDI-Blöcke. Tippe oben auf „+ PC-Block (MSB/LSB/PC)“.',
                         style: TextStyle(color: StageColors.textMuted),
                       ),
                     )
                   : ListView.builder(
-                      itemCount: _steps.length,
-                      itemBuilder: (_, i) {
-                        final s = _steps[i];
-                        return ListTile(
-                          dense: true,
-                          title: Text('${i + 1}. ${s.toReadableString()}'),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              IconButton(
-                                icon: const Icon(Icons.arrow_upward, size: 16),
-                                onPressed: i > 0
-                                    ? () => setState(() {
-                                          final item = _steps.removeAt(i);
-                                          _steps.insert(i - 1, item);
-                                        })
-                                    : null,
-                              ),
-                              IconButton(
-                                icon:
-                                    const Icon(Icons.arrow_downward, size: 16),
-                                onPressed: i < _steps.length - 1
-                                    ? () => setState(() {
-                                          final item = _steps.removeAt(i);
-                                          _steps.insert(i + 1, item);
-                                        })
-                                    : null,
-                              ),
-                              IconButton(
-                                icon: const Icon(Icons.edit_outlined, size: 16),
-                                onPressed: () =>
-                                    _editStep(existing: s, index: i),
-                              ),
-                              IconButton(
-                                icon: const Icon(
-                                  Icons.delete_outline,
-                                  size: 16,
-                                  color: StageColors.red,
-                                ),
-                                onPressed: () =>
-                                    setState(() => _steps.removeAt(i)),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
+                      itemCount: _blocks.length,
+                      itemBuilder: (_, i) =>
+                          _buildBlockCard(i, _blocks[i], midiDevices),
                     ),
             ),
           ],
@@ -1085,17 +1774,22 @@ class _MidiPresetEditDialogState extends State<_MidiPresetEditDialog> {
           onPressed: () => Navigator.pop(context),
           child: const Text('Abbrechen'),
         ),
-        FilledButton(
+        FilledButton.icon(
           onPressed: () {
             final name = _nameCtrl.text.trim();
             if (name.isEmpty) return;
+            final steps =
+                _blocks.map((b) => b.toStep(repo.db.midiDevices)).toList();
+            final isOsc = _oscAddrCtrl.text.trim().isNotEmpty;
             Navigator.pop(
               context,
               MidiPreset(
                 id: widget.preset.id,
                 name: name,
                 users: _users,
-                steps: _steps,
+                steps: steps,
+                deviceId: isOsc ? _oscDeviceId : '',
+                deviceName: isOsc ? _oscDeviceName : '',
                 oscAddress: _oscAddrCtrl.text.trim(),
                 oscArg: _oscArgCtrl.text.trim(),
                 notes: widget.preset.notes,
@@ -1103,7 +1797,8 @@ class _MidiPresetEditDialogState extends State<_MidiPresetEditDialog> {
               ),
             );
           },
-          child: const Text('Speichern'),
+          icon: const Icon(Icons.check, size: 17),
+          label: const Text('Speichern'),
         ),
       ],
     );

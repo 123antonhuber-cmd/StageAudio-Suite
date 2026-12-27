@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 
 import '../data/stagebook_repository.dart';
 import '../models/stagebook_models.dart';
+import '../ui/theme/stage_theme.dart';
 import '../utils/rich_lyrics_parser.dart';
 
 class BandHelperImportReport {
@@ -646,8 +647,26 @@ ParsedBandHelperBundle parseBandHelperJson(
     ));
   }
 
+  final distinctTagNames = tagNames.values
+      .map((t) => t.trim())
+      .where((t) => t.isNotEmpty)
+      .toSet()
+      .toList()
+    ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+  final importedGenres = [
+    for (var i = 0; i < distinctTagNames.length; i++)
+      NamedColorOption(
+        id: 'genre_${distinctTagNames[i].toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '_')}_$i',
+        name: distinctTagNames[i],
+        colorValue:
+            kConfigurableColorSwatches[i % kConfigurableColorSwatches.length]
+                .toARGB32(),
+      ),
+  ];
+
   final db = StageBookDatabase(
     users: users,
+    genres: importedGenres,
     songs: songs,
     setlists: setlists,
     documents: documents,
@@ -767,25 +786,52 @@ class BandHelperImporter {
 
     onProgress?.call('Suche BandHelper-Projektdateien...', 0.05);
 
-    File? jsonFile;
-    File? songsTsvFile;
-    Directory? documentsDir;
-
-    await for (final entity in backupDir.list(followLinks: false)) {
-      final base = p.basename(entity.path).toLowerCase();
-      if (entity is File && base.endsWith('.json')) {
-        if (jsonFile == null ||
-            (await entity.length()) > (await jsonFile.length())) {
-          jsonFile = entity;
+    Future<({File? json, File? tsv, Directory? docs})> scanDir(
+      Directory dir,
+    ) async {
+      File? foundJson;
+      File? foundTsv;
+      Directory? foundDocs;
+      await for (final entity in dir.list(followLinks: false)) {
+        final base = p.basename(entity.path).toLowerCase();
+        if (entity is File && base.endsWith('.json')) {
+          if (foundJson == null ||
+              (await entity.length()) > (await foundJson.length())) {
+            foundJson = entity;
+          }
+        } else if (entity is File &&
+            base.startsWith('songs') &&
+            base.endsWith('.txt')) {
+          foundTsv = entity;
+        } else if (entity is Directory && base.startsWith('documents')) {
+          foundDocs = entity;
         }
-      } else if (entity is File &&
-          base.startsWith('songs') &&
-          base.endsWith('.txt')) {
-        songsTsvFile = entity;
-      } else if (entity is Directory && base.startsWith('documents')) {
-        documentsDir = entity;
+      }
+      return (json: foundJson, tsv: foundTsv, docs: foundDocs);
+    }
+
+    var scanned = await scanDir(backupDir);
+
+    // If the user selected a parent folder (e.g. "Bandhelper Sicherung" containing
+    // a dated subfolder "24.12.2026"), automatically check immediate child folders.
+    if (scanned.json == null) {
+      final subDirs = <Directory>[];
+      await for (final entity in backupDir.list(followLinks: false)) {
+        if (entity is Directory) subDirs.add(entity);
+      }
+      subDirs.sort((a, b) => b.path.compareTo(a.path));
+      for (final sub in subDirs) {
+        final subScan = await scanDir(sub);
+        if (subScan.json != null) {
+          scanned = subScan;
+          break;
+        }
       }
     }
+
+    final jsonFile = scanned.json;
+    final songsTsvFile = scanned.tsv;
+    final documentsDir = scanned.docs;
 
     if (jsonFile == null) {
       throw StateError(

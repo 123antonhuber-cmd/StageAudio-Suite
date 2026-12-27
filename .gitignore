@@ -54,7 +54,11 @@ PROJECT_CONTEXT.md
 
 # Lokale StageBook-Daten, Test- & Band-Medien
 stagebook_db.json
-StageBook/assets/
+*.stagebook
+StageBook/assets/*
+!StageBook/assets/images/
+StageBook/assets/images/*
+!StageBook/assets/images/sound_celebration_logo.png
 **/Bandhelper*/
 **/bandhelper*/
 *.wav

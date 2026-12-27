@@ -26,6 +26,197 @@ enum MidiStepType {
   delayMs,
 }
 
+enum DeviceProtocol {
+  midi,
+  osc,
+}
+
+enum StageThemePreset {
+  stageDark,
+  oledBlack,
+  studioWarm,
+  midnightBlue,
+  daylightContrast,
+}
+
+enum StageDisplayDensity {
+  compact,
+  standard,
+  stageLarge,
+}
+
+enum EmptySheetBackgroundMode {
+  editPrompt,
+  none,
+  stageBookLogo,
+  soundCelebrationLogo,
+  songTitle,
+}
+
+enum PersonalNotesColorScheme {
+  globalTheme,
+  amber,
+  cyan,
+  green,
+  red,
+  neutral,
+  yellowOnBlack,
+  whiteOnBlack,
+}
+
+class NamedColorOption {
+  NamedColorOption({
+    required this.id,
+    required this.name,
+    required this.colorValue,
+    List<String>? aliases,
+  }) : aliases = aliases ?? <String>[];
+
+  final String id;
+  String name;
+  int colorValue; // 0xAARRGGBB
+  List<String> aliases;
+
+  bool matches(String raw) {
+    final cleaned = raw.trim().toLowerCase();
+    if (cleaned.isEmpty) return false;
+    final primary = cleaned.split(RegExp(r'[/,]')).first.trim();
+    if (primary == name.trim().toLowerCase() ||
+        cleaned == name.trim().toLowerCase()) {
+      return true;
+    }
+    if (primary.contains(name.trim().toLowerCase())) return true;
+    for (final a in aliases) {
+      final al = a.trim().toLowerCase();
+      if (al.isNotEmpty && (primary.contains(al) || cleaned.contains(al))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  NamedColorOption copy() => NamedColorOption(
+        id: id,
+        name: name,
+        colorValue: colorValue,
+        aliases: List<String>.from(aliases),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'colorValue': colorValue,
+        if (aliases.isNotEmpty) 'aliases': aliases,
+      };
+
+  factory NamedColorOption.fromJson(Map<String, dynamic> json) =>
+      NamedColorOption(
+        id: json['id'] as String? ?? '',
+        name: json['name'] as String? ?? '',
+        colorValue: (json['colorValue'] as num?)?.toInt() ?? 0xFF38BDF8,
+        aliases: (json['aliases'] as List<dynamic>?)
+                ?.map((e) => e.toString())
+                .toList() ??
+            <String>[],
+      );
+}
+
+List<NamedColorOption> defaultSingerOptions() => [
+      NamedColorOption(
+        id: 'singer_frau',
+        name: 'Frau',
+        colorValue: 0xFFEC4899,
+        aliases: ['Sängerin', 'Saengerin', 'Bianca', 'Kessy'],
+      ),
+      NamedColorOption(
+        id: 'singer_toni',
+        name: 'Toni',
+        colorValue: 0xFF38BDF8,
+      ),
+      NamedColorOption(
+        id: 'singer_joerg',
+        name: 'Jörg',
+        colorValue: 0xFFF59E0B,
+        aliases: ['Joerg', 'Fuegi'],
+      ),
+      NamedColorOption(
+        id: 'singer_wolfi',
+        name: 'Wolfi',
+        colorValue: 0xFF22C55E,
+      ),
+      NamedColorOption(
+        id: 'singer_frank',
+        name: 'Frank',
+        colorValue: 0xFFA78BFA,
+      ),
+      NamedColorOption(
+        id: 'singer_inst',
+        name: 'Instrumental',
+        colorValue: 0xFF94A3B8,
+        aliases: ['Intrumental'],
+      ),
+    ];
+
+List<NamedColorOption> defaultGuitarOptions() => [
+      NamedColorOption(
+        id: 'guitar_acoustik',
+        name: 'Acoustik',
+        colorValue: 0xFFF59E0B,
+        aliases: ['Acoustic', 'Akustik', 'Akoustik'],
+      ),
+      NamedColorOption(
+        id: 'guitar_12er',
+        name: '12er',
+        colorValue: 0xFFFF7A1A,
+        aliases: ['12'],
+      ),
+      NamedColorOption(
+        id: 'guitar_tele',
+        name: 'Tele',
+        colorValue: 0xFF38BDF8,
+      ),
+      NamedColorOption(
+        id: 'guitar_strat',
+        name: 'Strat',
+        colorValue: 0xFFF87171,
+      ),
+      NamedColorOption(
+        id: 'guitar_cort',
+        name: 'Cort',
+        colorValue: 0xFF2DD4BF,
+      ),
+      NamedColorOption(
+        id: 'guitar_godin',
+        name: 'Godin',
+        colorValue: 0xFFC084FC,
+      ),
+    ];
+
+List<NamedColorOption> defaultKeysOptions() => [
+      NamedColorOption(id: 'keys_piano', name: 'Piano', colorValue: 0xFF38BDF8),
+      NamedColorOption(id: 'keys_epiano', name: 'E-Piano', colorValue: 0xFF2DD4BF),
+      NamedColorOption(id: 'keys_organ', name: 'Orgel', colorValue: 0xFFF59E0B),
+      NamedColorOption(id: 'keys_synth', name: 'Synth', colorValue: 0xFFC084FC),
+      NamedColorOption(id: 'keys_brass', name: 'Brass', colorValue: 0xFFF87171),
+      NamedColorOption(id: 'keys_strings', name: 'Strings', colorValue: 0xFF4ADE80),
+      NamedColorOption(id: 'keys_accordion', name: 'Akkordeon', colorValue: 0xFFF472B6),
+    ];
+
+List<NamedColorOption> defaultGenreOptions() => [
+      NamedColorOption(id: 'genre_tanz', name: 'Tanz', colorValue: 0xFF38BDF8),
+      NamedColorOption(id: 'genre_fox', name: 'Fox', colorValue: 0xFFF59E0B),
+      NamedColorOption(id: 'genre_walzer', name: 'Walzer', colorValue: 0xFFEC4899),
+      NamedColorOption(id: 'genre_chacha', name: 'Chacha', colorValue: 0xFF2DD4BF),
+      NamedColorOption(id: 'genre_rumba', name: 'Rumba', colorValue: 0xFFA78BFA),
+      NamedColorOption(id: 'genre_jive', name: 'Jive', colorValue: 0xFFFF7A1A),
+      NamedColorOption(id: 'genre_party', name: 'Party Hits', colorValue: 0xFF22C55E),
+      NamedColorOption(id: 'genre_schlager', name: 'Schlager Aktuell', colorValue: 0xFFF472B6),
+      NamedColorOption(id: 'genre_rock', name: 'Rock Klassiker', colorValue: 0xFFF87171),
+      NamedColorOption(id: 'genre_dinner', name: 'Dinner', colorValue: 0xFF94A3B8),
+      NamedColorOption(id: 'genre_alpenland', name: 'Alpenland', colorValue: 0xFF4ADE80),
+      NamedColorOption(id: 'genre_balladen', name: 'Balladen', colorValue: 0xFF818CF8),
+    ];
+
 enum SetlistEntryType {
   song,
   setBreak,
@@ -190,27 +381,47 @@ class MidiDevice {
   MidiDevice({
     required this.id,
     required this.name,
+    this.protocol = DeviceProtocol.midi,
     this.channel = 1,
     this.numbering = '1-128',
     this.portHint = '',
+    this.host = '',
+    this.port = 9000,
     List<String>? users,
     this.active = true,
   }) : users = users ?? <String>[];
 
   final String id;
   String name;
+  DeviceProtocol protocol;
   int channel;
   String numbering;
   String portHint;
+  String host;
+  int port;
   List<String> users;
   bool active;
+
+  bool get isOsc => protocol == DeviceProtocol.osc;
+
+  String get subtitleSummary {
+    if (isOsc) {
+      final endpoint = host.isNotEmpty ? '$host:$port' : 'UDP :$port';
+      return 'OSC • $endpoint';
+    }
+    return 'MIDI • Kanal $channel • $numbering'
+        '${portHint.isNotEmpty ? ' • $portHint' : ''}';
+  }
 
   Map<String, dynamic> toJson() => {
         'id': id,
         'name': name,
+        'protocol': protocol.name,
         'channel': channel,
         'numbering': numbering,
         'portHint': portHint,
+        if (host.isNotEmpty) 'host': host,
+        'port': port,
         'users': users,
         'active': active,
       };
@@ -218,9 +429,16 @@ class MidiDevice {
   factory MidiDevice.fromJson(Map<String, dynamic> json) => MidiDevice(
         id: json['id'] as String? ?? '',
         name: json['name'] as String? ?? '',
+        protocol: _enumByName(
+          DeviceProtocol.values,
+          json['protocol'],
+          DeviceProtocol.midi,
+        ),
         channel: (json['channel'] as num?)?.toInt() ?? 1,
         numbering: json['numbering'] as String? ?? '1-128',
         portHint: json['portHint'] as String? ?? '',
+        host: json['host'] as String? ?? '',
+        port: (json['port'] as num?)?.toInt() ?? 9000,
         users: (json['users'] as List<dynamic>?)?.map((e) => e.toString()).toList() ?? <String>[],
         active: json['active'] as bool? ?? true,
       );
@@ -251,22 +469,23 @@ class MidiCommandStep {
 
   String toReadableString() {
     final target = deviceName.isNotEmpty ? deviceName : deviceId;
+    final prefix = target.isNotEmpty ? '$target • Ch$channel • ' : 'Ch$channel • ';
     switch (type) {
       case MidiStepType.bankMsb:
-        return '$target Ch$channel MSB:$value';
+        return '${prefix}MSB:$value';
       case MidiStepType.bankLsb:
-        return '$target Ch$channel LSB:$value';
+        return '${prefix}LSB:$value';
       case MidiStepType.programChange:
-        final bankParts = <String>[];
-        if (bankMsb != null) bankParts.add('MSB:$bankMsb');
-        if (bankLsb != null) bankParts.add('LSB:$bankLsb');
-        final bankSuffix =
-            bankParts.isNotEmpty ? ' (${bankParts.join(' / ')})' : '';
-        return '$target Ch$channel PC:$number$bankSuffix';
+        final parts = <String>[
+          if (bankMsb != null) 'MSB:$bankMsb',
+          if (bankLsb != null) 'LSB:$bankLsb',
+          'PC:$number',
+        ];
+        return '$prefix${parts.join(' / ')}';
       case MidiStepType.controlChange:
-        return '$target Ch$channel CC#$number=$value';
+        return '${prefix}CC#$number=$value';
       case MidiStepType.delayMs:
-        return 'Wait ${delayMs}ms';
+        return 'Pause ${delayMs}ms';
     }
   }
 
@@ -301,6 +520,8 @@ class MidiPreset {
     required this.name,
     List<String>? users,
     List<MidiCommandStep>? steps,
+    this.deviceId = '',
+    this.deviceName = '',
     this.oscAddress = '',
     this.oscArg = '',
     this.notes = '',
@@ -312,6 +533,8 @@ class MidiPreset {
   String name;
   List<String> users;
   List<MidiCommandStep> steps;
+  String deviceId;
+  String deviceName;
   String oscAddress;
   String oscArg;
   String notes;
@@ -325,9 +548,33 @@ class MidiPreset {
 
   bool get isOscPreset => oscAddress.isNotEmpty;
 
+  /// Returns all unique human-readable device names referenced by this preset.
+  List<String> get referencedDeviceNames {
+    final names = <String>[];
+    if (deviceName.trim().isNotEmpty) {
+      names.add(deviceName.trim());
+    } else if (deviceId.trim().isNotEmpty) {
+      names.add(deviceId.trim());
+    }
+    for (final s in steps) {
+      if (s.type == MidiStepType.delayMs) continue;
+      final n = s.deviceName.trim().isNotEmpty ? s.deviceName.trim() : s.deviceId.trim();
+      if (n.isNotEmpty && !names.contains(n)) {
+        names.add(n);
+      }
+    }
+    if (names.isEmpty && isOscPreset) {
+      names.add('StagePlayer Pro');
+    }
+    return names;
+  }
+
   String toSummaryString() {
     if (isOscPreset) {
-      return 'OSC $oscAddress ${oscArg.isNotEmpty ? '"$oscArg"' : ''}'.trim();
+      final target = deviceName.isNotEmpty
+          ? deviceName
+          : (deviceId.isNotEmpty ? deviceId : 'StagePlayer Pro');
+      return '$target • OSC $oscAddress ${oscArg.isNotEmpty ? '"$oscArg"' : ''}'.trim();
     }
     if (steps.isEmpty) return name;
     return steps.map((s) => s.toReadableString()).join(' → ');
@@ -338,6 +585,8 @@ class MidiPreset {
         'name': name,
         'users': users,
         'steps': steps.map((s) => s.toJson()).toList(),
+        if (deviceId.isNotEmpty) 'deviceId': deviceId,
+        if (deviceName.isNotEmpty) 'deviceName': deviceName,
         'oscAddress': oscAddress,
         'oscArg': oscArg,
         'notes': notes,
@@ -353,6 +602,8 @@ class MidiPreset {
                 .map(MidiCommandStep.fromJson)
                 .toList() ??
             <MidiCommandStep>[],
+        deviceId: json['deviceId'] as String? ?? '',
+        deviceName: json['deviceName'] as String? ?? '',
         oscAddress: json['oscAddress'] as String? ?? '',
         oscArg: json['oscArg'] as String? ?? '',
         notes: json['notes'] as String? ?? '',
@@ -470,6 +721,11 @@ class Song {
   String get primarySinger => customFields['Sänger']?.trim() ?? '';
 
   String get secondarySinger => customFields['Sänger 2']?.trim() ?? '';
+
+  String get primaryGenre => tags.isNotEmpty ? tags.first.trim() : '';
+
+  String get genreSummary =>
+      tags.map((t) => t.trim()).where((t) => t.isNotEmpty).join(', ');
 
   String get formattedDuration {
     if (durationSec <= 0) return '';
@@ -698,7 +954,6 @@ const List<String> kDefaultBottomBarFields = [
   'clock',
   'setRemaining',
   'setlistRemaining',
-  'midiPreview',
   'autoscroll',
 ];
 
@@ -707,6 +962,7 @@ const List<String> kAllSetlistRowFields = [
   'key',
   'tempo',
   'duration',
+  'genre',
   'guitar',
   'keys',
 ];
@@ -716,6 +972,7 @@ const Map<String, String> kSetlistRowFieldLabels = {
   'key': 'Tonart',
   'tempo': 'Tempo (BPM)',
   'duration': 'Dauer',
+  'genre': 'Genre',
   'guitar': 'Gitarre',
   'keys': 'Keys',
 };
@@ -744,15 +1001,29 @@ class AppSettings {
     this.lanBroadcastPort = 45460,
     this.deviceName = 'StageBook PC',
     this.sendOscWhenMaster = true,
+    this.sendMidiOnSongSelect = true,
     this.startAsMaster = false,
     this.sidebarWidth = 260.0,
     this.autoSidebarOnStagePlayerPlay = false,
     this.defaultSongDurationSec = kDefaultSongDurationSec,
     this.targetSetDurationMin = 45,
+    this.themePreset = StageThemePreset.stageDark,
+    this.displayDensity = StageDisplayDensity.compact,
+    this.emptySheetBackground = EmptySheetBackgroundMode.editPrompt,
+    this.personalNotesFontSizePt = 14.0,
+    this.personalNotesColorScheme = PersonalNotesColorScheme.globalTheme,
+    this.userSwitchPinHash = '',
+    this.userSwitchRecoveryHash = '',
     Map<String, List<String>>? userSetlistFields,
+    Map<String, bool>? userAutoSidebarOnStagePlayerPlay,
+    Map<String, MidiSidebarTriggerConfig>? userMidiSidebarToggle,
     MidiSidebarTriggerConfig? midiSidebarToggle,
     List<String>? bottomBarFields,
   })  : userSetlistFields = userSetlistFields ?? <String, List<String>>{},
+        userAutoSidebarOnStagePlayerPlay =
+            userAutoSidebarOnStagePlayerPlay ?? <String, bool>{},
+        userMidiSidebarToggle =
+            userMidiSidebarToggle ?? <String, MidiSidebarTriggerConfig>{},
         midiSidebarToggle = midiSidebarToggle ?? MidiSidebarTriggerConfig(),
         bottomBarFields =
             bottomBarFields ?? List<String>.from(kDefaultBottomBarFields);
@@ -765,14 +1036,58 @@ class AppSettings {
   int lanBroadcastPort;
   String deviceName;
   bool sendOscWhenMaster;
+  bool sendMidiOnSongSelect;
   bool startAsMaster;
   double sidebarWidth;
   bool autoSidebarOnStagePlayerPlay;
   int defaultSongDurationSec;
   int targetSetDurationMin;
+  StageThemePreset themePreset;
+  StageDisplayDensity displayDensity;
+  EmptySheetBackgroundMode emptySheetBackground;
+  double personalNotesFontSizePt;
+  PersonalNotesColorScheme personalNotesColorScheme;
+  String userSwitchPinHash;
+  String userSwitchRecoveryHash;
   Map<String, List<String>> userSetlistFields;
+
+  bool get hasUserSwitchPin => userSwitchPinHash.isNotEmpty;
+  Map<String, bool> userAutoSidebarOnStagePlayerPlay;
+  Map<String, MidiSidebarTriggerConfig> userMidiSidebarToggle;
   MidiSidebarTriggerConfig midiSidebarToggle;
   List<String> bottomBarFields;
+
+  bool autoSidebarOnStagePlayerPlayForUser(String userId) {
+    final exact = userAutoSidebarOnStagePlayerPlay[userId];
+    if (exact != null) return exact;
+    final lower = userId.toLowerCase();
+    for (final entry in userAutoSidebarOnStagePlayerPlay.entries) {
+      if (entry.key.toLowerCase() == lower) {
+        return entry.value;
+      }
+    }
+    if (userAutoSidebarOnStagePlayerPlay.isEmpty &&
+        (activeUserId.isEmpty || activeUserId.toLowerCase() == lower)) {
+      return autoSidebarOnStagePlayerPlay;
+    }
+    return false;
+  }
+
+  MidiSidebarTriggerConfig midiSidebarToggleForUser(String userId) {
+    final exact = userMidiSidebarToggle[userId];
+    if (exact != null) return exact.copy();
+    final lower = userId.toLowerCase();
+    for (final entry in userMidiSidebarToggle.entries) {
+      if (entry.key.toLowerCase() == lower) {
+        return entry.value.copy();
+      }
+    }
+    if (userMidiSidebarToggle.isEmpty &&
+        (activeUserId.isEmpty || activeUserId.toLowerCase() == lower)) {
+      return midiSidebarToggle.copy();
+    }
+    return MidiSidebarTriggerConfig();
+  }
 
   List<String> setlistFieldsForUser(String userId) {
     final exact = userSetlistFields[userId];
@@ -795,13 +1110,26 @@ class AppSettings {
         'lanBroadcastPort': lanBroadcastPort,
         'deviceName': deviceName,
         'sendOscWhenMaster': sendOscWhenMaster,
+        'sendMidiOnSongSelect': sendMidiOnSongSelect,
         'startAsMaster': startAsMaster,
         'sidebarWidth': sidebarWidth,
         'autoSidebarOnStagePlayerPlay': autoSidebarOnStagePlayerPlay,
         'defaultSongDurationSec': defaultSongDurationSec,
         'targetSetDurationMin': targetSetDurationMin,
+        'themePreset': themePreset.name,
+        'displayDensity': displayDensity.name,
+        'emptySheetBackground': emptySheetBackground.name,
+        'personalNotesFontSizePt': personalNotesFontSizePt,
+        'personalNotesColorScheme': personalNotesColorScheme.name,
+        'userSwitchPinHash': userSwitchPinHash,
+        'userSwitchRecoveryHash': userSwitchRecoveryHash,
         'userSetlistFields': userSetlistFields.map(
           (k, v) => MapEntry(k, List<String>.from(v)),
+        ),
+        'userAutoSidebarOnStagePlayerPlay':
+            Map<String, bool>.from(userAutoSidebarOnStagePlayerPlay),
+        'userMidiSidebarToggle': userMidiSidebarToggle.map(
+          (k, v) => MapEntry(k, v.toJson()),
         ),
         'midiSidebarToggle': midiSidebarToggle.toJson(),
         'bottomBarFields': bottomBarFields,
@@ -816,6 +1144,7 @@ class AppSettings {
         lanBroadcastPort: (json['lanBroadcastPort'] as num?)?.toInt() ?? 45460,
         deviceName: json['deviceName'] as String? ?? 'StageBook PC',
         sendOscWhenMaster: json['sendOscWhenMaster'] as bool? ?? true,
+        sendMidiOnSongSelect: json['sendMidiOnSongSelect'] as bool? ?? true,
         startAsMaster: json['startAsMaster'] as bool? ?? false,
         sidebarWidth:
             ((json['sidebarWidth'] as num?)?.toDouble() ?? 260.0).clamp(155.0, 380.0),
@@ -828,6 +1157,31 @@ class AppSettings {
         targetSetDurationMin:
             ((json['targetSetDurationMin'] as num?)?.toInt() ?? 45)
                 .clamp(0, 180),
+        themePreset: _enumByName(
+          StageThemePreset.values,
+          json['themePreset'],
+          StageThemePreset.stageDark,
+        ),
+        displayDensity: _enumByName(
+          StageDisplayDensity.values,
+          json['displayDensity'],
+          StageDisplayDensity.compact,
+        ),
+        emptySheetBackground: _enumByName(
+          EmptySheetBackgroundMode.values,
+          json['emptySheetBackground'],
+          EmptySheetBackgroundMode.editPrompt,
+        ),
+        personalNotesFontSizePt:
+            ((json['personalNotesFontSizePt'] as num?)?.toDouble() ?? 14.0)
+                .clamp(10.0, 36.0),
+        personalNotesColorScheme: _enumByName(
+          PersonalNotesColorScheme.values,
+          json['personalNotesColorScheme'],
+          PersonalNotesColorScheme.globalTheme,
+        ),
+        userSwitchPinHash: json['userSwitchPinHash'] as String? ?? '',
+        userSwitchRecoveryHash: json['userSwitchRecoveryHash'] as String? ?? '',
         userSetlistFields: (json['userSetlistFields'] as Map<String, dynamic>?)
                 ?.map(
                   (k, v) => MapEntry(
@@ -840,6 +1194,20 @@ class AppSettings {
                   ),
                 ) ??
             <String, List<String>>{},
+        userAutoSidebarOnStagePlayerPlay:
+            (json['userAutoSidebarOnStagePlayerPlay'] as Map<String, dynamic>?)
+                    ?.map((k, v) => MapEntry(k, v as bool? ?? false)) ??
+                <String, bool>{},
+        userMidiSidebarToggle:
+            (json['userMidiSidebarToggle'] as Map<String, dynamic>?)?.map(
+                  (k, v) => MapEntry(
+                    k,
+                    v is Map<String, dynamic>
+                        ? MidiSidebarTriggerConfig.fromJson(v)
+                        : MidiSidebarTriggerConfig(),
+                  ),
+                ) ??
+                <String, MidiSidebarTriggerConfig>{},
         midiSidebarToggle: json['midiSidebarToggle'] is Map<String, dynamic>
             ? MidiSidebarTriggerConfig.fromJson(
                 json['midiSidebarToggle'] as Map<String, dynamic>,
@@ -847,14 +1215,19 @@ class AppSettings {
             : MidiSidebarTriggerConfig(),
         bottomBarFields: (json['bottomBarFields'] as List<dynamic>?)
             ?.map((e) => e.toString())
+            .where((k) => k != 'midiPreview')
             .toList(),
       );
 }
 
 class StageBookDatabase {
   StageBookDatabase({
-    this.schemaVersion = 1,
+    this.schemaVersion = 2,
     List<BandUser>? users,
+    List<NamedColorOption>? singers,
+    List<NamedColorOption>? guitars,
+    List<NamedColorOption>? keysOptions,
+    List<NamedColorOption>? genres,
     Map<String, Song>? songs,
     List<Setlist>? setlists,
     Map<String, DocumentAsset>? documents,
@@ -863,6 +1236,10 @@ class StageBookDatabase {
     Map<String, UserSongSettings>? userSongSettings,
     AppSettings? settings,
   })  : users = users ?? <BandUser>[],
+        singers = singers ?? defaultSingerOptions(),
+        guitars = guitars ?? defaultGuitarOptions(),
+        keysOptions = keysOptions ?? defaultKeysOptions(),
+        genres = genres ?? <NamedColorOption>[],
         songs = songs ?? <String, Song>{},
         setlists = setlists ?? <Setlist>[],
         documents = documents ?? <String, DocumentAsset>{},
@@ -873,6 +1250,10 @@ class StageBookDatabase {
 
   int schemaVersion;
   List<BandUser> users;
+  List<NamedColorOption> singers;
+  List<NamedColorOption> guitars;
+  List<NamedColorOption> keysOptions;
+  List<NamedColorOption> genres;
   Map<String, Song> songs;
   List<Setlist> setlists;
   Map<String, DocumentAsset> documents;
@@ -884,6 +1265,10 @@ class StageBookDatabase {
   Map<String, dynamic> toJson() => {
         'schemaVersion': schemaVersion,
         'users': users.map((u) => u.toJson()).toList(),
+        'singers': singers.map((s) => s.toJson()).toList(),
+        'guitars': guitars.map((g) => g.toJson()).toList(),
+        'keysOptions': keysOptions.map((k) => k.toJson()).toList(),
+        'genres': genres.map((g) => g.toJson()).toList(),
         'songs': songs.map((k, v) => MapEntry(k, v.toJson())),
         'setlists': setlists.map((s) => s.toJson()).toList(),
         'documents': documents.map((k, v) => MapEntry(k, v.toJson())),
@@ -902,13 +1287,42 @@ class StageBookDatabase {
     final preRaw = json['midiPresets'] as Map<String, dynamic>? ?? const {};
     final ussRaw = json['userSongSettings'] as Map<String, dynamic>? ?? const {};
 
+    final singersRaw = json['singers'] as List<dynamic>?;
+    final guitarsRaw = json['guitars'] as List<dynamic>?;
+    final keysRaw = json['keysOptions'] as List<dynamic>?;
+    final genresRaw = json['genres'] as List<dynamic>?;
+
     return StageBookDatabase(
-      schemaVersion: (json['schemaVersion'] as num?)?.toInt() ?? 1,
+      schemaVersion: (json['schemaVersion'] as num?)?.toInt() ?? 2,
       users: (json['users'] as List<dynamic>?)
               ?.whereType<Map<String, dynamic>>()
               .map(BandUser.fromJson)
               .toList() ??
           <BandUser>[],
+      singers: singersRaw != null && singersRaw.isNotEmpty
+          ? singersRaw
+              .whereType<Map<String, dynamic>>()
+              .map(NamedColorOption.fromJson)
+              .toList()
+          : defaultSingerOptions(),
+      guitars: guitarsRaw != null && guitarsRaw.isNotEmpty
+          ? guitarsRaw
+              .whereType<Map<String, dynamic>>()
+              .map(NamedColorOption.fromJson)
+              .toList()
+          : defaultGuitarOptions(),
+      keysOptions: keysRaw != null && keysRaw.isNotEmpty
+          ? keysRaw
+              .whereType<Map<String, dynamic>>()
+              .map(NamedColorOption.fromJson)
+              .toList()
+          : defaultKeysOptions(),
+      genres: genresRaw != null && genresRaw.isNotEmpty
+          ? genresRaw
+              .whereType<Map<String, dynamic>>()
+              .map(NamedColorOption.fromJson)
+              .toList()
+          : <NamedColorOption>[],
       songs: songsRaw.map(
         (k, v) => MapEntry(k, Song.fromJson(v as Map<String, dynamic>)),
       ),

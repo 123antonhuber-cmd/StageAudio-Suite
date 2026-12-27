@@ -179,7 +179,7 @@ class SetlistBoardView extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(
+              Icon(
                 Icons.dashboard_outlined,
                 size: 46,
                 color: StageColors.textMuted,
@@ -448,12 +448,6 @@ class _BoardColumnCard extends StatelessWidget {
                         targetDurationMin: targetSetDurationMin,
                       ),
                     ],
-                    if (column.singerDistribution.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      SingerDistributionBar(
-                        distribution: column.singerDistribution,
-                      ),
-                    ],
                   ],
                 ),
               ),
@@ -611,7 +605,7 @@ class _BoardSongTile extends StatelessWidget {
                           song?.title ?? '(Gelöscht)',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w700,
                             color: StageColors.textPrimary,
@@ -672,7 +666,7 @@ class _BoardSongTile extends StatelessWidget {
                           ),
                           child: Text(
                             '$dupCount×',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 9,
                               fontWeight: FontWeight.w800,
                               color: StageColors.amber,

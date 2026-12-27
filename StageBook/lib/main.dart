@@ -35,6 +35,17 @@ class _StageBookAppState extends State<StageBookApp> {
   void initState() {
     super.initState();
     _previewMode = widget.initialPreviewMode;
+    widget.repository.addListener(_onRepoChanged);
+  }
+
+  void _onRepoChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    widget.repository.removeListener(_onRepoChanged);
+    super.dispose();
   }
 
   void _setPreviewMode(IpadPreviewMode mode) {
@@ -43,10 +54,11 @@ class _StageBookAppState extends State<StageBookApp> {
 
   @override
   Widget build(BuildContext context) {
+    final settings = widget.repository.db.settings;
     final app = MaterialApp(
       title: 'StageBook — StageAudio Suite',
       debugShowCheckedModeBanner: false,
-      theme: buildStageDarkTheme(),
+      theme: buildStageTheme(settings.themePreset),
       home: LiveStageScreen(
         repository: widget.repository,
         enableNetworking: widget.enableNetworking,

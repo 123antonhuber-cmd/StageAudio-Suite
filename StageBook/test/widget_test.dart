@@ -5,9 +5,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:stagebook/data/stagebook_repository.dart';
 import 'package:stagebook/main.dart';
 import 'package:stagebook/models/stagebook_models.dart';
+import 'package:stagebook/ui/dialogs/midi_osc_catalog_dialog.dart';
 import 'package:stagebook/ui/dialogs/setlist_editor_dialog.dart';
+import 'package:stagebook/ui/dialogs/song_catalog_dialog.dart';
 import 'package:stagebook/ui/theme/stage_theme.dart';
 import 'package:stagebook/ui/widgets/ipad_preview_frame.dart';
+import 'package:stagebook/ui/widgets/setlist_sidebar.dart';
 
 void main() {
   testWidgets('StageBookApp renders welcome screen when empty', (tester) async {
@@ -110,10 +113,14 @@ void main() {
       expect(find.text('Drehen'), findsOneWidget);
       expect(find.text('MASTER'), findsOneWidget);
       expect(find.text('START'), findsOneWidget);
-      expect(find.text('HAVARIE'), findsOneWidget);
-      // Top-bar shows both Title and Artist
-      expect(find.text('Gianna'), findsWidgets);
-      expect(find.text('Pietro Basile'), findsOneWidget);
+      expect(find.text('HAVARIE'), findsNothing);
+      // Top-bar shows both Title and Artist on one line
+      expect(find.textContaining('Gianna'), findsWidgets);
+      expect(find.textContaining('Pietro Basile'), findsOneWidget);
+      // Permanent active user pill in footer; MIDI preview removed
+      expect(find.text('toni'), findsOneWidget);
+      expect(find.text('Keine MIDI-Befehle'), findsNothing);
+      expect(find.text('MIDI-/OSC-Vorschau'), findsNothing);
       // Set 1 duration: 218s (Gianna) + 195s default (Ohne Sänger) = 413s = 06:53
       expect(find.text('06:53'), findsWidgets);
 
@@ -125,7 +132,7 @@ void main() {
       await tester.tap(find.text('Drehen'));
       await tester.pump();
       expect(find.text('iPad 10" Hochformat (810×1080)'), findsOneWidget);
-      expect(find.text('Pietro Basile'), findsOneWidget);
+      expect(find.textContaining('Pietro Basile'), findsOneWidget);
     } finally {
       await tester.runAsync(() async {
         if (await tmpDir.exists()) {
@@ -250,5 +257,257 @@ void main() {
     await tester.pump();
     expect(find.text('SET 1'), findsOneWidget);
     expect(find.text('Freier Song'), findsOneWidget);
+  });
+
+  testWidgets('LiveStageScreen renders cleanly on iPhone size (390×844) without overflow',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    late Directory tmpDir;
+    late StageBookRepository repo;
+    await tester.runAsync(() async {
+      tmpDir = await Directory.systemTemp.createTemp('stagebook_iphone_');
+      repo = StageBookRepository(customRootDir: tmpDir);
+      await repo.initialize();
+      repo.db.settings.startAsMaster = true;
+      await repo.upsertSong(Song(
+        id: 's1',
+        title: 'Very Long Live Song Title',
+        artist: 'Sound Celebration',
+        customFields: {'Sänger': 'Toni'},
+      ));
+    });
+
+    try {
+      await tester.pumpWidget(
+        StageBookApp(repository: repo, enableNetworking: false),
+      );
+      await tester.pump();
+
+      expect(find.textContaining('Very Long Live Song Title'), findsOneWidget);
+      expect(find.text('toni'), findsOneWidget);
+      expect(find.text('Keine MIDI-Befehle'), findsNothing);
+      expect(tester.takeException(), isNull);
+    } finally {
+      await tester.runAsync(() async {
+        if (await tmpDir.exists()) {
+          await tmpDir.delete(recursive: true);
+        }
+      });
+    }
+  });
+
+  testWidgets('SetlistSidebar auto-scrolls to the active song on open',
+      (tester) async {
+    tester.view.physicalSize = const Size(810, 600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final songs = [
+      for (var i = 1; i <= 40; i++)
+        Song(id: 's$i', title: 'Song Nummer $i', artist: 'Band'),
+    ];
+    final songsById = {for (final s in songs) s.id: s};
+    final setlist = Setlist(
+      id: 'sl1',
+      name: 'AutoScroll Test',
+      entries: [
+        for (var i = 1; i <= 40; i++)
+          SetlistEntry(
+            id: 'e$i',
+            entryType: SetlistEntryType.song,
+            songId: 's$i',
+          ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildStageDarkTheme(),
+        home: Scaffold(
+          body: SetlistSidebar(
+            width: 270,
+            setlists: [setlist],
+            activeSetlistId: 'sl1',
+            allSongs: songs,
+            songsById: songsById,
+            selectedSongId: 's30',
+            selectedEntryId: 'e30',
+            activeUserName: 'toni',
+            visibleFields: const ['singer', 'key', 'tempo', 'duration'],
+            defaultSongDurationSec: 195,
+            onSelectSetlist: (_) {},
+            onSelectSong: (_, _) {},
+            onOpenSetlistCatalog: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Song Nummer 30'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('SongCatalogBody jumps to and highlights the active song on open',
+      (tester) async {
+    tester.view.physicalSize = const Size(960, 620);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    late Directory tmpDir;
+    late StageBookRepository repo;
+    await tester.runAsync(() async {
+      tmpDir = await Directory.systemTemp.createTemp('stagebook_cat_scroll_');
+      repo = StageBookRepository(customRootDir: tmpDir);
+      await repo.initialize();
+      for (var i = 1; i <= 40; i++) {
+        final numStr = i.toString().padLeft(2, '0');
+        await repo.upsertSong(
+          Song(id: 's$numStr', title: 'Katalog Song $numStr', artist: 'Band'),
+        );
+      }
+    });
+
+    try {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildStageDarkTheme(),
+          home: Scaffold(
+            body: SongCatalogBody(
+              repository: repo,
+              activeSongId: 's35',
+              onOpenSong: (_) {},
+              onCreateSong: () async {},
+              onEditSong: (_) async {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Katalog Song 35'), findsOneWidget);
+      expect(find.text('Aktiv'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    } finally {
+      await tester.runAsync(() async {
+        if (await tmpDir.exists()) {
+          await tmpDir.delete(recursive: true);
+        }
+      });
+    }
+  });
+
+  testWidgets('MidiOscCatalogBody manages MIDI/OSC devices inline and toggles active/passive',
+      (tester) async {
+    tester.view.physicalSize = const Size(1024, 720);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    late Directory tmpDir;
+    late StageBookRepository repo;
+    await tester.runAsync(() async {
+      tmpDir = await Directory.systemTemp.createTemp('stagebook_midi_cat_');
+      repo = StageBookRepository(customRootDir: tmpDir);
+      await repo.initialize();
+    });
+
+    try {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildStageDarkTheme(),
+          home: Scaffold(
+            body: MidiOscCatalogBody(repository: repo),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Switch inline to Geräte section
+      await tester.tap(find.textContaining('Geräte ('));
+      await tester.pumpAndSettle();
+
+      expect(find.text('StagePlayer Pro'), findsOneWidget);
+      expect(find.text('Keys (USB-MIDI)'), findsOneWidget);
+      expect(find.text('E-Drum (USB-MIDI)'), findsOneWidget);
+      expect(find.text('AKTIV'), findsNWidgets(3));
+
+      // Toggle first device (sorted alphabetically: E-Drum (USB-MIDI)) to passive
+      await tester.runAsync(() async {
+        await tester.tap(find.byType(Switch).first);
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      });
+      await tester.pumpAndSettle();
+
+      expect(repo.db.midiDevices['usb_fuegi_edrum']?.active, isFalse);
+      expect(find.text('PASSIV'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    } finally {
+      await tester.runAsync(() async {
+        if (await tmpDir.exists()) {
+          await tmpDir.delete(recursive: true);
+        }
+      });
+    }
+  });
+
+  testWidgets('SetlistSidebar displays Genre badge only when genre field is enabled',
+      (tester) async {
+    tester.view.physicalSize = const Size(810, 600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final song = Song(
+      id: 's1',
+      title: 'Bella Napoli',
+      artist: 'Band',
+      tags: ['Fox'],
+      customFields: {'Sänger': 'Toni'},
+    );
+    final sl = Setlist(
+      id: 'sl1',
+      name: 'Test',
+      entries: [
+        SetlistEntry(id: 'e1', entryType: SetlistEntryType.song, songId: 's1'),
+      ],
+    );
+
+    Widget buildSidebar(List<String> fields) => MaterialApp(
+          theme: buildStageDarkTheme(),
+          home: Scaffold(
+            body: SetlistSidebar(
+              width: 280,
+              setlists: [sl],
+              activeSetlistId: 'sl1',
+              allSongs: [song],
+              songsById: {'s1': song},
+              selectedSongId: 's1',
+              selectedEntryId: 'e1',
+              activeUserName: 'toni',
+              visibleFields: fields,
+              defaultSongDurationSec: 195,
+              onSelectSetlist: (_) {},
+              onSelectSong: (_, _) {},
+              onOpenSetlistCatalog: () {},
+            ),
+          ),
+        );
+
+    await tester.pumpWidget(buildSidebar(const ['singer', 'genre', 'duration']));
+    await tester.pumpAndSettle();
+    expect(find.text('Fox'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(buildSidebar(const ['singer', 'duration']));
+    await tester.pumpAndSettle();
+    expect(find.text('Fox'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 }

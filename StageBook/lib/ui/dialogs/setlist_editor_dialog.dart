@@ -278,7 +278,7 @@ class _SetlistEditorDialogState extends State<SetlistEditorDialog> {
     final selected = await showDialog<List<SetlistEntry>>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Row(
+        title: Row(
           children: [
             Icon(Icons.playlist_add_check, color: StageColors.cyan),
             SizedBox(width: 8),
@@ -289,7 +289,7 @@ class _SetlistEditorDialogState extends State<SetlistEditorDialog> {
           width: 540,
           height: 440,
           child: candidates.isEmpty
-              ? const Center(
+              ? Center(
                   child: Text(
                     'Keine weiteren Setlists vorhanden.',
                     style: TextStyle(color: StageColors.textMuted),
@@ -302,7 +302,7 @@ class _SetlistEditorDialogState extends State<SetlistEditorDialog> {
                         padding: const EdgeInsets.fromLTRB(4, 10, 4, 4),
                         child: Text(
                           sl.name,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w800,
                             color: StageColors.cyan,
@@ -329,7 +329,7 @@ class _SetlistEditorDialogState extends State<SetlistEditorDialog> {
                             '${sec.songCount} Songs • ${formatDurationClock(sec.durationSec)}',
                             style: const TextStyle(fontSize: 11),
                           ),
-                          trailing: const Icon(
+                          trailing: Icon(
                             Icons.download_outlined,
                             size: 18,
                             color: StageColors.cyan,
@@ -757,7 +757,7 @@ class _SetlistEditorDialogState extends State<SetlistEditorDialog> {
               const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
-            side: const BorderSide(color: StageColors.border),
+            side: BorderSide(color: StageColors.border),
           ),
           child: SizedBox(
             width: dialogW,
@@ -770,7 +770,7 @@ class _SetlistEditorDialogState extends State<SetlistEditorDialog> {
                   // === TOP HEADER BAR ===
                   Row(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.queue_music,
                         color: StageColors.cyan,
                         size: 22,
@@ -907,7 +907,7 @@ class _SetlistEditorDialogState extends State<SetlistEditorDialog> {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Icon(
+                              Icon(
                                 Icons.flag_outlined,
                                 size: 13,
                                 color: StageColors.textMuted,
@@ -1135,7 +1135,7 @@ class _SetlistEditorDialogState extends State<SetlistEditorDialog> {
           Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               color: StageColors.bgElevated,
               borderRadius: BorderRadius.vertical(top: Radius.circular(9)),
               border: Border(bottom: BorderSide(color: StageColors.border)),
@@ -1242,7 +1242,7 @@ class _SetlistEditorDialogState extends State<SetlistEditorDialog> {
           Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               color: StageColors.bgElevated,
               borderRadius: BorderRadius.vertical(top: Radius.circular(9)),
               border: Border(bottom: BorderSide(color: StageColors.border)),
@@ -1346,7 +1346,7 @@ class _SetlistEditorDialogState extends State<SetlistEditorDialog> {
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
               decoration: BoxDecoration(
                 color: StageColors.cyan.withValues(alpha: 0.14),
-                border: const Border(
+                border: Border(
                   bottom: BorderSide(color: StageColors.cyan, width: 1),
                 ),
               ),
@@ -1357,7 +1357,7 @@ class _SetlistEditorDialogState extends State<SetlistEditorDialog> {
                 children: [
                   Text(
                     '${_selectedLeftEntryIds.length} ausgewählt',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w800,
                       color: StageColors.cyan,
@@ -1388,7 +1388,7 @@ class _SetlistEditorDialogState extends State<SetlistEditorDialog> {
                         borderRadius: BorderRadius.circular(6),
                         border: Border.all(color: StageColors.cyan),
                       ),
-                      child: const Row(
+                      child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(
@@ -1431,7 +1431,7 @@ class _SetlistEditorDialogState extends State<SetlistEditorDialog> {
           // Reorderable entries list
           Expanded(
             child: _entries.isEmpty
-                ? const Center(
+                ? Center(
                     child: Padding(
                       padding: EdgeInsets.all(24),
                       child: Column(
@@ -1594,20 +1594,20 @@ class _SetlistEditorDialogState extends State<SetlistEditorDialog> {
           // Ziel-Set Bar
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               color: StageColors.bgElevated,
               borderRadius: BorderRadius.vertical(top: Radius.circular(9)),
               border: Border(bottom: BorderSide(color: StageColors.border)),
             ),
             child: Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.my_location,
                   size: 16,
                   color: StageColors.cyan,
                 ),
                 const SizedBox(width: 6),
-                const Text(
+                Text(
                   'Einfügen in:',
                   style: TextStyle(
                     fontSize: 12,
@@ -1632,7 +1632,7 @@ class _SetlistEditorDialogState extends State<SetlistEditorDialog> {
                         value: effectiveTarget,
                         isExpanded: true,
                         dropdownColor: StageColors.bgElevated,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w700,
                           color: StageColors.cyan,
@@ -1768,7 +1768,7 @@ class _SetlistEditorDialogState extends State<SetlistEditorDialog> {
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
               decoration: BoxDecoration(
                 color: StageColors.green.withValues(alpha: 0.14),
-                border: const Border(
+                border: Border(
                   top: BorderSide(color: StageColors.green, width: 1),
                   bottom: BorderSide(color: StageColors.green, width: 1),
                 ),
@@ -1777,7 +1777,7 @@ class _SetlistEditorDialogState extends State<SetlistEditorDialog> {
                 children: [
                   Text(
                     '${_selectedRightSongIds.length} ausgewählt',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w800,
                       color: StageColors.green,
@@ -1825,7 +1825,7 @@ class _SetlistEditorDialogState extends State<SetlistEditorDialog> {
           // Available songs list (draggable!)
           Expanded(
             child: filteredSongs.isEmpty
-                ? const Center(
+                ? Center(
                     child: Padding(
                       padding: EdgeInsets.all(16),
                       child: Text(
@@ -1924,7 +1924,7 @@ class _SetlistEditorDialogState extends State<SetlistEditorDialog> {
                                                 s.title,
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
-                                                style: const TextStyle(
+                                                style: TextStyle(
                                                   fontSize: 13,
                                                   fontWeight: FontWeight.w700,
                                                   color:
@@ -1973,7 +1973,7 @@ class _SetlistEditorDialogState extends State<SetlistEditorDialog> {
                                                       maxLines: 1,
                                                       overflow:
                                                           TextOverflow.ellipsis,
-                                                      style: const TextStyle(
+                                                      style: TextStyle(
                                                         fontSize: 10.5,
                                                         color: StageColors
                                                             .textMuted,
@@ -2071,7 +2071,7 @@ class _SetlistEditorDialogState extends State<SetlistEditorDialog> {
                                           tooltip:
                                               'In gewähltes Set einfügen (oder nach links ziehen)',
                                           visualDensity: VisualDensity.compact,
-                                          icon: const Icon(
+                                          icon: Icon(
                                             Icons.add_circle_outline,
                                             size: 20,
                                             color: StageColors.cyan,
@@ -2110,7 +2110,7 @@ class _SetlistEditorDialogState extends State<SetlistEditorDialog> {
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  const Icon(
+                                  Icon(
                                     Icons.music_note,
                                     size: 15,
                                     color: StageColors.cyan,
@@ -2366,7 +2366,7 @@ class _SetHeaderCard extends StatelessWidget {
                                 minWidth: 26,
                                 minHeight: 32,
                               ),
-                              icon: const Icon(
+                              icon: Icon(
                                 Icons.delete_outline,
                                 size: 15,
                                 color: StageColors.red,
@@ -2376,26 +2376,12 @@ class _SetHeaderCard extends StatelessWidget {
                             const SizedBox(width: 2),
                           ],
                         ),
-                        if (targetSetDurationMin > 0 ||
-                            singerDistribution.isNotEmpty)
+                        if (targetSetDurationMin > 0)
                           Padding(
                             padding: const EdgeInsets.fromLTRB(8, 0, 8, 5),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (targetSetDurationMin > 0) ...[
-                                  SetDurationProgressBar(
-                                    durationSec: durationSec,
-                                    targetDurationMin: targetSetDurationMin,
-                                  ),
-                                  if (singerDistribution.isNotEmpty)
-                                    const SizedBox(height: 3),
-                                ],
-                                if (singerDistribution.isNotEmpty)
-                                  SingerDistributionBar(
-                                    distribution: singerDistribution,
-                                  ),
-                              ],
+                            child: SetDurationProgressBar(
+                              durationSec: durationSec,
+                              targetDurationMin: targetSetDurationMin,
                             ),
                           ),
                       ],
@@ -2483,7 +2469,7 @@ class _PauseHeaderCard extends StatelessWidget {
             visualDensity: VisualDensity.compact,
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 26, minHeight: 28),
-            icon: const Icon(
+            icon: Icon(
               Icons.delete_outline,
               size: 15,
               color: StageColors.red,
@@ -2655,7 +2641,7 @@ class _EditorSongRowCard extends StatelessWidget {
                                         song?.title ?? '(Gelöschter Song)',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 12.5,
                                           fontWeight: FontWeight.w600,
                                           color: StageColors.textPrimary,
@@ -2738,7 +2724,7 @@ class _EditorSongRowCard extends StatelessWidget {
                                       song?.title ?? '(Gelöschter Song)',
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 13,
                                         fontWeight: FontWeight.w700,
                                         color: StageColors.textPrimary,
@@ -2842,7 +2828,7 @@ class _EditorSongRowCard extends StatelessWidget {
                             color: StageColors.amber.withValues(alpha: 0.22),
                             borderRadius: BorderRadius.circular(6),
                           ),
-                          child: const Icon(
+                          child: Icon(
                             Icons.warning_amber_rounded,
                             size: 13,
                             color: StageColors.amber,
@@ -2852,7 +2838,7 @@ class _EditorSongRowCard extends StatelessWidget {
                     if (guitarWarn != null)
                       Tooltip(
                         message: guitarWarn.message,
-                        child: const Padding(
+                        child: Padding(
                           padding: EdgeInsets.only(left: 3),
                           child: Icon(
                             Icons.swap_horiz,
@@ -2896,7 +2882,7 @@ class _EditorSongRowCard extends StatelessWidget {
                               ),
                               child: Text(
                                 '$dupCount×',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 10,
                                   fontWeight: FontWeight.w800,
                                   color: StageColors.amber,
@@ -2912,7 +2898,7 @@ class _EditorSongRowCard extends StatelessWidget {
                       padding: EdgeInsets.zero,
                       constraints:
                           const BoxConstraints(minWidth: 28, minHeight: 28),
-                      icon: const Icon(
+                      icon: Icon(
                         Icons.drive_file_move_outline,
                         size: 16,
                         color: StageColors.textMuted,

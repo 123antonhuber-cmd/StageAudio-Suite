@@ -1,11 +1,16 @@
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../data/stagebook_repository.dart';
 import '../../services/bandhelper_importer.dart';
 import '../theme/stage_theme.dart';
+
+const MethodChannel _kIosFileChannel =
+    MethodChannel('de.stageaudio.stagebook/files');
 
 class BandHelperImportDialog extends StatefulWidget {
   const BandHelperImportDialog({super.key, required this.repository});
@@ -27,17 +32,37 @@ class _BandHelperImportDialogState extends State<BandHelperImportDialog> {
 
   @override
   void dispose() {
+    if (!kIsWeb && Platform.isIOS) {
+      _kIosFileChannel
+          .invokeMethod<dynamic>('releaseDirectoryAccess')
+          .catchError((_) {});
+    }
     _pathController.dispose();
     super.dispose();
   }
 
   Future<void> _pickFolder() async {
-    final selected = await FilePicker.getDirectoryPath(
-      dialogTitle: 'BandHelper Backup-Ordner wählen',
-    );
+    String? selected;
+    if (!kIsWeb && Platform.isIOS) {
+      try {
+        selected =
+            await _kIosFileChannel.invokeMethod<String>('pickDirectory');
+      } catch (_) {
+        selected = await FilePicker.getDirectoryPath(
+          dialogTitle: 'BandHelper Backup-Ordner wählen',
+        );
+      }
+    } else {
+      selected = await FilePicker.getDirectoryPath(
+        dialogTitle: 'BandHelper Backup-Ordner wählen',
+      );
+    }
     if (selected != null && selected.isNotEmpty) {
+      final cleanPath = selected.startsWith('file://')
+          ? Uri.parse(selected).toFilePath()
+          : selected;
       setState(() {
-        _pathController.text = selected;
+        _pathController.text = cleanPath;
         _error = null;
       });
     }
@@ -88,7 +113,7 @@ class _BandHelperImportDialogState extends State<BandHelperImportDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Row(
+      title: Row(
         children: [
           Icon(Icons.folder_copy_outlined, color: StageColors.cyan),
           SizedBox(width: 8),
@@ -102,7 +127,7 @@ class _BandHelperImportDialogState extends State<BandHelperImportDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
+              Text(
                 'Der Quellordner wird ausschließlich lesend geöffnet. '
                 'Alle Songs, Setlists, MIDI/OSC-Presets und Dokumente werden '
                 'lokal in den App-Speicher (SHA-256-dedupliziert) importiert.',
@@ -133,7 +158,7 @@ class _BandHelperImportDialogState extends State<BandHelperImportDialog> {
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Dokumente (PDF/JPG/TXT) in lokalen Offline-Cache kopieren'),
-                subtitle: const Text(
+                subtitle: Text(
                   'Empfohlen für vollständigen Offline-Betrieb auf der Bühne',
                   style: TextStyle(fontSize: 12, color: StageColors.textMuted),
                 ),
@@ -146,7 +171,7 @@ class _BandHelperImportDialogState extends State<BandHelperImportDialog> {
                 const SizedBox(height: 6),
                 Text(
                   _statusText,
-                  style: const TextStyle(fontSize: 12, color: StageColors.cyan),
+                  style: TextStyle(fontSize: 12, color: StageColors.cyan),
                 ),
               ],
               if (_error != null) ...[
@@ -160,7 +185,7 @@ class _BandHelperImportDialogState extends State<BandHelperImportDialog> {
                   ),
                   child: Text(
                     _error!,
-                    style: const TextStyle(color: StageColors.red, fontSize: 13),
+                    style: TextStyle(color: StageColors.red, fontSize: 13),
                   ),
                 ),
               ],
@@ -207,7 +232,7 @@ class _ReportCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(Icons.check_circle, color: StageColors.green, size: 18),
+              Icon(Icons.check_circle, color: StageColors.green, size: 18),
               const SizedBox(width: 6),
               Text(
                 'Import erfolgreich (${report.jsonFileName})',
@@ -237,7 +262,7 @@ class _ReportCard extends StatelessWidget {
             ...report.warnings.map(
               (w) => Text(
                 '⚠ $w',
-                style: const TextStyle(color: StageColors.amber, fontSize: 12),
+                style: TextStyle(color: StageColors.amber, fontSize: 12),
               ),
             ),
           ],

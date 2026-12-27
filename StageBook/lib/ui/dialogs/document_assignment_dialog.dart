@@ -59,7 +59,7 @@ class _DocumentAssignmentDialogState extends State<DocumentAssignmentDialog> {
     return AlertDialog(
       title: Row(
         children: [
-          const Icon(Icons.assignment_ind_outlined, color: StageColors.cyan),
+          Icon(Icons.assignment_ind_outlined, color: StageColors.cyan),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -75,7 +75,7 @@ class _DocumentAssignmentDialogState extends State<DocumentAssignmentDialog> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
+            Text(
               'Jedes Dokument wird nur den hier markierten Anwendern angezeigt. '
               'Dokumente ohne Markierung bleiben unsichtbar, bis sie jemandem zugewiesen werden.',
               style: TextStyle(fontSize: 12, color: StageColors.textMuted),
@@ -83,7 +83,7 @@ class _DocumentAssignmentDialogState extends State<DocumentAssignmentDialog> {
             const SizedBox(height: 12),
             Expanded(
               child: docs.isEmpty
-                  ? const Center(
+                  ? Center(
                       child: Text(
                         'Für diesen Song sind noch keine Dokumente hinterlegt.',
                         style: TextStyle(color: StageColors.textMuted),
@@ -135,7 +135,7 @@ class _DocumentAssignmentDialogState extends State<DocumentAssignmentDialog> {
                                     ),
                                   ),
                                   if (doc.users.isEmpty)
-                                    const Padding(
+                                    Padding(
                                       padding: EdgeInsets.only(right: 6),
                                       child: Text(
                                         'Nicht zugewiesen',
@@ -147,7 +147,7 @@ class _DocumentAssignmentDialogState extends State<DocumentAssignmentDialog> {
                                     ),
                                   IconButton(
                                     tooltip: 'Vom Song entfernen',
-                                    icon: const Icon(
+                                    icon: Icon(
                                       Icons.delete_outline,
                                       size: 18,
                                       color: StageColors.red,

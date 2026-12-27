@@ -69,7 +69,7 @@ class IpadPreviewFrame extends StatelessWidget {
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                decoration: const BoxDecoration(
+                decoration: BoxDecoration(
                   color: Color(0xFF0F131A),
                   border: Border(
                     bottom: BorderSide(color: StageColors.border),
@@ -78,7 +78,7 @@ class IpadPreviewFrame extends StatelessWidget {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.tablet_mac,
                       size: 16,
                       color: StageColors.cyan,
@@ -86,7 +86,7 @@ class IpadPreviewFrame extends StatelessWidget {
                     const SizedBox(width: 8),
                     Text(
                       mode.label,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
                         color: StageColors.textPrimary,
@@ -194,7 +194,7 @@ class _FrameBarButton extends StatelessWidget {
             const SizedBox(width: 5),
             Text(
               label,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
                 color: StageColors.textPrimary,

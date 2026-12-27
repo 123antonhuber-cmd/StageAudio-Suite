@@ -120,6 +120,19 @@ class MasterEpochTracker {
   }
 }
 
+/// Computes a `/24` subnet broadcast address (e.g. `192.168.1.42` -> `192.168.1.255`)
+/// for BSD/macOS/iPadOS LAN reliability when `255.255.255.255` hits `EHOSTUNREACH`.
+String? ipv4Slash24Broadcast(String ipv4Address) {
+  final parts = ipv4Address.trim().split('.');
+  if (parts.length != 4) return null;
+  final octets = parts.map(int.tryParse).toList();
+  if (octets.any((o) => o == null || o < 0 || o > 255)) return null;
+  if (octets[0] == 127 || octets[0] == 169 && octets[1] == 254) {
+    return null; // skip loopback & link-local
+  }
+  return '${octets[0]}.${octets[1]}.${octets[2]}.255';
+}
+
 /// UDP-based StageBook LAN broadcast (default port 45460) for internet-free
 /// 1-Master -> N-Slaves live song synchronization with instant switchable Master.
 class StageLanBroadcast extends ChangeNotifier {
@@ -140,8 +153,13 @@ class StageLanBroadcast extends ChangeNotifier {
   RawDatagramSocket? _socket;
   Timer? _heartbeatTimer;
   Timer? _pruneTimer;
+  Timer? _ifaceTimer;
   bool _running = false;
   bool _disposed = false;
+  String? _lastSendError;
+  List<InternetAddress> _broadcastTargets = <InternetAddress>[
+    InternetAddress('255.255.255.255'),
+  ];
 
   final Map<String, LanPeerInfo> _peers = <String, LanPeerInfo>{};
   void Function(LanSongSelectEvent event)? onRemoteSongSelected;
@@ -152,6 +170,30 @@ class StageLanBroadcast extends ChangeNotifier {
   int get masterEpoch => tracker.masterEpoch;
   String get activeMasterName =>
       tracker.isMaster ? userName : tracker.activeMasterName;
+
+  /// Currently reachable Master peer when running as Slave (`null` if Master or no Master seen).
+  LanPeerInfo? get connectedMasterPeer {
+    if (tracker.isMaster) return null;
+    if (tracker.activeMasterDeviceId.isNotEmpty) {
+      final exact = _peers[tracker.activeMasterDeviceId];
+      if (exact != null && exact.isMaster) return exact;
+    }
+    for (final peer in _peers.values) {
+      if (peer.isMaster) return peer;
+    }
+    return null;
+  }
+
+  bool get hasConnectedMaster => connectedMasterPeer != null;
+
+  String get connectedMasterDisplayName {
+    final peer = connectedMasterPeer;
+    if (peer == null) return '';
+    final u = peer.userName.trim();
+    if (u.isNotEmpty) return u;
+    return peer.deviceName.trim();
+  }
+
   List<LanPeerInfo> get peers => _peers.values.toList()
     ..sort((a, b) => a.userName.compareTo(b.userName));
 
@@ -162,10 +204,18 @@ class StageLanBroadcast extends ChangeNotifier {
         InternetAddress.anyIPv4,
         port,
         reuseAddress: true,
+        reusePort: !Platform.isWindows,
       );
       _socket!.broadcastEnabled = true;
-      _socket!.listen(_onSocketEvent);
+      _socket!.listen(
+        _onSocketEvent,
+        onError: (Object error) {
+          debugPrint('StageLanBroadcast: socket stream error: $error');
+        },
+        cancelOnError: false,
+      );
       _running = true;
+      await _refreshBroadcastTargets();
 
       _heartbeatTimer = Timer.periodic(
         const Duration(seconds: 3),
@@ -174,6 +224,10 @@ class StageLanBroadcast extends ChangeNotifier {
       _pruneTimer = Timer.periodic(
         const Duration(seconds: 4),
         (_) => _pruneStalePeers(),
+      );
+      _ifaceTimer = Timer.periodic(
+        const Duration(seconds: 30),
+        (_) => _refreshBroadcastTargets(),
       );
       _sendHello();
       if (!_disposed) notifyListeners();
@@ -190,6 +244,8 @@ class StageLanBroadcast extends ChangeNotifier {
     _heartbeatTimer = null;
     _pruneTimer?.cancel();
     _pruneTimer = null;
+    _ifaceTimer?.cancel();
+    _ifaceTimer = null;
     _socket?.close();
     _socket = null;
     _peers.clear();
@@ -276,13 +332,59 @@ class StageLanBroadcast extends ChangeNotifier {
     });
   }
 
+  Future<void> _refreshBroadcastTargets() async {
+    final unique = <String>{};
+    final targets = <InternetAddress>[];
+    try {
+      final ifaces = await NetworkInterface.list(
+        type: InternetAddressType.IPv4,
+        includeLoopback: false,
+      );
+      for (final iface in ifaces) {
+        for (final addr in iface.addresses) {
+          final bcast = ipv4Slash24Broadcast(addr.address);
+          if (bcast != null && unique.add(bcast)) {
+            targets.add(InternetAddress(bcast));
+          }
+        }
+      }
+    } catch (_) {}
+
+    // On macOS/iOS prefer subnet-directed broadcasts when interfaces are known
+    // to avoid BSD EHOSTUNREACH (errno 65) on 255.255.255.255; keep global
+    // broadcast as fallback (or always on Windows/Linux/Android).
+    if (targets.isEmpty || (!Platform.isMacOS && !Platform.isIOS)) {
+      if (unique.add('255.255.255.255')) {
+        targets.add(InternetAddress('255.255.255.255'));
+      }
+    }
+    _broadcastTargets = targets;
+  }
+
   void _broadcastJson(Map<String, dynamic> payload) {
     final sock = _socket;
     if (sock == null) return;
-    try {
-      final bytes = utf8.encode(jsonEncode(payload));
-      sock.send(bytes, InternetAddress('255.255.255.255'), port);
-    } catch (_) {}
+    final bytes = utf8.encode(jsonEncode(payload));
+    for (final target in _broadcastTargets) {
+      try {
+        sock.send(bytes, target, port);
+        _lastSendError = null;
+      } on SocketException catch (e) {
+        final msg = e.toString();
+        if (_lastSendError != msg) {
+          _lastSendError = msg;
+          debugPrint(
+            'StageLanBroadcast: broadcast send to ${target.address} failed: $e',
+          );
+        }
+      } catch (e) {
+        final msg = e.toString();
+        if (_lastSendError != msg) {
+          _lastSendError = msg;
+          debugPrint('StageLanBroadcast: unexpected broadcast error: $e');
+        }
+      }
+    }
   }
 
   void _onSocketEvent(RawSocketEvent event) {
@@ -323,6 +425,9 @@ class StageLanBroadcast extends ChangeNotifier {
           if (wasMaster && demoted) {
             onDemotedToSlave?.call();
           }
+        } else if (type == 'hello' && tracker.activeMasterDeviceId == remoteId) {
+          tracker.activeMasterDeviceId = '';
+          tracker.activeMasterName = '';
         }
         if (!_disposed) notifyListeners();
       } else if (type == 'release_master') {
@@ -370,7 +475,14 @@ class StageLanBroadcast extends ChangeNotifier {
     final cutoff = DateTime.now().subtract(const Duration(seconds: 10));
     final prevLen = _peers.length;
     _peers.removeWhere((_, peer) => peer.lastSeen.isBefore(cutoff));
-    if (_peers.length != prevLen && !_disposed) {
+    var masterCleared = false;
+    if (tracker.activeMasterDeviceId.isNotEmpty &&
+        !_peers.containsKey(tracker.activeMasterDeviceId)) {
+      tracker.activeMasterDeviceId = '';
+      tracker.activeMasterName = '';
+      masterCleared = true;
+    }
+    if ((_peers.length != prevLen || masterCleared) && !_disposed) {
       notifyListeners();
     }
   }

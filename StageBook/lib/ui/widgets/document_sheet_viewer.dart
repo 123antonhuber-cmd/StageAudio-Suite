@@ -7,6 +7,7 @@ import 'package:pdfrx/pdfrx.dart';
 
 import '../../models/stagebook_models.dart';
 import '../theme/stage_theme.dart';
+import 'empty_sheet_background.dart';
 
 /// Unified sheet viewer optimized for MAXIMUM live-stage visibility:
 /// - NO permanent document/page/edit top bar
@@ -23,6 +24,9 @@ class DocumentSheetViewer extends StatefulWidget {
     required this.otherBandDocumentCount,
     required this.selectedDocumentId,
     required this.personalNotes,
+    this.personalNotesFontSizePt = 14.0,
+    this.personalNotesColorScheme = PersonalNotesColorScheme.globalTheme,
+    this.emptyBackgroundMode = EmptySheetBackgroundMode.editPrompt,
     required this.resolveFile,
     required this.onSelectDocument,
     required this.onAttachDocument,
@@ -37,6 +41,9 @@ class DocumentSheetViewer extends StatefulWidget {
   final int otherBandDocumentCount;
   final String? selectedDocumentId;
   final String personalNotes;
+  final double personalNotesFontSizePt;
+  final PersonalNotesColorScheme personalNotesColorScheme;
+  final EmptySheetBackgroundMode emptyBackgroundMode;
   final File? Function(DocumentAsset doc) resolveFile;
   final ValueChanged<String> onSelectDocument;
   final VoidCallback onAttachDocument;
@@ -120,58 +127,70 @@ class _DocumentSheetViewerState extends State<DocumentSheetViewer> {
       },
       child: Column(
         children: [
-          // Slim, dismissible personal notes banner (only when user has personal notes)
+          // Dynamic-height, dismissible personal notes banner (never truncated!)
           if (showNotesBanner)
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(
-                color: StageColors.amber.withValues(alpha: 0.14),
-                border: Border(
-                  bottom: BorderSide(
-                    color: StageColors.amber.withValues(alpha: 0.45),
+            Builder(
+              builder: (_) {
+                final noteColors =
+                    personalNotesPaletteFor(widget.personalNotesColorScheme);
+                return Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
                   ),
-                ),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  const Icon(
-                    Icons.sticky_note_2,
-                    size: 14,
-                    color: StageColors.amber,
+                  decoration: BoxDecoration(
+                    color: noteColors.background,
+                    border: Border(
+                      bottom: BorderSide(color: noteColors.border),
+                    ),
                   ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: InkWell(
-                      onTap: widget.onEditPersonalNotes,
-                      child: Text(
-                        widget.personalNotes,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFFFDE68A),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(top: 1),
+                        child: Icon(
+                          Icons.sticky_note_2,
+                          size: (widget.personalNotesFontSizePt + 2)
+                              .clamp(14.0, 26.0),
+                          color: noteColors.icon,
                         ),
                       ),
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  InkWell(
-                    onTap: () => setState(() => _noteDismissedForSong = true),
-                    borderRadius: BorderRadius.circular(10),
-                    child: const Padding(
-                      padding: EdgeInsets.all(2),
-                      child: Icon(
-                        Icons.close,
-                        size: 15,
-                        color: StageColors.amber,
+                      const SizedBox(width: 7),
+                      Expanded(
+                        child: InkWell(
+                          onTap: widget.onEditPersonalNotes,
+                          child: Text(
+                            widget.personalNotes,
+                            softWrap: true,
+                            style: TextStyle(
+                              fontSize: widget.personalNotesFontSizePt,
+                              height: 1.25,
+                              fontWeight: FontWeight.w600,
+                              color: noteColors.text,
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
+                      const SizedBox(width: 4),
+                      InkWell(
+                        onTap: () =>
+                            setState(() => _noteDismissedForSong = true),
+                        borderRadius: BorderRadius.circular(10),
+                        child: Padding(
+                          padding: const EdgeInsets.all(2),
+                          child: Icon(
+                            Icons.close,
+                            size: 16,
+                            color: noteColors.icon,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                );
+              },
             ),
 
           // Full-height document canvas with 0-height floating overlays only when needed
@@ -228,7 +247,7 @@ class _DocumentSheetViewerState extends State<DocumentSheetViewer> {
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(
+                            Icon(
                               Icons.layers_outlined,
                               size: 14,
                               color: StageColors.cyan,
@@ -263,7 +282,7 @@ class _DocumentSheetViewerState extends State<DocumentSheetViewer> {
                       onTap: () =>
                           setState(() => _noteDismissedForSong = false),
                       borderRadius: BorderRadius.circular(16),
-                      child: const _FloatingPill(
+                      child: _FloatingPill(
                         child: Icon(
                           Icons.sticky_note_2,
                           size: 15,
@@ -421,7 +440,7 @@ class _DocumentSheetViewerState extends State<DocumentSheetViewer> {
               child: Text(
                 'Bild konnte nicht geladen werden:\n$err',
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: StageColors.red),
+                style: TextStyle(color: StageColors.red),
               ),
             ),
           ),
@@ -441,7 +460,7 @@ class _DocumentSheetViewerState extends State<DocumentSheetViewer> {
             padding: const EdgeInsets.all(20),
             child: SelectableText(
               snap.data ?? '',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 18,
                 height: 1.45,
                 color: StageColors.textPrimary,
@@ -454,13 +473,13 @@ class _DocumentSheetViewerState extends State<DocumentSheetViewer> {
   }
 
   Widget _buildEmptyState() {
-    return Center(
+    final editPrompt = Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
+            Icon(
               Icons.assignment_ind_outlined,
               size: 56,
               color: StageColors.textMuted,
@@ -478,7 +497,7 @@ class _DocumentSheetViewerState extends State<DocumentSheetViewer> {
                       'Für andere Bandmitglieder sind ${widget.otherBandDocumentCount} Dokument(e) hinterlegt.'
                   : 'Weise ein bestehendes Dokument zu, hänge eine neue Datei an '
                       'oder öffne deinen persönlichen Songtext.',
-              style: const TextStyle(color: StageColors.textMuted),
+              style: TextStyle(color: StageColors.textMuted),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 18),
@@ -509,6 +528,11 @@ class _DocumentSheetViewerState extends State<DocumentSheetViewer> {
         ),
       ),
     );
+    return EmptySheetBackground(
+      mode: widget.emptyBackgroundMode,
+      song: widget.song,
+      editContent: editPrompt,
+    );
   }
 
   Widget _buildMissingFileState(DocumentAsset doc) {
@@ -518,7 +542,7 @@ class _DocumentSheetViewerState extends State<DocumentSheetViewer> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
+            Icon(
               Icons.warning_amber_rounded,
               size: 48,
               color: StageColors.amber,
@@ -530,7 +554,7 @@ class _DocumentSheetViewerState extends State<DocumentSheetViewer> {
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 6),
-            const Text(
+            Text(
               'Prüfe beim BandHelper-Import, ob die Option „Dokumente kopieren“ aktiv war '
               'oder ob die Datei im Backup-Ordner fehlt.',
               style: TextStyle(color: StageColors.textMuted),

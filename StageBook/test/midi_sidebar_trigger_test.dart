@@ -124,5 +124,74 @@ void main() {
       // Unconfigured user falls back to defaults
       expect(restored.setlistFieldsForUser('Wolfi'), contains('keys'));
     });
+
+    test('AppSettings round-trips per-user SP and MIDI-In sidebar triggers independently', () {
+      final original = AppSettings(
+        activeUserId: 'toni',
+        userAutoSidebarOnStagePlayerPlay: {
+          'toni': true,
+          'Fuegi': false,
+          'Wolfi': true,
+        },
+        userMidiSidebarToggle: {
+          'toni': MidiSidebarTriggerConfig(
+            enabled: true,
+            portName: 'FM9',
+            triggerType: MidiInTriggerType.controlChange,
+            channel: 7,
+            number: 64,
+            minValue: 64,
+          ),
+          'Fuegi': MidiSidebarTriggerConfig(
+            enabled: true,
+            portName: 'E-Drum',
+            triggerType: MidiInTriggerType.noteOn,
+            channel: 10,
+            number: 42,
+            minValue: 1,
+          ),
+        },
+      );
+
+      final restored = AppSettings.fromJson(original.toJson());
+      // Per-user isolation
+      expect(restored.autoSidebarOnStagePlayerPlayForUser('toni'), isTrue);
+      expect(restored.autoSidebarOnStagePlayerPlayForUser('Fuegi'), isFalse);
+      expect(restored.autoSidebarOnStagePlayerPlayForUser('Wolfi'), isTrue);
+      expect(restored.autoSidebarOnStagePlayerPlayForUser('Bianca'), isFalse);
+
+      // Case-insensitive lookup
+      expect(restored.autoSidebarOnStagePlayerPlayForUser('TONI'), isTrue);
+      expect(restored.midiSidebarToggleForUser('TONI').portName, 'FM9');
+      expect(restored.midiSidebarToggleForUser('TONI').channel, 7);
+
+      expect(restored.midiSidebarToggleForUser('Fuegi').enabled, isTrue);
+      expect(restored.midiSidebarToggleForUser('Fuegi').portName, 'E-Drum');
+      expect(restored.midiSidebarToggleForUser('Fuegi').number, 42);
+      expect(restored.midiSidebarToggleForUser('Wolfi').enabled, isFalse);
+    });
+
+    test('Legacy global SP/MIDI sidebar trigger JSON falls back only to activeUserId', () {
+      final legacy = AppSettings.fromJson({
+        'activeUserId': 'toni',
+        'autoSidebarOnStagePlayerPlay': true,
+        'midiSidebarToggle': {
+          'enabled': true,
+          'portName': 'LegacyPedal',
+          'triggerType': 'controlChange',
+          'channel': 1,
+          'number': 65,
+          'minValue': 64,
+        },
+      });
+
+      expect(legacy.autoSidebarOnStagePlayerPlayForUser('toni'), isTrue);
+      expect(legacy.autoSidebarOnStagePlayerPlayForUser('TONI'), isTrue);
+      expect(legacy.autoSidebarOnStagePlayerPlayForUser('Wolfi'), isFalse);
+
+      expect(legacy.midiSidebarToggleForUser('toni').enabled, isTrue);
+      expect(legacy.midiSidebarToggleForUser('toni').portName, 'LegacyPedal');
+      expect(legacy.midiSidebarToggleForUser('Wolfi').enabled, isFalse);
+    });
   });
 }

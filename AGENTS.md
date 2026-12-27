@@ -41,41 +41,51 @@ Dieses Dokument fasst die Projektstruktur, den Tech-Stack, zentrale Architektur-
 ```text
 StageBook/
 ├── docs/KONZEPT.md                         # Fach- & Architekturkonzept inkl. Backup-Analyse
+├── assets/images/
+│   └── sound_celebration_logo.png          # Eingebundenes Sound-Celebration-Wasserzeichen (transparent PNG)
 ├── lib/
-│   ├── main.dart                           # Einstiegspunkt, StageBookApp + IpadPreviewFrame
-│   ├── models/stagebook_models.dart        # Datenmodelle (BandUser, Song, Setlist, DocumentAsset,
-│   │                                       # MidiPreset, MidiCommandStep, UserSongSettings, AppSettings)
-│   ├── data/stagebook_repository.dart      # Atomare JSON-Persistenz + SHA-256 Asset-Speicher
+│   ├── main.dart                           # Einstiegspunkt, StageBookApp + IpadPreviewFrame (dynamische Themes)
+│   ├── models/stagebook_models.dart        # Datenmodelle (BandUser, Song, Setlist, DocumentAsset, NamedColorOption,
+│   │                                       # MidiDevice, MidiPreset, MidiCommandStep, UserSongSettings, AppSettings)
+│   ├── data/stagebook_repository.dart      # Atomare JSON-Persistenz + SHA-256 Asset-Speicher + Parameter-Registry
 │   ├── services/
-│   │   ├── bandhelper_importer.dart        # Import von BandHelper-JSON + optional songs_*.txt TSV
-│   │   └── midi_input_service.dart         # MIDI-In Listener & MIDI Learn (aktuell WinMM via dart:ffi)
+│   │   ├── bandhelper_importer.dart        # Import von BandHelper-JSON + optional songs_*.txt TSV (inkl. Tags/Genre)
+│   │   ├── local_backup_service.dart       # Pure-Dart ZIP (.stagebook) Komplett-Backup & Restore + App-Ordner-Backup
+│   │   ├── midi_input_service.dart         # MIDI-In Listener & MIDI Learn (CoreMIDI macOS/iPadOS + WinMM Windows)
+│   │   └── midi_output_service.dart        # MIDI-Out (CoreMIDI/BLE-MIDI CME WIDI, MSB→LSB→PC, Aktiv/Passiv-Prüfung)
 │   ├── network/
 │   │   ├── osc_encoder.dart                # OSC 1.0 Encoder (4-Byte-Alignment)
-│   │   ├── stageplayer_client.dart         # UDP-OSC :9000 + HTTP /api/state & WS :8080
-│   │   └── stage_lan_broadcast.dart        # UDP :45460 Master/Slave Broadcast mit Master-Epoche
+│   │   ├── stageplayer_client.dart         # UDP-OSC :9000 + HTTP /api/state & WS :8080 (ohne Havarie)
+│   │   └── stage_lan_broadcast.dart        # UDP :45460 Master/Slave Broadcast (/24-Subnetz, Master-Epoche, Slave←Master)
 │   ├── utils/
+│   │   ├── pin_security.dart               # SHA-256 4-stellige Benutzerwechsel-PIN & Offline-Wiederherstellung
 │   │   ├── rich_lyrics_parser.dart         # HTML-Lyrics Parser + WYSIWYG StyledLyricsController
 │   │   ├── setlist_timing.dart             # Set-/Setlist-Restlaufzeit & Set-Dauer (Fallback 3:15)
 │   │   └── setlist_editor_logic.dart       # Reine Reorder-, Batch-, Warnungs-, Board- & Klon-Logik
 │   └── ui/
-│       ├── theme/stage_theme.dart          # Dunkles Bühnen-Theme, singerColorFor(), guitarColorFor()
-│       ├── screens/live_stage_screen.dart  # Hauptbildschirm (Top-Bar, Splitter, Viewer, Statusleiste)
+│       ├── theme/stage_theme.dart          # 5 Farb-Themes (kompakte Dichte), StageParameterRegistry, Notiz-Paletten
+│       ├── screens/live_stage_screen.dart  # Hauptbildschirm (2-zeiliger Header, Menü, Overlay-Drawer am iPhone, Fußzeile)
 │       ├── widgets/
-│       │   ├── setlist_sidebar.dart        # Stufenlos skalierbare Live-Setlist (155–380 px)
+│       │   ├── setlist_sidebar.dart        # Stufenlos skalierbare Live-Setlist (155–380 px), 42px Suche/Setlist, Auto-Scroll
 │       │   ├── setlist_board_view.dart     # Mehrspaltige Board-Ansicht (1–4 Spalten) + Drag & Drop
-│       │   ├── document_sheet_viewer.dart  # PDF/Bild/TXT-Viewer mit schwebenden Pills
-│       │   ├── drummer_reflow_viewer.dart  # Barriereoptimierter Reflow-Text-Viewer + SP-Sync Scroll
-│       │   └── ipad_preview_frame.dart     # 10" iPad-Simulation (1080×810 / 810×1080)
-│       └── dialogs/                        # Kataloge, Editoren, BandHelper-Import, Settings
-└── test/                                   # 35 Unit- & Widget-Tests (alle grün)
+│       │   ├── document_sheet_viewer.dart  # PDF/Bild/TXT-Viewer + dynamische Notiz-Leiste + EmptySheetBackground
+│       │   ├── drummer_reflow_viewer.dart  # Barriereoptimierter Reflow-Text-Viewer + SP-Sync Scroll + EmptySheetBackground
+│       │   ├── empty_sheet_background.dart # Wählbarer Hintergrund ohne Text/Dokument (inkl. SC-Logo)
+│       │   └── ipad_preview_frame.dart     # 10" iPad-Simulation (nur Desktop; auf iOS/Android ausgeblendet)
+│       └── dialogs/                        # LibraryHubDialog (4 Tabs), SettingsDialog (5 Tabs), Editoren, Backup/Import
+└── test/                                   # 61 Unit- & Widget-Tests (alle grün)
     ├── bandhelper_importer_test.dart
     ├── lan_broadcast_test.dart
+    ├── local_backup_service_test.dart
+    ├── midi_output_service_test.dart
     ├── midi_sidebar_trigger_test.dart
     ├── osc_encoder_test.dart
+    ├── pin_security_test.dart
     ├── rich_lyrics_parser_test.dart
     ├── setlist_editor_logic_test.dart
     ├── setlist_timing_test.dart
     ├── singer_color_test.dart
+    ├── stagebook_features_test.dart
     ├── stageplayer_client_test.dart
     └── widget_test.dart
 ```
@@ -86,9 +96,11 @@ StageBook/
 
 ### Benutzer & Daten-Trennung
 - **5 Bandmitglieder (alle Admin):** `Bianca`, `Fuegi` (Drummer Jörg), `Kessy`, `toni`, `Wolfi`.
-- **Gemeinsame Daten vs. persönliche Daten:** `Song`, `Setlist` und `DocumentAsset` sind gemeinsam; persönliche Texte, Notizen, Zoom/Kontrast, Autoscroll-Modus, Dokumentauswahl und sichtbare Setlist-Zeilenfelder sind strikt pro Benutzer getrennt (`UserSongSettings`, `AppSettings.userSetlistFields`).
+- **Gemeinsame Daten vs. persönliche Daten:** `Song`, `Setlist` und `DocumentAsset` sind gemeinsam; persönliche Texte, Notizen, Zoom/Kontrast, Autoscroll-Modus, Dokumentauswahl, sichtbare Setlist-Zeilenfelder (`AppSettings.userSetlistFields`) sowie **SP-/MIDI-Sidebar-Auto-Toggle** (`userAutoSidebarOnStagePlayerPlay`, `userMidiSidebarToggle`) sind strikt pro Benutzer getrennt.
 - **Strikte Dokument-Zuweisung:** `DocumentAsset.appliesToUser()` liefert bei leerer Benutzerliste bewusst `false` — ein Dokument wird nur den explizit zugewiesenen Musikern angezeigt.
-- **Setlist-Felder pro User:** Standardmäßig ist `Gitarre` nur für `toni` und `Keys` nur für `Wolfi` aktiviert (im Setup umschaltbar). Die aktive Benutzerauswahl befindet sich ebenfalls im Setup.
+- **Setlist-Felder pro User:** Standardmäßig ist `Gitarre` nur für `toni` und `Keys` nur für `Wolfi` aktiviert (im Setup umschaltbar, inkl. **`Genre`** aus BandHelper-Tags).
+- **Benutzerwechsel-Schutz:** Im Setup geschützt durch Warn-Dialog + optionale **4-stellige PIN** (SHA-256) inkl. Offline-Wiederherstellung (8-stelliger Code `XXXX-XXXX` & Bühnen-Notfallphrase `PIN ZURÜCKSETZEN`).
+- **Ansicht (PDF / Text):** Umschalter liegt im User-Setup (*Design & Anzeige*). Der aktive Benutzer steht fest und nicht abwählbar links in der Fußzeile.
 
 ### BandHelper-Import
 - Importiert Projekt-JSON (z. B. `Sound Celebration 1.json`) + optional `songs_*.txt` (TSV) und den lokalen Dokumenten-Ordner (im Backup 529 Dateien: PDF/JPG/JPEG/TXT).
@@ -102,23 +114,32 @@ StageBook/
 ### StagePlayer Pro & Bühnen-WLAN
 - **Keine Änderungen an `StagePlayerPro` nötig.**
 - `StagePlayerClient` sendet OSC per UDP `:9000` und liest Zustand/Telemetrie per `GET /api/state` & `WS /ws` auf `:8080`.
-- **Havarie-Erkennung:** Der `havarie`-Track gilt als **aktiv**, sobald `muted == false` ist (im UI großer roter `HAVARIE EIN`-Button).
-- **Master/Slave:** Umschaltbar über den Header-Button, mit Epochenschutz (`masterEpoch`) und persistentem Startmodus (`AppSettings.startAsMaster`). Nur der Master sendet OSC & LAN-Songwechsel.
+- **Havarie-Funktion entfernt** (kein Havarie-Schalter mehr in StageBook).
+- **Master/Slave:** Umschaltbar über den Header-Button, mit Epochenschutz (`masterEpoch`) und persistentem Startmodus (`AppSettings.startAsMaster`). Nur der Master sendet OSC & LAN-Songwechsel; Slaves zeigen **`SLAVE ← <Master-Name>`** mit Live-Punkt.
+- **macOS & iPadOS Plattform-Support:** Entitlements (`network.client`, `network.server`, `files.user-selected.read-write`, `device.bluetooth`), `/24`-Subnetz-Broadcast, iOS `Info.plist` (`NSLocalNetworkUsageDescription`, `NSBonjourServices`, `NSBluetoothAlwaysUsageDescription`, `UIFileSharingEnabled`) und native `StageBookIosFileBridge` für Security-Scoped BandHelper-Ordner.
 
-### UI- & Setlist-Ergonomie
-- **Maximierter Text-/PDF-Bereich:** Einzeilige Top-Bar (großer Setlist-Toggle, Song-Titel **+ Interpret** neben Sänger-Farbpunkt, Master/Slave, kompakter SP-Status, große `START`/`STOP`- und `HAVARIE`-Buttons, alle 4 Kataloge im `⋮`-Menü).
-- **Live-Setlist-Sidebar:** Stufenlos in der Breite verstellbar (`155–380 px`), proportionale Skalierung, Favoriten-Schnellauswahl, einheitliche Zeilenhöhe (mit/ohne Sänger), **set-weise Nummerierung ab `1.`**, feine helle Trennlinien (`Color(0x45E2E8F0)`), Set-Header mit Dauer (Standard-Fallback **`3:15` = `195 s`**, im Setup konfigurierbar), optionaler Auto-Toggle über StagePlayer-Play und MIDI-In.
-- **Farbcodierung:**
-  - Sänger: `Frau`/`Bianca`/`Kessy` (Pink), `Toni` (Sky), `Jörg`/`Fuegi` (Amber), `Wolfi` (Grün), `Frank` (Violett), `Instrumental` (Slate).
-  - Gitarren: `Acoustik`/`Acoustic`/`Akustik`/`Akoustik` (Amber `#F59E0B`), `12er` (Orange `#FF7A1A`), `Tele` (Sky `#38BDF8`), `Strat` (Coral `#F87171`), `Cort` (Teal `#2DD4BF`), `Godin` (Violett `#C084FC`).
-- **Setlist-Editor (`Liste` & `Board`):**
-  - Großes Fenster mit Undo/Redo (`Strg/Cmd+Z`, `Strg+Y`), Suche (`Strg/Cmd+F`, `Enter` fügt 1. Treffer ein), ziehbarem Teiler, Mehrfachauswahl (`Auswahl` / `Shift`-Klick), Set-Import aus anderen Setlists, Ziel-Set, Filter **`Nur unverteilte`**, Duplikat-Badges (`2×`), Mini-Ansicht, Kompakt-Modus, Ziel-Dauer-Fortschrittsbalken (`AppSettings.targetSetDurationMin`, Standard `45 min`), Sänger-Verteilungsbalken und Planungshinweisen (`3+` gleiche Sänger, Gitarrenwechsel, fehlendes OSC).
-  - **Board-Ansicht:** Alle Sets nebeneinander (1–4 Spalten) mit kompakten Song-Kacheln inkl. Drag & Drop innerhalb/zwischen Sets und direkt aus dem Song-Pool.
-- **Kataloge & Sicherheit:** Kataloge (Songs, Setlists, MIDI/OSC, Dokumente) bleiben beim Bearbeiten geöffnet; alle Lösch-/Entfern-Aktionen verlangen eine Bestätigung.
+### MIDI / OSC & Hardware
+- **Native CoreMIDI & Bluetooth-MIDI (CME WIDI):** Swift-Platform-Channel auf macOS (`MainFlutterWindow.swift`) und iPadOS (`AppDelegate.swift`) inkl. Hot-Plug, MIDI-In, MIDI-Out (`MIDISendEventList`) und BLE-MIDI-Pairing.
+- **USB-MIDI-Vorbelegung:** Standardgeräte für `Wolfi` (**Keys (USB-MIDI)**, Ch 1) und `Fuegi` (**E-Drum (USB-MIDI)**, Ch 10) mit `portHint: ''` (alle Ports aktiv).
+- **Aktiv/Passiv-Schalter & Quick-Status:** Top-Bar **`MIDI`**-Pill öffnet sofort aktive In-/Out-Ports & Aktiv/Passiv-Schalter; passive Geräte werden beim Senden übersprungen.
+- **Einheitliche Geräteverwaltung nur im Katalog:** Doppelte Verwaltung aus *Setup → Parameter* entfernt; vollständige Inline-Verwaltung (**`Presets` | `Geräte`**) im MIDI-/OSC-Katalog inkl. Live-Ports, Port-Filter-Chips, Benutzerzuweisung und Bluetooth-MIDI.
+
+### UI-, Design- & Setlist-Ergonomie
+- **5 Farb-Themes (fest auf kompakte Dichte):** *Stage Dark*, *OLED Bühnen-Schwarz*, *Studio Warm*, *Midnight Indigo*, *Open-Air Tageslicht*.
+- **Frei konfigurierbare Parameter:** *User*, *Sänger*, *Gitarren*, *Keys*, **Genre** (automatisch aus den 30 BandHelper-Tags / Schlagwörtern befüllt; im Song-Editor, Song-Katalog und als Setlist-Feld nutzbar).
+- **Maximierter Text-/PDF-Bereich & klares Top-Bar-Menü:**
+  - Setlist-Toggle, **Titel über Interpret** (große Schrift `19 pt` / `15.5 pt`), Master/Slave, MIDI-Status, SP-Status, `START`/`STOP` (nur Master) und **ein gemeinsamer `Menü`-Button** für *Bibliothek (4-Tab-`LibraryHubDialog`)*, *Setup (5-Tab-`SettingsDialog`)*, *Backup & Import* sowie (nur Desktop) die iPad-Vorschau.
+  - Songs werden ausschließlich über **Menü → Katalog: Songs** bearbeitet (direkter Auto-Sprung & **`Aktiv`**-Markierung beim aktiven Setlist-Song).
+  - **Responsives Layout:** iPhone (`< 650 px`) nutzt Overlay-Drawer, kompakte Top-Bar und Einzelansicht-Toggle im Dokumente-Katalog.
+- **Hintergrund ohne Text/Dokument:** Wählbar zwischen *Bearbeiten wie bisher*, *Kein Hintergrund*, *StageBook-Logo (gedeckt)*, *Sound Celebration Logo (gedeckt)* und *Songtitel*.
+- **Persönliche Notizen:** Globale Schriftgröße (`10–32 pt`), wählbares Farbschema (Standard: **`Global (Design)`** — passt sich dem aktiven Theme an) und **dynamische Höhe** ohne Abschneidung.
+- **Live-Setlist-Sidebar:** Aufgeräumt (ohne Edit/+Setlist/Legende/+Song), stufenlos skalierbar (`155–380 px`), gleich hohe **`42 px`** Setlist-/Suche-Felder, Auto-Scroll zum aktiven Song, set-weise Nummerierung ab `1.`, Set-Header mit Dauer (Standard-Fallback **`3:15` = `195 s`**).
+- **Setlist-Editor (`Liste` & `Board`):** Undo/Redo, Suche, Mehrfachauswahl, Set-Import, Filter `Nur unverteilte`, Duplikat-Badges (`2×`), Mini-Ansicht, Kompakt-Modus, Ziel-Dauer-Fortschrittsbalken (`targetSetDurationMin`, Standard `45 min`) und Planungshinweise (Stimmenverteilungs-Balken entfernt).
+- **Lokales Komplett-Backup (`.stagebook`):** Pure-Dart-ZIP-Archiv (Store + CRC-32) inkl. Datenbank, Manifest und `assets/` unter **Setup → Backup & Import**, plus **„Im App-Ordner sichern“** (`StageBook_Backups/`, direkt in der iPad-Dateien-App sichtbar).
 
 ### Datenhaltung & Datenschutz
 - Laufzeitdaten liegen lokal unter `<appSupportDir>/StageBook/` (`stagebook_db.json`, `.bak.json`, content-addressed `assets/`).
-- **Wichtig:** Echte BandHelper-Backups, Band-PDFs und `stagebook_db.json` gehören **niemals** ins Git-Repository (durch `.gitignore` ausgeschlossen).
+- **Wichtig:** Echte BandHelper-Backups, Band-PDFs, `*.stagebook`-Backup-Archive und `stagebook_db.json` gehören **niemals** ins Git-Repository (durch `.gitignore` ausgeschlossen). Einzige Ausnahme unter `StageBook/assets/` ist das eingebundene App-Wasserzeichen `StageBook/assets/images/sound_celebration_logo.png`.
 
 ---
 
@@ -129,8 +150,8 @@ Alle Flutter-Befehle im Unterordner `StageBook/` ausführen:
 ```bash
 cd StageBook
 flutter pub get
-flutter analyze      # Ziel: 0 errors, 0 warnings (info-Hinweise zu package:material_ui sind unkritisch)
-flutter test         # Ziel: 35/35 Tests bestanden
+flutter analyze --no-fatal-infos # Ziel: 0 errors, 0 warnings (info-Hinweise zu package:material_ui sind unkritisch)
+flutter test                      # Ziel: 61/61 Tests bestanden
 ```
 
 ### macOS (Pflege & Desktop-Test)
@@ -169,14 +190,13 @@ flutter build windows --release
 
 ---
 
-## 5. Offene Punkte / Nächste Schritte auf dem Mac (Etappe 2)
+## 5. Offene Punkte / Nächste Schritte (Etappe 3 & 4)
 
-1. **macOS- & iPadOS-Netzwerk-Berechtigungen prüfen:**
-   - Für UDP-Broadcast (`:45460`), OSC (`:9000`) und WebSocket (`:8080`) in `macos/Runner/DebugProfile.entitlements` & `Release.entitlements` sicherstellen, dass `com.apple.security.network.client` und `com.apple.security.network.server` aktiv sind.
-   - In `ios/Runner/Info.plist` `NSLocalNetworkUsageDescription` (und ggf. `NSBonjourServices`) für den lokalen Bühnen-WLAN-Zugriff unter iPadOS eintragen.
-2. **Natives CoreMIDI / Bluetooth-MIDI (CME WIDI):**
-   - `lib/services/midi_input_service.dart` nutzt aktuell Windows WinMM über `dart:ffi`. Auf macOS/iPadOS folgt ein nativer Swift-Platform-Channel mit `CoreMIDI` & `CoreBluetooth` (und auf Android Kotlin `android.media.midi`).
-3. **Cloud-Sync (geplant):**
-   - Verschlüsselter Delta-Sync (z. B. Supabase EU Frankfurt free-tier) für die 5 Bandmitglieder und ca. 135 MB Dokumente außerhalb der Bühne.
-4. **Tests auf dem Mac beachten:**
-   - `test/bandhelper_importer_test.dart` enthält einen Dry-Run-Test, der das lokale BandHelper-Backup überspringt oder nur bei Vorhandensein liest — bitte prüfen, falls ein Pfad Windows-spezifisch ist.
+- **Erledigt auf dem Mac (Etappe 2):**
+  - macOS- & iPadOS-Netzwerk-/Sandbox-Berechtigungen, `/24`-Subnetz-Broadcast, `StageBookIosFileBridge`.
+  - Natives `CoreMIDI` & Bluetooth-MIDI (CME WIDI) auf macOS & iPadOS, USB-MIDI-Defaults, Aktiv/Passiv-Geräte.
+  - Lokales `.stagebook`-Komplett-Backup + App-Ordner-Backup, 5 Themes, Genre-Feld, Benutzerwechsel-PIN, iPhone-Layout.
+- **Nächste Schritte:**
+  1. **Etappe 3 — Cloud-Sync & LAN-Setlist-Sync:** Verschlüsselter Offline-First Delta-Sync (Supabase EU Frankfurt Free-Tier, 5 Logins mit RLS, SHA-256-Deduplizierung für ca. 135 MB Dokumente, Konfliktkopien), Offline-LAN-Setlist-Push vom Master an Slaves sowie Papierkorb-Wiederherstellung.
+  2. **Etappe 4 — PDF-Vektor-Notizen & Live-Komfort:** Stift/Marker/Radierer/Text-Overlay als plattformübergreifendes Vektor-JSON, MIDI-/Pedal-Blättern, 1-Tipp „MIDI erneut senden“, AutoScroll-Anker.
+  3. **Optional — Android-MIDI-Bridge:** Kotlin `android.media.midi` für Backup-Tablets.

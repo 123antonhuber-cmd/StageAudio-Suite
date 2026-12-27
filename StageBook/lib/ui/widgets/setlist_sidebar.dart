@@ -21,10 +21,7 @@ class SetlistSidebar extends StatefulWidget {
     required this.defaultSongDurationSec,
     required this.onSelectSetlist,
     required this.onSelectSong,
-    required this.onCreateSetlist,
-    required this.onEditActiveSetlist,
     required this.onOpenSetlistCatalog,
-    required this.onCreateSong,
   });
 
   static const String allSongsId = '__ALL_SONGS__';
@@ -42,10 +39,7 @@ class SetlistSidebar extends StatefulWidget {
   final int defaultSongDurationSec;
   final ValueChanged<String> onSelectSetlist;
   final void Function(Song song, String entryId) onSelectSong;
-  final VoidCallback onCreateSetlist;
-  final VoidCallback onEditActiveSetlist;
   final VoidCallback onOpenSetlistCatalog;
-  final VoidCallback onCreateSong;
 
   @override
   State<SetlistSidebar> createState() => _SetlistSidebarState();
@@ -53,13 +47,57 @@ class SetlistSidebar extends StatefulWidget {
 
 class _SetlistSidebarState extends State<SetlistSidebar> {
   final TextEditingController _searchController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
+  final GlobalKey _activeRowKey = GlobalKey();
   String _query = '';
-  bool _showLegend = false;
+  String? _lastScrollSignature;
 
   @override
   void dispose() {
     _searchController.dispose();
+    _scrollController.dispose();
     super.dispose();
+  }
+
+  void _scheduleScrollToActive({
+    required String signature,
+    required int? activeIndex,
+    required double scale,
+  }) {
+    if (_lastScrollSignature == signature) return;
+    _lastScrollSignature = signature;
+    if (activeIndex == null || activeIndex < 0) return;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final ctx = _activeRowKey.currentContext;
+      if (ctx != null) {
+        Scrollable.ensureVisible(
+          ctx,
+          alignment: 0.35,
+          duration: Duration.zero,
+        );
+        return;
+      }
+      if (!_scrollController.hasClients) return;
+      final estRowHeight = (54.0 * scale).clamp(40.0, 68.0);
+      final target = (activeIndex * estRowHeight - 120.0).clamp(
+        0.0,
+        _scrollController.position.maxScrollExtent,
+      );
+      _scrollController.jumpTo(target);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final ctx2 = _activeRowKey.currentContext;
+        if (ctx2 != null) {
+          Scrollable.ensureVisible(
+            ctx2,
+            alignment: 0.35,
+            duration: Duration.zero,
+          );
+        }
+      });
+    });
   }
 
   int _countSongsUntilNextBreak(List<SetlistEntry> entries, int startAfter) {
@@ -98,10 +136,16 @@ class _SetlistSidebarState extends State<SetlistSidebar> {
     ];
 
     final q = _query.trim().toLowerCase();
+    // 1/3 smaller than 63px -> crisp 42px stage height for both fields
+    final fieldHeight = (42 * scale).clamp(34.0, 50.0);
+    final fieldTextSize = (13.5 * scale).clamp(10.5, 16.0);
+    final fieldRadius = BorderRadius.circular(StageColors.activeTheme.cardRadius);
+    final scrollSig =
+        '${widget.activeSetlistId}|${widget.selectedEntryId}|${widget.selectedSongId}|$q';
 
     return Container(
       width: widget.width,
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: StageColors.bgSurface,
         border: Border(right: BorderSide(color: StageColors.border)),
       ),
@@ -111,304 +155,138 @@ class _SetlistSidebarState extends State<SetlistSidebar> {
             padding: EdgeInsets.fromLTRB(
               8 * scale,
               8 * scale,
-              6 * scale,
+              8 * scale,
               5 * scale,
             ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: DropdownButtonFormField<String>(
-                    initialValue: isAllSongs
-                        ? SetlistSidebar.allSongsId
-                        : widget.activeSetlistId,
-                    isExpanded: true,
-                    dropdownColor: StageColors.bgElevated,
-                    style: TextStyle(
-                      fontSize: (13 * scale).clamp(10.5, 16.0),
-                      color: StageColors.textPrimary,
-                    ),
-                    decoration: InputDecoration(
-                      contentPadding: EdgeInsets.symmetric(
-                        horizontal: 8 * scale,
-                        vertical: 6 * scale,
-                      ),
-                    ),
-                    items: [
-                      DropdownMenuItem(
-                        value: SetlistSidebar.allSongsId,
-                        child: Text(
-                          'Alle (${widget.allSongs.length})',
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      ...dropdownSetlists.map(
-                        (s) => DropdownMenuItem(
-                          value: s.id,
-                          child: Text(
-                            '${s.isFavorite ? '★ ' : ''}${s.name} (${s.songCount})',
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ),
-                      const DropdownMenuItem(
-                        value: SetlistSidebar._manageFavoritesId,
-                        child: Text(
-                          '☆ Favoriten verwalten...',
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: StageColors.amber),
-                        ),
-                      ),
-                    ],
-                    onChanged: (val) {
-                      if (val == null) return;
-                      if (val == SetlistSidebar._manageFavoritesId) {
-                        widget.onOpenSetlistCatalog();
-                      } else {
-                        widget.onSelectSetlist(val);
-                      }
-                    },
+            child: Container(
+              height: fieldHeight,
+              padding: EdgeInsets.symmetric(horizontal: 10 * scale),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: StageColors.bgMain,
+                borderRadius: fieldRadius,
+                border: Border.all(color: StageColors.border),
+              ),
+              child: DropdownButtonHideUnderline(
+                child: DropdownButton<String>(
+                  value: isAllSongs
+                      ? SetlistSidebar.allSongsId
+                      : widget.activeSetlistId,
+                  isExpanded: true,
+                  dropdownColor: StageColors.bgElevated,
+                  style: TextStyle(
+                    fontSize: fieldTextSize,
+                    fontWeight: FontWeight.w600,
+                    color: StageColors.textPrimary,
                   ),
+                  iconSize: (22 * scale).clamp(18.0, 26.0),
+                  items: [
+                    DropdownMenuItem(
+                      value: SetlistSidebar.allSongsId,
+                      child: Text(
+                        'Alle Songs (${widget.allSongs.length})',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    ...dropdownSetlists.map(
+                      (s) => DropdownMenuItem(
+                        value: s.id,
+                        child: Text(
+                          '${s.isFavorite ? '★ ' : ''}${s.name} (${s.songCount})',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                    DropdownMenuItem(
+                      value: SetlistSidebar._manageFavoritesId,
+                      child: Text(
+                        '☆ Favoriten verwalten...',
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: StageColors.amber),
+                      ),
+                    ),
+                  ],
+                  onChanged: (val) {
+                    if (val == null) return;
+                    if (val == SetlistSidebar._manageFavoritesId) {
+                      widget.onOpenSetlistCatalog();
+                    } else {
+                      widget.onSelectSetlist(val);
+                    }
+                  },
                 ),
-                if (isCompact)
-                  PopupMenuButton<String>(
-                    tooltip: 'Setlist-Aktionen',
-                    color: StageColors.bgElevated,
-                    padding: EdgeInsets.zero,
-                    iconSize: (20 * scale).clamp(16.0, 22.0),
-                    icon: const Icon(Icons.more_horiz),
-                    onSelected: (v) {
-                      switch (v) {
-                        case 'new_sl':
-                          widget.onCreateSetlist();
-                        case 'edit_sl':
-                          widget.onEditActiveSetlist();
-                        case 'legend':
-                          setState(() => _showLegend = !_showLegend);
-                        case 'new_song':
-                          widget.onCreateSong();
-                      }
-                    },
-                    itemBuilder: (_) => [
-                      const PopupMenuItem(
-                        value: 'new_sl',
-                        child: Text('Neue Setlist'),
-                      ),
-                      if (!isAllSongs)
-                        const PopupMenuItem(
-                          value: 'edit_sl',
-                          child: Text('Setlist bearbeiten'),
-                        ),
-                      PopupMenuItem(
-                        value: 'legend',
-                        child: Text(
-                          _showLegend
-                              ? 'Farblegende ausblenden'
-                              : 'Farblegende zeigen',
-                        ),
-                      ),
-                      const PopupMenuItem(
-                        value: 'new_song',
-                        child: Text('Neuer Song'),
-                      ),
-                    ],
-                  )
-                else ...[
-                  SizedBox(width: 2 * scale),
-                  IconButton(
-                    tooltip: 'Neue Setlist',
-                    visualDensity: VisualDensity.compact,
-                    iconSize: (19 * scale).clamp(15.0, 22.0),
-                    icon: const Icon(Icons.playlist_add),
-                    onPressed: widget.onCreateSetlist,
-                  ),
-                  if (!isAllSongs)
-                    IconButton(
-                      tooltip: 'Setlist & Setnamen bearbeiten',
-                      visualDensity: VisualDensity.compact,
-                      iconSize: (17 * scale).clamp(14.0, 20.0),
-                      icon: const Icon(Icons.edit_outlined),
-                      onPressed: widget.onEditActiveSetlist,
-                    ),
-                ],
-              ],
+              ),
             ),
           ),
           Padding(
             padding: EdgeInsets.fromLTRB(
               8 * scale,
               0,
-              6 * scale,
+              8 * scale,
               6 * scale,
             ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _searchController,
-                    onChanged: (v) => setState(() => _query = v),
-                    style: TextStyle(
-                      fontSize: (12.5 * scale).clamp(10.0, 15.0),
-                    ),
-                    decoration: InputDecoration(
-                      hintText: isCompact ? 'Suche...' : 'Suche Titel, Sänger...',
-                      prefixIcon: Icon(
-                        Icons.search,
-                        size: (17 * scale).clamp(14.0, 20.0),
-                      ),
-                      contentPadding: EdgeInsets.symmetric(
-                        horizontal: 8 * scale,
-                        vertical: 6 * scale,
-                      ),
-                      suffixIcon: _query.isNotEmpty
-                          ? IconButton(
-                              icon: Icon(
-                                Icons.clear,
-                                size: (15 * scale).clamp(12.0, 18.0),
-                              ),
-                              onPressed: () {
-                                _searchController.clear();
-                                setState(() => _query = '');
-                              },
-                            )
-                          : null,
-                    ),
-                  ),
+            child: SizedBox(
+              height: fieldHeight,
+              child: TextField(
+                controller: _searchController,
+                onChanged: (v) => setState(() => _query = v),
+                expands: true,
+                maxLines: null,
+                minLines: null,
+                textAlignVertical: TextAlignVertical.center,
+                style: TextStyle(
+                  fontSize: fieldTextSize,
                 ),
-                if (!isCompact) ...[
-                  IconButton(
-                    tooltip: 'Sänger-Farblegende',
-                    visualDensity: VisualDensity.compact,
-                    iconSize: (18 * scale).clamp(14.0, 22.0),
-                    icon: Icon(
-                      Icons.palette_outlined,
-                      color:
-                          _showLegend ? StageColors.cyan : StageColors.textMuted,
-                    ),
-                    onPressed: () => setState(() => _showLegend = !_showLegend),
+                decoration: InputDecoration(
+                  isDense: true,
+                  hintText: isCompact ? 'Suche...' : 'Suche Titel, Sänger...',
+                  prefixIconConstraints: BoxConstraints(
+                    minWidth: (38 * scale).clamp(30.0, 44.0),
+                    maxHeight: fieldHeight,
                   ),
-                  IconButton(
-                    tooltip: 'Neuer Song',
-                    visualDensity: VisualDensity.compact,
-                    iconSize: (19 * scale).clamp(15.0, 22.0),
-                    icon: const Icon(Icons.add_circle_outline),
-                    onPressed: widget.onCreateSong,
+                  prefixIcon: Icon(
+                    Icons.search,
+                    size: (20 * scale).clamp(16.0, 24.0),
                   ),
-                ],
-              ],
+                  contentPadding: EdgeInsets.symmetric(
+                    horizontal: 8 * scale,
+                    vertical: 0,
+                  ),
+                  suffixIconConstraints: BoxConstraints(
+                    minWidth: (36 * scale).clamp(28.0, 42.0),
+                    maxHeight: fieldHeight,
+                  ),
+                  suffixIcon: _query.isNotEmpty
+                      ? IconButton(
+                          padding: EdgeInsets.zero,
+                          icon: Icon(
+                            Icons.clear,
+                            size: (18 * scale).clamp(14.0, 22.0),
+                          ),
+                          onPressed: () {
+                            _searchController.clear();
+                            setState(() => _query = '');
+                          },
+                        )
+                      : null,
+                ),
+              ),
             ),
           ),
-          if (_showLegend)
-            Container(
-              width: double.infinity,
-              padding: EdgeInsets.fromLTRB(
-                8 * scale,
-                2,
-                8 * scale,
-                6 * scale,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Wrap(
-                    spacing: 4 * scale,
-                    runSpacing: 4 * scale,
-                    children: kSingerColorLegend.map((entry) {
-                      return Container(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: 5 * scale,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: entry.color.withValues(alpha: 0.16),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: entry.color.withValues(alpha: 0.6),
-                            width: 0.8,
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              width: (7 * scale).clamp(5.0, 9.0),
-                              height: (7 * scale).clamp(5.0, 9.0),
-                              decoration: BoxDecoration(
-                                color: entry.color,
-                                shape: BoxShape.circle,
-                              ),
-                            ),
-                            SizedBox(width: 4 * scale),
-                            Text(
-                              entry.label,
-                              style: TextStyle(
-                                fontSize: (10 * scale).clamp(8.5, 12.0),
-                                fontWeight: FontWeight.w600,
-                                color: entry.color,
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    }).toList(),
-                  ),
-                  if (widget.visibleFields.contains('guitar')) ...[
-                    SizedBox(height: 4 * scale),
-                    Wrap(
-                      spacing: 4 * scale,
-                      runSpacing: 4 * scale,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text(
-                          'Gitarren:',
-                          style: TextStyle(
-                            fontSize: (9.5 * scale).clamp(8.0, 11.5),
-                            fontWeight: FontWeight.w600,
-                            color: StageColors.textMuted,
-                          ),
-                        ),
-                        ...kGuitarColorLegend.map((entry) {
-                          return Container(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: 5 * scale,
-                              vertical: 1.5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: entry.color.withValues(alpha: 0.16),
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(
-                                color: entry.color.withValues(alpha: 0.65),
-                                width: 0.8,
-                              ),
-                            ),
-                            child: Text(
-                              entry.label,
-                              style: TextStyle(
-                                fontSize: (9.5 * scale).clamp(8.0, 11.5),
-                                fontWeight: FontWeight.w700,
-                                color: entry.color,
-                              ),
-                            ),
-                          );
-                        }),
-                      ],
-                    ),
-                  ],
-                ],
-              ),
-            ),
           const Divider(height: 1),
           Expanded(
             child: isAllSongs
-                ? _buildAllSongsList(q, scale)
-                : _buildSetlistEntries(activeSetlist!, q, scale),
+                ? _buildAllSongsList(q, scale, scrollSig)
+                : _buildSetlistEntries(activeSetlist!, q, scale, scrollSig),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildAllSongsList(String q, double scale) {
+  Widget _buildAllSongsList(String q, double scale, String scrollSig) {
     final filtered = widget.allSongs.where((s) {
+      if (!s.active || s.isDeleted) return false;
       if (q.isEmpty) return true;
       return s.title.toLowerCase().contains(q) ||
           s.artist.toLowerCase().contains(q) ||
@@ -432,13 +310,23 @@ class _SetlistSidebarState extends State<SetlistSidebar> {
       );
     }
 
+    final activeIdx =
+        filtered.indexWhere((s) => s.id == widget.selectedSongId);
+    _scheduleScrollToActive(
+      signature: scrollSig,
+      activeIndex: activeIdx >= 0 ? activeIdx : null,
+      scale: scale,
+    );
+
     return ListView.builder(
+      controller: _scrollController,
       padding: EdgeInsets.symmetric(vertical: 4 * scale),
       itemCount: filtered.length,
       itemBuilder: (context, index) {
         final song = filtered[index];
         final isSelected = song.id == widget.selectedSongId;
         return _SongRow(
+          key: isSelected ? _activeRowKey : null,
           ordinal: index + 1,
           song: song,
           isSelected: isSelected,
@@ -450,9 +338,15 @@ class _SetlistSidebarState extends State<SetlistSidebar> {
     );
   }
 
-  Widget _buildSetlistEntries(Setlist setlist, String q, double scale) {
+  Widget _buildSetlistEntries(
+    Setlist setlist,
+    String q,
+    double scale,
+    String scrollSig,
+  ) {
     final isCompact = widget.width < 210;
     var songOrdinal = 0;
+    int? activeWidgetIndex;
     final widgets = <Widget>[];
     for (var i = 0; i < setlist.entries.length; i++) {
       final entry = setlist.entries[i];
@@ -492,7 +386,9 @@ class _SetlistSidebarState extends State<SetlistSidebar> {
                 vertical: 5 * scale,
               ),
               decoration: BoxDecoration(
-                color: const Color(0xFF281F0C),
+                color: StageColors.isLight
+                    ? StageColors.amber.withValues(alpha: 0.14)
+                    : const Color(0xFF281F0C),
                 borderRadius: BorderRadius.circular(16 * scale),
                 border: Border.all(
                   color: StageColors.amber.withValues(alpha: 0.45),
@@ -505,7 +401,9 @@ class _SetlistSidebarState extends State<SetlistSidebar> {
                   Icon(
                     Icons.coffee_outlined,
                     size: (13.5 * scale).clamp(10.0, 17.0),
-                    color: const Color(0xFFFCD34D),
+                    color: StageColors.isLight
+                        ? StageColors.amber
+                        : const Color(0xFFFCD34D),
                   ),
                   SizedBox(width: 6 * scale),
                   Flexible(
@@ -517,7 +415,9 @@ class _SetlistSidebarState extends State<SetlistSidebar> {
                         fontSize: (10.5 * scale).clamp(8.5, 13.0),
                         fontWeight: FontWeight.w800,
                         letterSpacing: 1.0 * scale,
-                        color: const Color(0xFFFCD34D),
+                        color: StageColors.isLight
+                            ? StageColors.amber
+                            : const Color(0xFFFCD34D),
                       ),
                     ),
                   ),
@@ -536,10 +436,10 @@ class _SetlistSidebarState extends State<SetlistSidebar> {
                 5 * scale,
               ),
               decoration: BoxDecoration(
-                color: const Color(0xFF1C2536),
+                color: StageColors.setHeaderBg,
                 borderRadius: BorderRadius.circular(7 * scale),
                 border: Border.all(
-                  color: const Color(0xFF334155),
+                  color: StageColors.setHeaderBorder,
                   width: 1,
                 ),
               ),
@@ -570,7 +470,7 @@ class _SetlistSidebarState extends State<SetlistSidebar> {
                                     fontSize: (11.5 * scale).clamp(9.0, 14.0),
                                     fontWeight: FontWeight.w800,
                                     letterSpacing: 0.9 * scale,
-                                    color: const Color(0xFFE2E8F0),
+                                    color: StageColors.textPrimary,
                                   ),
                                 ),
                               ),
@@ -582,10 +482,10 @@ class _SetlistSidebarState extends State<SetlistSidebar> {
                                     vertical: 1.5 * scale,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: const Color(0xFF0F172A),
+                                    color: StageColors.setHeaderBadgeBg,
                                     borderRadius: BorderRadius.circular(10),
                                     border: Border.all(
-                                      color: const Color(0xFF475569),
+                                      color: StageColors.setHeaderBorder,
                                       width: 0.8,
                                     ),
                                   ),
@@ -595,7 +495,7 @@ class _SetlistSidebarState extends State<SetlistSidebar> {
                                       fontSize:
                                           (10.0 * scale).clamp(8.0, 12.0),
                                       fontWeight: FontWeight.w700,
-                                      color: const Color(0xFF93C5FD),
+                                      color: StageColors.setHeaderBadgeFg,
                                       fontFeatures: const [
                                         FontFeature.tabularFigures(),
                                       ],
@@ -632,8 +532,13 @@ class _SetlistSidebarState extends State<SetlistSidebar> {
               widget.selectedEntryId == entry.id) ||
           (widget.selectedEntryId == null && song.id == widget.selectedSongId);
       final ordinalCopy = songOrdinal;
+      final isFirstSelected = isSelected && activeWidgetIndex == null;
+      if (isFirstSelected) {
+        activeWidgetIndex = widgets.length;
+      }
       widgets.add(
         _SongRow(
+          key: isFirstSelected ? _activeRowKey : null,
           ordinal: ordinalCopy,
           song: song,
           isSelected: isSelected,
@@ -656,15 +561,24 @@ class _SetlistSidebarState extends State<SetlistSidebar> {
       );
     }
 
-    return ListView(
+    _scheduleScrollToActive(
+      signature: scrollSig,
+      activeIndex: activeWidgetIndex,
+      scale: scale,
+    );
+
+    return ListView.builder(
+      controller: _scrollController,
       padding: EdgeInsets.only(bottom: 12 * scale),
-      children: widgets,
+      itemCount: widgets.length,
+      itemBuilder: (_, i) => widgets[i],
     );
   }
 }
 
 class _SongRow extends StatelessWidget {
   const _SongRow({
+    super.key,
     required this.ordinal,
     required this.song,
     required this.isSelected,
@@ -689,11 +603,15 @@ class _SongRow extends StatelessWidget {
     final guitar = song.customFields['Gitarre']?.trim() ?? '';
     final guitarColor = guitarColorFor(guitar);
     final keys = song.customFields['Keys']?.trim() ?? '';
+    final genreText = song.genreSummary;
+    final genreColor = genreColorFor(song.primaryGenre);
     final hasOsc = song.stagePlayerSongName.isNotEmpty;
     final showMetaText = scale >= 0.78;
 
     final showSingerBadge =
         visibleFields.contains('singer') && singer.isNotEmpty;
+    final showGenreBadge =
+        visibleFields.contains('genre') && genreText.isNotEmpty && scale >= 0.78;
     final showGuitarBadge =
         visibleFields.contains('guitar') && guitar.isNotEmpty && scale >= 0.80;
 
@@ -714,12 +632,19 @@ class _SongRow extends StatelessWidget {
 
     final bgColor = isSelected
         ? Color.alphaBlend(
-            accent.withValues(alpha: 0.30),
-            const Color(0xFF1D3557),
+            accent.withValues(alpha: StageColors.isLight ? 0.18 : 0.30),
+            StageColors.selectedRowTint,
           )
         : (singerColor != null
-            ? singerColor.withValues(alpha: 0.08)
+            ? singerColor.withValues(alpha: StageColors.isLight ? 0.06 : 0.08)
             : Colors.transparent);
+
+    final selectedBorderColor =
+        StageColors.isLight ? accent : Colors.white;
+    final selectedFgColor =
+        StageColors.isLight ? StageColors.textPrimary : Colors.white;
+    final selectedSubColor =
+        StageColors.isLight ? StageColors.textMuted : const Color(0xFFE2E8F0);
 
     final line1Height = (20 * scale).clamp(15.0, 25.0);
     final line2Height = (18 * scale).clamp(13.0, 22.0);
@@ -732,22 +657,22 @@ class _SongRow extends StatelessWidget {
         color: bgColor,
         borderRadius: isSelected ? BorderRadius.circular(7 * scale) : null,
         border: isSelected
-            ? Border.all(color: Colors.white, width: 1.8)
+            ? Border.all(color: selectedBorderColor, width: 1.8)
             : Border(
                 left: BorderSide(
                   color:
                       singerColor?.withValues(alpha: 0.8) ?? Colors.transparent,
                   width: (4 * scale).clamp(2.5, 5.0),
                 ),
-                bottom: const BorderSide(
-                  color: Color(0x45E2E8F0),
+                bottom: BorderSide(
+                  color: StageColors.rowDivider,
                   width: 0.9,
                 ),
               ),
         boxShadow: isSelected
             ? [
                 BoxShadow(
-                  color: accent.withValues(alpha: 0.35),
+                  color: accent.withValues(alpha: StageColors.isLight ? 0.20 : 0.35),
                   blurRadius: 6,
                   spreadRadius: 0.5,
                 ),
@@ -772,14 +697,16 @@ class _SongRow extends StatelessWidget {
                     width: (22 * scale).clamp(15.0, 26.0),
                     height: (22 * scale).clamp(15.0, 26.0),
                     margin: EdgeInsets.only(right: 5 * scale),
-                    decoration: const BoxDecoration(
-                      color: Colors.white,
+                    decoration: BoxDecoration(
+                      color: StageColors.isLight ? accent : Colors.white,
                       shape: BoxShape.circle,
                     ),
                     child: Icon(
                       Icons.play_arrow_rounded,
                       size: (16 * scale).clamp(11.0, 20.0),
-                      color: const Color(0xFF0B1220),
+                      color: StageColors.isLight
+                          ? Colors.white
+                          : const Color(0xFF0B1220),
                     ),
                   )
                 else
@@ -816,7 +743,7 @@ class _SongRow extends StatelessWidget {
                                       ? FontWeight.w900
                                       : FontWeight.w600,
                                   color: isSelected
-                                      ? Colors.white
+                                      ? selectedFgColor
                                       : StageColors.textPrimary,
                                 ),
                               ),
@@ -852,7 +779,7 @@ class _SongRow extends StatelessWidget {
                                     color:
                                         (singerColor ?? StageColors.textMuted)
                                             .withValues(
-                                      alpha: isSelected ? 0.35 : 0.22,
+                                      alpha: isSelected ? 0.30 : 0.20,
                                     ),
                                     borderRadius: BorderRadius.circular(8),
                                     border: Border.all(
@@ -872,7 +799,7 @@ class _SongRow extends StatelessWidget {
                                       fontSize: (9.5 * scale).clamp(7.5, 11.5),
                                       fontWeight: FontWeight.w700,
                                       height: 1.05,
-                                      color: isSelected
+                                      color: isSelected && !StageColors.isLight
                                           ? Colors.white
                                           : (singerColor ??
                                               StageColors.textPrimary),
@@ -881,6 +808,7 @@ class _SongRow extends StatelessWidget {
                                 ),
                               ),
                               if (showMetaText && metaParts.isNotEmpty ||
+                                  showGenreBadge ||
                                   showGuitarBadge)
                                 SizedBox(width: 4 * scale),
                             ],
@@ -893,13 +821,51 @@ class _SongRow extends StatelessWidget {
                                   style: TextStyle(
                                     fontSize: (10.5 * scale).clamp(8.0, 12.5),
                                     color: isSelected
-                                        ? const Color(0xFFE2E8F0)
+                                        ? selectedSubColor
                                         : StageColors.textMuted,
                                   ),
                                 ),
                               )
-                            else if (showGuitarBadge)
+                            else if (showGenreBadge || showGuitarBadge)
                               const Spacer(),
+                            if (showGenreBadge && genreColor != null) ...[
+                              SizedBox(width: 4 * scale),
+                              Flexible(
+                                flex: 0,
+                                child: Container(
+                                  constraints: BoxConstraints(
+                                    maxWidth: (86 * scale).clamp(48.0, 108.0),
+                                  ),
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: 4.5 * scale,
+                                    vertical: 1,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: genreColor.withValues(
+                                      alpha: isSelected ? 0.30 : 0.18,
+                                    ),
+                                    borderRadius: BorderRadius.circular(6),
+                                    border: Border.all(
+                                      color: genreColor.withValues(alpha: 0.75),
+                                      width: 0.7,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    genreText,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: (9.2 * scale).clamp(7.5, 11.0),
+                                      fontWeight: FontWeight.w700,
+                                      height: 1.05,
+                                      color: isSelected && !StageColors.isLight
+                                          ? Colors.white
+                                          : genreColor,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
                             if (showGuitarBadge && guitarColor != null) ...[
                               SizedBox(width: 4 * scale),
                               Flexible(
@@ -914,7 +880,7 @@ class _SongRow extends StatelessWidget {
                                   ),
                                   decoration: BoxDecoration(
                                     color: guitarColor.withValues(
-                                      alpha: isSelected ? 0.35 : 0.20,
+                                      alpha: isSelected ? 0.30 : 0.20,
                                     ),
                                     borderRadius: BorderRadius.circular(6),
                                     border: Border.all(
@@ -930,7 +896,7 @@ class _SongRow extends StatelessWidget {
                                       fontSize: (9.2 * scale).clamp(7.5, 11.0),
                                       fontWeight: FontWeight.w700,
                                       height: 1.05,
-                                      color: isSelected
+                                      color: isSelected && !StageColors.isLight
                                           ? Colors.white
                                           : guitarColor,
                                     ),

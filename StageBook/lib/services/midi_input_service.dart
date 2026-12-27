@@ -1,15 +1,23 @@
+import 'dart:async';
 import 'dart:ffi';
 import 'dart:io';
 
 import 'package:ffi/ffi.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
 import '../models/stagebook_models.dart';
+
+const MethodChannel kStageBookMidiMethodChannel =
+    MethodChannel('de.stageaudio.stagebook/midi');
+const EventChannel kStageBookMidiEventChannel =
+    EventChannel('de.stageaudio.stagebook/midi_events');
 
 // WinMM MIDI Input FFI definitions (Windows x64)
 const int _kMimData = 0x3C3;
 const int _kCallbackFunction = 0x00030000;
-const int _kMidiInCapsSize = 76; // wMid(2) + wPid(2) + vDriverVersion(4) + szPname[32](64) + dwSupport(4)
+const int _kMidiInCapsSize =
+    76; // wMid(2) + wPid(2) + vDriverVersion(4) + szPname[32](64) + dwSupport(4)
 
 typedef _MidiInGetNumDevsNative = Uint32 Function();
 typedef _MidiInGetNumDevsDart = int Function();
@@ -92,7 +100,9 @@ MidiIncomingMessage? decodeRawMidiShortMessage(
   return null;
 }
 
-/// Cross-platform MIDI input listener (real WinMM via `dart:ffi` on Windows).
+/// Cross-platform MIDI input listener:
+/// - **macOS & iPadOS**: native CoreMIDI + Bluetooth-MIDI (CME WIDI) via PlatformChannel
+/// - **Windows**: native WinMM via `dart:ffi`
 /// Supports listing MIDI input ports, live MIDI Learn, and debounced toggling
 /// of the StageBook setlist sidebar.
 class MidiInputService extends ChangeNotifier {
@@ -104,6 +114,7 @@ class MidiInputService extends ChangeNotifier {
 
   void Function(MidiIncomingMessage msg)? onMessage;
   void Function()? onSidebarToggleTriggered;
+  void Function()? onPortsChanged;
 
   MidiIncomingMessage? _lastMessage;
   MidiIncomingMessage? get lastMessage => _lastMessage;
@@ -111,12 +122,18 @@ class MidiInputService extends ChangeNotifier {
   List<String> _openPortNames = <String>[];
   List<String> get openPortNames => List<String>.unmodifiable(_openPortNames);
 
+  List<String> _cachedAppleInputPorts = <String>[];
+
   bool _listening = false;
   bool get isListening => _listening;
 
   bool _disposed = false;
   DateTime _lastToggleAt = DateTime.fromMillisecondsSinceEpoch(0);
 
+  // Apple CoreMIDI EventChannel subscription
+  StreamSubscription<dynamic>? _appleEventSub;
+
+  // Windows WinMM FFI handles
   DynamicLibrary? _winmm;
   _MidiInGetNumDevsDart? _getNumDevs;
   _MidiInGetDevCapsWDart? _getDevCapsW;
@@ -129,8 +146,10 @@ class MidiInputService extends ChangeNotifier {
   final Map<int, String> _deviceNamesByIndex = <int, String>{};
   NativeCallable<_MidiInProcNative>? _nativeCallback;
 
+  bool get _isAppleCoreMidi => !kIsWeb && (Platform.isMacOS || Platform.isIOS);
+
   bool _ensureWinMmLoaded() {
-    if (!Platform.isWindows) return false;
+    if (kIsWeb || !Platform.isWindows) return false;
     if (_winmm != null) return true;
     try {
       final lib = DynamicLibrary.open('winmm.dll');
@@ -156,8 +175,12 @@ class MidiInputService extends ChangeNotifier {
     }
   }
 
-  /// Lists all available hardware/virtual MIDI input ports.
+  /// Synchronously lists cached/available MIDI input ports.
+  /// Call [refreshInputPorts] on macOS/iPadOS to query live CoreMIDI endpoints.
   List<String> listInputPorts() {
+    if (_isAppleCoreMidi) {
+      return List<String>.unmodifiable(_cachedAppleInputPorts);
+    }
     if (!_ensureWinMmLoaded()) return const <String>[];
     final ports = <String>[];
     try {
@@ -181,18 +204,28 @@ class MidiInputService extends ChangeNotifier {
     return ports;
   }
 
-  void _onRawMidiIn(
-    int hMidiIn,
-    int wMsg,
-    int dwInstance,
-    int dwParam1,
-    int dwParam2,
-  ) {
-    if (_disposed || wMsg != _kMimData) return;
-    final portName = _deviceNamesByIndex[dwInstance] ?? '';
-    final msg = decodeRawMidiShortMessage(dwParam1, portName: portName);
-    if (msg == null) return;
+  /// Queries live MIDI input ports asynchronously (CoreMIDI on macOS/iPadOS, WinMM on Windows).
+  Future<List<String>> refreshInputPorts() async {
+    if (!_isAppleCoreMidi) {
+      return listInputPorts();
+    }
+    try {
+      final raw = await kStageBookMidiMethodChannel
+          .invokeListMethod<dynamic>('listInputPorts');
+      _cachedAppleInputPorts =
+          (raw ?? const <dynamic>[]).map((e) => e.toString()).toList();
+      if (!_disposed) notifyListeners();
+      return List<String>.unmodifiable(_cachedAppleInputPorts);
+    } on MissingPluginException {
+      return const <String>[];
+    } catch (e) {
+      debugPrint('MidiInputService: CoreMIDI listInputPorts failed: $e');
+      return List<String>.unmodifiable(_cachedAppleInputPorts);
+    }
+  }
 
+  void _handleDecodedMessage(MidiIncomingMessage msg) {
+    if (_disposed) return;
     _lastMessage = msg;
     onMessage?.call(msg);
 
@@ -209,12 +242,92 @@ class MidiInputService extends ChangeNotifier {
     }
   }
 
-  /// Opens matching Windows MIDI input ports and starts listening.
+  void _onRawMidiIn(
+    int hMidiIn,
+    int wMsg,
+    int dwInstance,
+    int dwParam1,
+    int dwParam2,
+  ) {
+    if (_disposed || wMsg != _kMimData) return;
+    final portName = _deviceNamesByIndex[dwInstance] ?? '';
+    final msg = decodeRawMidiShortMessage(dwParam1, portName: portName);
+    if (msg != null) {
+      _handleDecodedMessage(msg);
+    }
+  }
+
+  void _ensureAppleEventStream() {
+    if (_appleEventSub != null || !_isAppleCoreMidi) return;
+    try {
+      _appleEventSub = kStageBookMidiEventChannel.receiveBroadcastStream().listen(
+        (dynamic event) {
+          if (_disposed || event is! Map) return;
+          final kind = event['kind']?.toString() ?? '';
+          if (kind == 'ports_changed') {
+            refreshInputPorts();
+            onPortsChanged?.call();
+            return;
+          }
+          if (kind == 'midi') {
+            final typeStr = event['type']?.toString() ?? '';
+            MidiInTriggerType? type;
+            if (typeStr == 'controlChange') {
+              type = MidiInTriggerType.controlChange;
+            } else if (typeStr == 'noteOn') {
+              type = MidiInTriggerType.noteOn;
+            } else if (typeStr == 'programChange') {
+              type = MidiInTriggerType.programChange;
+            }
+            if (type == null) return;
+            _handleDecodedMessage(MidiIncomingMessage(
+              type: type,
+              channel: (event['channel'] as num?)?.toInt() ?? 1,
+              number: (event['number'] as num?)?.toInt() ?? 0,
+              value: (event['value'] as num?)?.toInt() ?? 0,
+              portName: event['portName']?.toString() ?? '',
+            ));
+          }
+        },
+        onError: (Object err) {
+          debugPrint('MidiInputService: CoreMIDI event stream error: $err');
+        },
+        cancelOnError: false,
+      );
+    } catch (e) {
+      debugPrint('MidiInputService: failed to attach CoreMIDI stream: $e');
+    }
+  }
+
+  /// Opens matching MIDI input ports and starts listening (CoreMIDI or WinMM).
   void startListening({String? portFilter}) {
     stopListening();
+    final effectiveFilter = (portFilter ?? _config.portName).trim();
+
+    if (_isAppleCoreMidi) {
+      _ensureAppleEventStream();
+      _listening = true;
+      kStageBookMidiMethodChannel
+          .invokeListMethod<dynamic>('startListening', {
+        'portFilter': effectiveFilter.isEmpty ? '*ALL*' : effectiveFilter,
+      }).then((opened) {
+        if (_disposed) return;
+        _openPortNames =
+            (opened ?? const <dynamic>[]).map((e) => e.toString()).toList();
+        refreshInputPorts();
+        notifyListeners();
+      }).catchError((Object e) {
+        if (!_disposed) {
+          _listening = false;
+          debugPrint('MidiInputService: CoreMIDI startListening failed: $e');
+          notifyListeners();
+        }
+      });
+      return;
+    }
+
     if (!_ensureWinMmLoaded()) return;
 
-    final effectiveFilter = (portFilter ?? _config.portName).trim();
     final matchAll = effectiveFilter.isEmpty || effectiveFilter == '*ALL*';
 
     try {
@@ -266,6 +379,18 @@ class MidiInputService extends ChangeNotifier {
   }
 
   void stopListening() {
+    if (_isAppleCoreMidi) {
+      if (_listening) {
+        kStageBookMidiMethodChannel
+            .invokeMethod<dynamic>('stopListening')
+            .catchError((_) {});
+      }
+      _openPortNames = <String>[];
+      _listening = false;
+      if (!_disposed) notifyListeners();
+      return;
+    }
+
     if (_winmm != null) {
       for (final handle in _openHandles) {
         try {
@@ -307,6 +432,8 @@ class MidiInputService extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _appleEventSub?.cancel();
+    _appleEventSub = null;
     stopListening();
     super.dispose();
   }

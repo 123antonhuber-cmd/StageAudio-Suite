@@ -125,6 +125,8 @@ void main() {
         final song = db.songs['s1']!;
         expect(song.sharedLyrics, isEmpty);
         expect(song.sharedNotes, isEmpty);
+        expect(song.genreSummary, 'Rock');
+        expect(db.genres.any((g) => g.name == 'Rock'), isTrue);
 
         // personal_lyrics_Fuegi preserved with HTML formatting!
         final fuegiUss = db.userSongSettings['Fuegi::s1']!;
@@ -150,7 +152,10 @@ void main() {
         expect(fm9Preset.steps[0].bankMsb, isNull);
         expect(fm9Preset.steps[0].bankLsb, 0);
         expect(fm9Preset.steps[0].number, 28);
-        expect(fm9Preset.steps[0].toReadableString(), 'FM9 Ch7 PC:28 (LSB:0)');
+        expect(
+          fm9Preset.steps[0].toReadableString(),
+          'FM9 • Ch7 • LSB:0 / PC:28',
+        );
         expect(fm9Preset.steps[1].type, MidiStepType.delayMs);
         expect(fm9Preset.steps[1].delayMs, 40);
         expect(fm9Preset.steps[2].type, MidiStepType.controlChange);
@@ -163,7 +168,7 @@ void main() {
         expect(motifPreset.steps[0].number, 93);
         expect(
           motifPreset.steps[0].toReadableString(),
-          'Motif Rack Ch1 PC:93 (MSB:63 / LSB:68)',
+          'Motif Rack • Ch1 • MSB:63 / LSB:68 / PC:93',
         );
       },
     );
@@ -184,8 +189,11 @@ void main() {
     });
 
     test('dry-run reads real BandHelper backup with Fuegi formatted lyrics', () async {
+      final envPath = Platform.environment['STAGEBOOK_REAL_BACKUP_DIR'];
       final realDir = Directory(
-        r'c:\Users\123an\Documents\Bandhelper Sicherung\24.12.2026',
+        (envPath != null && envPath.trim().isNotEmpty)
+            ? envPath.trim()
+            : r'c:\Users\123an\Documents\Bandhelper Sicherung\24.12.2026',
       );
       if (!await realDir.exists()) return;
 
@@ -227,6 +235,59 @@ void main() {
       } finally {
         if (await tmpDir.exists()) {
           await tmpDir.delete(recursive: true);
+        }
+      }
+    });
+
+    test('imports from parent folder containing a dated backup subfolder', () async {
+      final parentDir = await Directory.systemTemp.createTemp('stagebook_nested_');
+      final repoDir = await Directory.systemTemp.createTemp('stagebook_nested_repo_');
+      try {
+        final datedSub = Directory('${parentDir.path}/24.12.2026');
+        final docsSub = Directory('${datedSub.path}/documents_1');
+        await docsSub.create(recursive: true);
+
+        final jsonFile = File('${datedSub.path}/Sound Celebration 1.json');
+        await jsonFile.writeAsString('''
+{
+  "song": {
+    "s1": {
+      "name": "Nested Song",
+      "artist": "Band",
+      "active": "1",
+      "documents": "d1"
+    }
+  },
+  "document": {
+    "d1": {
+      "name": "Nested Song",
+      "format": "pdf",
+      "users": "toni",
+      "active": "1"
+    }
+  }
+}
+''');
+        await File('${docsSub.path}/Nested Song.pdf').writeAsBytes([1, 2, 3, 4]);
+
+        final repo = StageBookRepository(customRootDir: repoDir);
+        await repo.initialize();
+
+        final report = await BandHelperImporter.importFromDirectory(
+          parentDir,
+          repo,
+          copyAssetsToCache: true,
+        );
+
+        expect(report.songsImported, 1);
+        expect(report.documentsMatched, 1);
+        expect(repo.db.songs['s1']?.title, 'Nested Song');
+      } finally {
+        if (await parentDir.exists()) {
+          await parentDir.delete(recursive: true);
+        }
+        if (await repoDir.exists()) {
+          await repoDir.delete(recursive: true);
         }
       }
     });

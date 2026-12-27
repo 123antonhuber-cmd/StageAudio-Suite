@@ -346,10 +346,6 @@ class StagePlayerClient extends ChangeNotifier {
     return _sendOscPacket(OscEncoder.encodeNoArg('/stageplayer/startstop'));
   }
 
-  Future<bool> sendHavarie() {
-    return _sendOscPacket(OscEncoder.encodeNoArg('/stageplayer/havarie'));
-  }
-
   @override
   void dispose() {
     _disposed = true;
