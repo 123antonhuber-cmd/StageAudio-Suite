@@ -1,10 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../models/stagebook_models.dart';
 import '../../utils/rich_lyrics_parser.dart';
+import '../../utils/scroll_anchor_logic.dart';
+import '../dialogs/scroll_anchors_dialog.dart';
 import '../theme/stage_theme.dart';
+import 'document_sheet_viewer.dart' show PageTurnEvent;
 import 'empty_sheet_background.dart';
 
 /// Accessibility-first reflow lyrics viewer designed for the drummer (Fuegi / Jörg):
@@ -26,6 +30,7 @@ class DrummerReflowViewer extends StatefulWidget {
     this.personalNotesFontSizePt = 16.0,
     this.personalNotesColorScheme = PersonalNotesColorScheme.globalTheme,
     this.emptyBackgroundMode = EmptySheetBackgroundMode.editPrompt,
+    this.pageTurnSignal,
     required this.onSaveSettings,
   });
 
@@ -39,6 +44,7 @@ class DrummerReflowViewer extends StatefulWidget {
   final double personalNotesFontSizePt;
   final PersonalNotesColorScheme personalNotesColorScheme;
   final EmptySheetBackgroundMode emptyBackgroundMode;
+  final ValueNotifier<PageTurnEvent>? pageTurnSignal;
   final ValueChanged<UserSongSettings> onSaveSettings;
 
   @override
@@ -47,6 +53,7 @@ class DrummerReflowViewer extends StatefulWidget {
 
 class _DrummerReflowViewerState extends State<DrummerReflowViewer> {
   final ScrollController _scrollController = ScrollController();
+  final FocusNode _focusNode = FocusNode();
   Timer? _timerScroll;
   double _basePinchFont = 34.0;
   double _localFontSize = 34.0;
@@ -60,11 +67,60 @@ class _DrummerReflowViewerState extends State<DrummerReflowViewer> {
     super.initState();
     _syncFontFromWidget();
     _configureTimer();
+    widget.pageTurnSignal?.addListener(_onExternalPageTurn);
+  }
+
+  void _onExternalPageTurn() {
+    final evt = widget.pageTurnSignal?.value;
+    if (evt == null || evt.delta == 0) return;
+    _scrollByStep(evt.delta);
+  }
+
+  void _scrollByStep(int delta) {
+    if (!_scrollController.hasClients) return;
+    final pos = _scrollController.position;
+    final step = pos.viewportDimension * 0.65 * (delta > 0 ? 1 : -1);
+    final target = (pos.pixels + step).clamp(0.0, pos.maxScrollExtent);
+    _scrollController.animateTo(
+      target,
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOut,
+    );
+  }
+
+  Future<void> _openAnchorsDialog() async {
+    final currentRatio = _scrollController.hasClients &&
+            _scrollController.position.maxScrollExtent > 0
+        ? (_scrollController.offset /
+                _scrollController.position.maxScrollExtent)
+            .clamp(0.0, 1.0)
+        : 0.0;
+    final updated = await showDialog<List<ScrollAnchor>>(
+      context: context,
+      builder: (_) => ScrollAnchorsDialog(
+        initialAnchors: widget.settings.scrollAnchors,
+        isPdf: false,
+        currentStagePlayerPosSec:
+            widget.stagePlayerConnected && widget.stagePlayerPosSec > 0
+                ? widget.stagePlayerPosSec
+                : null,
+        currentScrollRatio: currentRatio,
+      ),
+    );
+    if (updated != null) {
+      widget.settings.scrollAnchors = updated;
+      widget.onSaveSettings(widget.settings);
+      if (mounted) setState(() {});
+    }
   }
 
   @override
   void didUpdateWidget(covariant DrummerReflowViewer oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.pageTurnSignal != widget.pageTurnSignal) {
+      oldWidget.pageTurnSignal?.removeListener(_onExternalPageTurn);
+      widget.pageTurnSignal?.addListener(_onExternalPageTurn);
+    }
     if (oldWidget.song.id != widget.song.id ||
         oldWidget.user.id != widget.user.id) {
       _syncFontFromWidget();
@@ -83,7 +139,7 @@ class _DrummerReflowViewerState extends State<DrummerReflowViewer> {
       _configureTimer();
     }
 
-    // StagePlayer Pro synchronized autoscroll
+    // StagePlayer Pro synchronized autoscroll (with piecewise anchors!)
     if (widget.settings.autoscrollMode == AutoscrollMode.stagePlayerSync &&
         widget.stagePlayerConnected &&
         widget.stagePlayerPlaying &&
@@ -93,12 +149,12 @@ class _DrummerReflowViewerState extends State<DrummerReflowViewer> {
           ? widget.stagePlayerDurationSec
           : widget.song.durationSec.toDouble();
       if (totalDur > 1.0) {
-        final effectivePos =
-            (widget.stagePlayerPosSec - widget.settings.autoscrollDelaySec)
-                .clamp(0.0, totalDur);
-        final effectiveSpan =
-            (totalDur - widget.settings.autoscrollDelaySec).clamp(1.0, totalDur);
-        final ratio = (effectivePos / effectiveSpan).clamp(0.0, 1.0);
+        final ratio = computeAnchoredScrollRatio(
+          currentTimeSec: widget.stagePlayerPosSec,
+          totalDurationSec: totalDur,
+          delaySec: widget.settings.autoscrollDelaySec,
+          anchors: widget.settings.scrollAnchors,
+        );
         final target = _scrollController.position.maxScrollExtent * ratio;
         if ((target - _scrollController.offset).abs() > 2.0) {
           _scrollController.jumpTo(target);
@@ -126,12 +182,12 @@ class _DrummerReflowViewerState extends State<DrummerReflowViewer> {
         }
         final elapsedSec =
             DateTime.now().difference(_timerStartedAt).inMilliseconds / 1000.0;
-        final shifted = elapsedSec - widget.settings.autoscrollDelaySec;
-        if (shifted <= 0) return;
-        final span =
-            (widget.song.durationSec - widget.settings.autoscrollDelaySec)
-                .clamp(5.0, 3600.0);
-        final ratio = (shifted / span).clamp(0.0, 1.0);
+        final ratio = computeAnchoredScrollRatio(
+          currentTimeSec: elapsedSec,
+          totalDurationSec: widget.song.durationSec.toDouble(),
+          delaySec: widget.settings.autoscrollDelaySec,
+          anchors: widget.settings.scrollAnchors,
+        );
         final target = _scrollController.position.maxScrollExtent * ratio;
         _scrollController.jumpTo(target);
       });
@@ -270,7 +326,9 @@ class _DrummerReflowViewerState extends State<DrummerReflowViewer> {
 
   @override
   void dispose() {
+    widget.pageTurnSignal?.removeListener(_onExternalPageTurn);
     _timerScroll?.cancel();
+    _focusNode.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -281,8 +339,31 @@ class _DrummerReflowViewerState extends State<DrummerReflowViewer> {
         widget.settings.contrastPreset ?? widget.user.contrastPreset;
     final palette = contrastColorsFor(activePreset);
     final displayText = widget.settings.reflowLyricsText;
+    final textAnchorCount =
+        widget.settings.scrollAnchors.where((a) => a.scrollRatio != null).length;
 
-    return Container(
+    return Focus(
+      focusNode: _focusNode,
+      autofocus: true,
+      onKeyEvent: (_, event) {
+        if (event is KeyDownEvent) {
+          if (event.logicalKey == LogicalKeyboardKey.pageDown ||
+              event.logicalKey == LogicalKeyboardKey.arrowRight ||
+              event.logicalKey == LogicalKeyboardKey.arrowDown ||
+              event.logicalKey == LogicalKeyboardKey.space) {
+            _scrollByStep(1);
+            return KeyEventResult.handled;
+          }
+          if (event.logicalKey == LogicalKeyboardKey.pageUp ||
+              event.logicalKey == LogicalKeyboardKey.arrowLeft ||
+              event.logicalKey == LogicalKeyboardKey.arrowUp) {
+            _scrollByStep(-1);
+            return KeyEventResult.handled;
+          }
+        }
+        return KeyEventResult.ignored;
+      },
+      child: Container(
       color: palette.background,
       child: Column(
         children: [
@@ -348,6 +429,15 @@ class _DrummerReflowViewerState extends State<DrummerReflowViewer> {
                     onPressed: _openTextEditor,
                     icon: const Icon(Icons.edit, size: 16),
                     label: const Text('Text / Notiz'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: _openAnchorsDialog,
+                    icon: const Icon(Icons.push_pin_outlined, size: 16),
+                    label: Text(
+                      textAnchorCount > 0
+                          ? 'Anker ($textAnchorCount)'
+                          : 'Anker',
+                    ),
                   ),
                 ],
               ),
@@ -536,6 +626,7 @@ class _DrummerReflowViewerState extends State<DrummerReflowViewer> {
             ),
           ),
         ],
+      ),
       ),
     );
   }

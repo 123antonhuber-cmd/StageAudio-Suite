@@ -10,15 +10,21 @@ import 'package:uuid/uuid.dart';
 import '../../data/stagebook_repository.dart';
 import '../../models/stagebook_models.dart';
 import '../../network/stageplayer_client.dart';
+import '../../services/cloud_sync_service.dart';
 import '../../services/local_backup_service.dart';
 import '../../services/midi_input_service.dart';
 import '../../services/midi_output_service.dart';
 import '../../utils/pin_security.dart';
+import '../../utils/sync_invite_code.dart';
 import '../theme/stage_theme.dart';
 import '../widgets/empty_sheet_background.dart';
 import 'bandhelper_import_dialog.dart';
+import 'sync_log_dialog.dart';
+import 'trash_and_conflicts_dialog.dart';
 
 enum _ParamCategory { users, singers, guitars, keys, genres }
+
+enum _MidiLearnTarget { none, sidebar, pageNext, pagePrev }
 
 class SettingsDialog extends StatefulWidget {
   const SettingsDialog({
@@ -29,6 +35,7 @@ class SettingsDialog extends StatefulWidget {
     required this.midiInputService,
     required this.midiOutputService,
     required this.onSave,
+    this.cloudSyncService,
     this.onOpenBandHelperImport,
     this.currentSongViewMode,
     this.onChangeCurrentSongViewMode,
@@ -40,6 +47,7 @@ class SettingsDialog extends StatefulWidget {
   final StagePlayerClient stagePlayerClient;
   final MidiInputService midiInputService;
   final MidiOutputService midiOutputService;
+  final CloudSyncService? cloudSyncService;
   final Future<void> Function(AppSettings updated) onSave;
   final VoidCallback? onOpenBandHelperImport;
   final ViewMode? currentSongViewMode;
@@ -63,6 +71,15 @@ class _SettingsDialogState extends State<SettingsDialog>
   late final TextEditingController _deviceCtrl;
   late final TextEditingController _midiNumCtrl;
   late final TextEditingController _midiMinValCtrl;
+  late final TextEditingController _midiNextNumCtrl;
+  late final TextEditingController _midiNextMinValCtrl;
+  late final TextEditingController _midiPrevNumCtrl;
+  late final TextEditingController _midiPrevMinValCtrl;
+  late final TextEditingController _sbUrlCtrl;
+  late final TextEditingController _sbAnonKeyCtrl;
+  late final TextEditingController _sbWorkspaceCtrl;
+  late final TextEditingController _sbEmailCtrl;
+  late final TextEditingController _sbPasswordCtrl;
 
   late String _selectedUserId;
   late StageThemePreset _selectedTheme;
@@ -72,20 +89,29 @@ class _SettingsDialogState extends State<SettingsDialog>
   late ViewMode _userPreferredViewMode;
   late String _userSwitchPinHash;
   late String _userSwitchRecoveryHash;
+  late bool _cloudSyncEnabled;
+  late bool _cloudAutoSyncOnStart;
+  bool _cloudBusy = false;
+  String? _cloudStatus;
+  bool _cloudStatusOk = true;
   late Map<String, List<String>> _workingUserFields;
   late Map<String, bool> _workingUserAutoSidebarOnPlay;
   late Map<String, MidiSidebarTriggerConfig> _workingUserMidiSidebarToggle;
+  late Map<String, MidiSidebarTriggerConfig> _workingUserMidiPageNext;
+  late Map<String, MidiSidebarTriggerConfig> _workingUserMidiPagePrev;
   late bool _sendOscWhenMaster;
   late bool _sendMidiOnSongSelect;
   late bool _autoSidebarOnPlay;
   late MidiSidebarTriggerConfig _midiCfg;
+  late MidiSidebarTriggerConfig _midiPageNextCfg;
+  late MidiSidebarTriggerConfig _midiPagePrevCfg;
 
   _ParamCategory _paramCategory = _ParamCategory.users;
 
   List<String> _availablePorts = <String>[];
   List<String> _availableOutputPorts = <String>[];
   String? _bleStatus;
-  bool _learning = false;
+  _MidiLearnTarget _learnTarget = _MidiLearnTarget.none;
   String? _lastMidiText;
   String? _testResult;
   bool _testOk = false;
@@ -130,6 +156,14 @@ class _SettingsDialogState extends State<SettingsDialog>
       for (final entry in s.userMidiSidebarToggle.entries)
         entry.key: entry.value.copy(),
     };
+    _workingUserMidiPageNext = {
+      for (final entry in s.userMidiPageNext.entries)
+        entry.key: entry.value.copy(),
+    };
+    _workingUserMidiPagePrev = {
+      for (final entry in s.userMidiPagePrev.entries)
+        entry.key: entry.value.copy(),
+    };
     _defaultDurCtrl = TextEditingController(
       text: _formatMmSs(s.defaultSongDurationSec),
     );
@@ -142,8 +176,25 @@ class _SettingsDialogState extends State<SettingsDialog>
     _sendMidiOnSongSelect = s.sendMidiOnSongSelect;
     _autoSidebarOnPlay = false;
     _midiCfg = MidiSidebarTriggerConfig();
+    _midiPageNextCfg = MidiSidebarTriggerConfig(number: 66);
+    _midiPagePrevCfg = MidiSidebarTriggerConfig(number: 67);
     _midiNumCtrl = TextEditingController(text: _midiCfg.number.toString());
     _midiMinValCtrl = TextEditingController(text: _midiCfg.minValue.toString());
+    _midiNextNumCtrl =
+        TextEditingController(text: _midiPageNextCfg.number.toString());
+    _midiNextMinValCtrl =
+        TextEditingController(text: _midiPageNextCfg.minValue.toString());
+    _midiPrevNumCtrl =
+        TextEditingController(text: _midiPagePrevCfg.number.toString());
+    _midiPrevMinValCtrl =
+        TextEditingController(text: _midiPagePrevCfg.minValue.toString());
+    _sbUrlCtrl = TextEditingController(text: s.cloudSync.supabaseUrl);
+    _sbAnonKeyCtrl = TextEditingController(text: s.cloudSync.supabaseAnonKey);
+    _sbWorkspaceCtrl = TextEditingController(text: s.cloudSync.workspaceId);
+    _sbEmailCtrl = TextEditingController(text: s.cloudSync.userEmail);
+    _sbPasswordCtrl = TextEditingController();
+    _cloudSyncEnabled = s.cloudSync.enabled;
+    _cloudAutoSyncOnStart = s.cloudSync.autoSyncOnStart;
     _loadUserMidiAutoIntoControls(_selectedUserId);
 
     _availablePorts = widget.midiInputService.listInputPorts();
@@ -220,28 +271,57 @@ class _SettingsDialogState extends State<SettingsDialog>
     if (!mounted) return;
     setState(() {
       _lastMidiText = msg.toDisplayString();
-      if (_learning) {
-        _midiCfg.triggerType = msg.type;
-        _midiCfg.channel = msg.channel;
-        _midiCfg.number = msg.number;
-        _midiNumCtrl.text = msg.number.toString();
-        _midiCfg.minValue = msg.type == MidiInTriggerType.controlChange
+      if (_learnTarget != _MidiLearnTarget.none) {
+        final minVal = msg.type == MidiInTriggerType.controlChange
             ? (msg.value > 0 ? msg.value.clamp(1, 64) : 1)
             : 1;
-        _midiMinValCtrl.text = _midiCfg.minValue.toString();
-        _learning = false;
+        switch (_learnTarget) {
+          case _MidiLearnTarget.sidebar:
+            _midiCfg
+              ..triggerType = msg.type
+              ..channel = msg.channel
+              ..number = msg.number
+              ..minValue = minVal;
+            _midiNumCtrl.text = msg.number.toString();
+            _midiMinValCtrl.text = minVal.toString();
+          case _MidiLearnTarget.pageNext:
+            _midiPageNextCfg
+              ..triggerType = msg.type
+              ..channel = msg.channel
+              ..number = msg.number
+              ..minValue = minVal;
+            _midiNextNumCtrl.text = msg.number.toString();
+            _midiNextMinValCtrl.text = minVal.toString();
+          case _MidiLearnTarget.pagePrev:
+            _midiPagePrevCfg
+              ..triggerType = msg.type
+              ..channel = msg.channel
+              ..number = msg.number
+              ..minValue = minVal;
+            _midiPrevNumCtrl.text = msg.number.toString();
+            _midiPrevMinValCtrl.text = minVal.toString();
+          case _MidiLearnTarget.none:
+            break;
+        }
+        _learnTarget = _MidiLearnTarget.none;
       }
     });
   }
 
-  void _toggleMidiLearn() {
-    if (!_learning) {
+  void _toggleMidiLearn(_MidiLearnTarget target) {
+    if (_learnTarget != target) {
       if (!widget.midiInputService.isListening) {
-        widget.midiInputService.startListening(portFilter: _midiCfg.portName);
+        final filter = switch (target) {
+          _MidiLearnTarget.sidebar => _midiCfg.portName,
+          _MidiLearnTarget.pageNext => _midiPageNextCfg.portName,
+          _MidiLearnTarget.pagePrev => _midiPagePrevCfg.portName,
+          _MidiLearnTarget.none => '*ALL*',
+        };
+        widget.midiInputService.startListening(portFilter: filter);
       }
-      setState(() => _learning = true);
+      setState(() => _learnTarget = target);
     } else {
-      setState(() => _learning = false);
+      setState(() => _learnTarget = _MidiLearnTarget.none);
     }
   }
 
@@ -274,6 +354,15 @@ class _SettingsDialogState extends State<SettingsDialog>
     _deviceCtrl.dispose();
     _midiNumCtrl.dispose();
     _midiMinValCtrl.dispose();
+    _midiNextNumCtrl.dispose();
+    _midiNextMinValCtrl.dispose();
+    _midiPrevNumCtrl.dispose();
+    _midiPrevMinValCtrl.dispose();
+    _sbUrlCtrl.dispose();
+    _sbAnonKeyCtrl.dispose();
+    _sbWorkspaceCtrl.dispose();
+    _sbEmailCtrl.dispose();
+    _sbPasswordCtrl.dispose();
     super.dispose();
   }
 
@@ -282,13 +371,40 @@ class _SettingsDialogState extends State<SettingsDialog>
         (int.tryParse(_midiNumCtrl.text.trim()) ?? 64).clamp(0, 127);
     _midiCfg.minValue =
         (int.tryParse(_midiMinValCtrl.text.trim()) ?? 64).clamp(0, 127);
+    _midiPageNextCfg.number =
+        (int.tryParse(_midiNextNumCtrl.text.trim()) ?? 66).clamp(0, 127);
+    _midiPageNextCfg.minValue =
+        (int.tryParse(_midiNextMinValCtrl.text.trim()) ?? 64).clamp(0, 127);
+    _midiPagePrevCfg.number =
+        (int.tryParse(_midiPrevNumCtrl.text.trim()) ?? 67).clamp(0, 127);
+    _midiPagePrevCfg.minValue =
+        (int.tryParse(_midiPrevMinValCtrl.text.trim()) ?? 64).clamp(0, 127);
     final lower = _selectedUserId.toLowerCase();
     _workingUserAutoSidebarOnPlay
         .removeWhere((k, _) => k.toLowerCase() == lower && k != _selectedUserId);
     _workingUserMidiSidebarToggle
         .removeWhere((k, _) => k.toLowerCase() == lower && k != _selectedUserId);
+    _workingUserMidiPageNext
+        .removeWhere((k, _) => k.toLowerCase() == lower && k != _selectedUserId);
+    _workingUserMidiPagePrev
+        .removeWhere((k, _) => k.toLowerCase() == lower && k != _selectedUserId);
     _workingUserAutoSidebarOnPlay[_selectedUserId] = _autoSidebarOnPlay;
     _workingUserMidiSidebarToggle[_selectedUserId] = _midiCfg.copy();
+    _workingUserMidiPageNext[_selectedUserId] = _midiPageNextCfg.copy();
+    _workingUserMidiPagePrev[_selectedUserId] = _midiPagePrevCfg.copy();
+  }
+
+  MidiSidebarTriggerConfig? _lookupTriggerMap(
+    Map<String, MidiSidebarTriggerConfig> map,
+    String userId,
+  ) {
+    final exact = map[userId];
+    if (exact != null) return exact;
+    final lower = userId.toLowerCase();
+    for (final entry in map.entries) {
+      if (entry.key.toLowerCase() == lower) return entry.value;
+    }
+    return null;
   }
 
   void _loadUserMidiAutoIntoControls(String userId) {
@@ -305,20 +421,24 @@ class _SettingsDialogState extends State<SettingsDialog>
     _autoSidebarOnPlay = autoVal ??
         widget.initialSettings.autoSidebarOnStagePlayerPlayForUser(userId);
 
-    MidiSidebarTriggerConfig? cfgVal = _workingUserMidiSidebarToggle[userId];
-    if (cfgVal == null) {
-      for (final entry in _workingUserMidiSidebarToggle.entries) {
-        if (entry.key.toLowerCase() == lower) {
-          cfgVal = entry.value;
-          break;
-        }
-      }
-    }
-    _midiCfg = (cfgVal?.copy()) ??
+    _midiCfg = _lookupTriggerMap(_workingUserMidiSidebarToggle, userId)?.copy() ??
         widget.initialSettings.midiSidebarToggleForUser(userId);
     _midiNumCtrl.text = _midiCfg.number.toString();
     _midiMinValCtrl.text = _midiCfg.minValue.toString();
-    _learning = false;
+
+    _midiPageNextCfg =
+        _lookupTriggerMap(_workingUserMidiPageNext, userId)?.copy() ??
+            widget.initialSettings.midiPageNextForUser(userId);
+    _midiNextNumCtrl.text = _midiPageNextCfg.number.toString();
+    _midiNextMinValCtrl.text = _midiPageNextCfg.minValue.toString();
+
+    _midiPagePrevCfg =
+        _lookupTriggerMap(_workingUserMidiPagePrev, userId)?.copy() ??
+            widget.initialSettings.midiPagePrevForUser(userId);
+    _midiPrevNumCtrl.text = _midiPagePrevCfg.number.toString();
+    _midiPrevMinValCtrl.text = _midiPagePrevCfg.minValue.toString();
+
+    _learnTarget = _MidiLearnTarget.none;
   }
 
   AppSettings _buildSettings() {
@@ -339,6 +459,14 @@ class _SettingsDialogState extends State<SettingsDialog>
         Map<String, bool>.from(_workingUserAutoSidebarOnPlay);
     final finalUserMidi = {
       for (final entry in _workingUserMidiSidebarToggle.entries)
+        entry.key: entry.value.copy(),
+    };
+    final finalUserPageNext = {
+      for (final entry in _workingUserMidiPageNext.entries)
+        entry.key: entry.value.copy(),
+    };
+    final finalUserPagePrev = {
+      for (final entry in _workingUserMidiPagePrev.entries)
         entry.key: entry.value.copy(),
     };
 
@@ -366,12 +494,26 @@ class _SettingsDialogState extends State<SettingsDialog>
       personalNotesColorScheme: _personalNotesColorScheme,
       userSwitchPinHash: _userSwitchPinHash,
       userSwitchRecoveryHash: _userSwitchRecoveryHash,
+      cloudSync: CloudSyncConfig(
+        enabled: _cloudSyncEnabled,
+        supabaseUrl: _sbUrlCtrl.text.trim(),
+        supabaseAnonKey: _sbAnonKeyCtrl.text.trim(),
+        workspaceId: _sbWorkspaceCtrl.text.trim().isEmpty
+            ? 'sound-celebration'
+            : _sbWorkspaceCtrl.text.trim(),
+        userEmail: _sbEmailCtrl.text.trim(),
+        autoSyncOnStart: _cloudAutoSyncOnStart,
+        lastSyncedAt: widget.repository.db.settings.cloudSync.lastSyncedAt ??
+            s.cloudSync.lastSyncedAt,
+      ),
       userSetlistFields: {
         for (final entry in _workingUserFields.entries)
           entry.key: List<String>.from(entry.value),
       },
       userAutoSidebarOnStagePlayerPlay: finalUserAuto,
       userMidiSidebarToggle: finalUserMidi,
+      userMidiPageNext: finalUserPageNext,
+      userMidiPagePrev: finalUserPagePrev,
       midiSidebarToggle:
           finalUserMidi[safeUserId]?.copy() ?? MidiSidebarTriggerConfig(),
       bottomBarFields: List<String>.from(s.bottomBarFields),
@@ -2311,13 +2453,21 @@ class _SettingsDialogState extends State<SettingsDialog>
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               FilledButton.tonalIcon(
-                onPressed: _toggleMidiLearn,
+                onPressed: () => _toggleMidiLearn(_MidiLearnTarget.sidebar),
                 icon: Icon(
-                  _learning ? Icons.hearing : Icons.fiber_manual_record,
+                  _learnTarget == _MidiLearnTarget.sidebar
+                      ? Icons.hearing
+                      : Icons.fiber_manual_record,
                   size: 16,
-                  color: _learning ? StageColors.amber : StageColors.red,
+                  color: _learnTarget == _MidiLearnTarget.sidebar
+                      ? StageColors.amber
+                      : StageColors.red,
                 ),
-                label: Text(_learning ? 'Warte auf MIDI...' : 'MIDI Learn'),
+                label: Text(
+                  _learnTarget == _MidiLearnTarget.sidebar
+                      ? 'Warte auf MIDI...'
+                      : 'MIDI Learn',
+                ),
               ),
               OutlinedButton.icon(
                 onPressed: () => widget.midiInputService.triggerTestToggle(),
@@ -2325,6 +2475,40 @@ class _SettingsDialogState extends State<SettingsDialog>
                 label: const Text('Toggle testen'),
               ),
             ],
+          ),
+          const Divider(height: 22),
+          Text(
+            'MIDI-/Pedal-Blättern (${_userDisplayName(_selectedUserId)})',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: StageColors.cyan,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Bluetooth-Pedale im Tastaturmodus (PageUp/PageDown, Pfeiltasten, Leertaste) funktionieren automatisch.',
+            style: TextStyle(fontSize: 11.5, color: StageColors.textMuted),
+          ),
+          const SizedBox(height: 6),
+          _buildCompactMidiTriggerRow(
+            title: 'Nächste Seite / Weiter scrollen',
+            cfg: _midiPageNextCfg,
+            numCtrl: _midiNextNumCtrl,
+            minValCtrl: _midiNextMinValCtrl,
+            target: _MidiLearnTarget.pageNext,
+            portItems: portItems,
+            onTest: () => widget.midiInputService.triggerTestPageNext(),
+          ),
+          const SizedBox(height: 8),
+          _buildCompactMidiTriggerRow(
+            title: 'Vorherige Seite / Zurück scrollen',
+            cfg: _midiPagePrevCfg,
+            numCtrl: _midiPrevNumCtrl,
+            minValCtrl: _midiPrevMinValCtrl,
+            target: _MidiLearnTarget.pagePrev,
+            portItems: portItems,
+            onTest: () => widget.midiInputService.triggerTestPagePrev(),
           ),
           if (_lastMidiText != null)
             Padding(
@@ -2334,6 +2518,172 @@ class _SettingsDialogState extends State<SettingsDialog>
                 style: TextStyle(fontSize: 11.5, color: StageColors.textMuted),
               ),
             ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCompactMidiTriggerRow({
+    required String title,
+    required MidiSidebarTriggerConfig cfg,
+    required TextEditingController numCtrl,
+    required TextEditingController minValCtrl,
+    required _MidiLearnTarget target,
+    required List<String> portItems,
+    required VoidCallback onTest,
+  }) {
+    final isLearning = _learnTarget == target;
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: StageColors.bgMain,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: cfg.enabled
+              ? StageColors.cyan.withValues(alpha: 0.5)
+              : StageColors.border,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SwitchListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            title: Text(
+              title,
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+            ),
+            value: cfg.enabled,
+            onChanged: (v) => setState(() => cfg.enabled = v),
+          ),
+          if (cfg.enabled) ...[
+            const SizedBox(height: 6),
+            DropdownButtonFormField<String>(
+              initialValue:
+                  portItems.contains(cfg.portName) ? cfg.portName : '*ALL*',
+              isExpanded: true,
+              decoration: const InputDecoration(
+                labelText: 'MIDI-Eingangsport',
+                isDense: true,
+              ),
+              items: portItems
+                  .map((name) => DropdownMenuItem(
+                        value: name,
+                        child: Text(
+                          name == '*ALL*' ? 'Alle MIDI-Eingänge' : name,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ))
+                  .toList(),
+              onChanged: (v) {
+                if (v != null) setState(() => cfg.portName = v);
+              },
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  flex: 2,
+                  child: DropdownButtonFormField<MidiInTriggerType>(
+                    initialValue: cfg.triggerType,
+                    decoration: const InputDecoration(
+                      labelText: 'Typ',
+                      isDense: true,
+                    ),
+                    items: const [
+                      DropdownMenuItem(
+                        value: MidiInTriggerType.controlChange,
+                        child: Text('CC'),
+                      ),
+                      DropdownMenuItem(
+                        value: MidiInTriggerType.noteOn,
+                        child: Text('Note On'),
+                      ),
+                      DropdownMenuItem(
+                        value: MidiInTriggerType.programChange,
+                        child: Text('PC'),
+                      ),
+                    ],
+                    onChanged: (v) {
+                      if (v != null) setState(() => cfg.triggerType = v);
+                    },
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  flex: 2,
+                  child: DropdownButtonFormField<int>(
+                    initialValue: cfg.channel.clamp(0, 16),
+                    decoration: const InputDecoration(
+                      labelText: 'Kanal',
+                      isDense: true,
+                    ),
+                    items: [
+                      const DropdownMenuItem(value: 0, child: Text('Alle')),
+                      ...List.generate(
+                        16,
+                        (i) => DropdownMenuItem(
+                          value: i + 1,
+                          child: Text('Ch ${i + 1}'),
+                        ),
+                      ),
+                    ],
+                    onChanged: (v) {
+                      if (v != null) setState(() => cfg.channel = v);
+                    },
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: TextField(
+                    controller: numCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Nr.',
+                      isDense: true,
+                    ),
+                  ),
+                ),
+                if (cfg.triggerType != MidiInTriggerType.programChange) ...[
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: TextField(
+                      controller: minValCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'Min.',
+                        isDense: true,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                FilledButton.tonalIcon(
+                  onPressed: () => _toggleMidiLearn(target),
+                  icon: Icon(
+                    isLearning ? Icons.hearing : Icons.fiber_manual_record,
+                    size: 15,
+                    color: isLearning ? StageColors.amber : StageColors.red,
+                  ),
+                  label: Text(
+                    isLearning ? 'Warte auf MIDI...' : 'MIDI Learn',
+                  ),
+                ),
+                OutlinedButton.icon(
+                  onPressed: onTest,
+                  icon: const Icon(Icons.play_arrow, size: 15),
+                  label: const Text('Testen'),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );
@@ -2531,6 +2881,603 @@ class _SettingsDialogState extends State<SettingsDialog>
     await _restoreFromSpecificFile(File(path), pf.name);
   }
 
+  Future<void> _applyCloudConfigToRepo() async {
+    final cfg = CloudSyncConfig(
+      enabled: _cloudSyncEnabled,
+      supabaseUrl: _sbUrlCtrl.text.trim(),
+      supabaseAnonKey: _sbAnonKeyCtrl.text.trim(),
+      workspaceId: _sbWorkspaceCtrl.text.trim().isEmpty
+          ? 'sound-celebration'
+          : _sbWorkspaceCtrl.text.trim(),
+      userEmail: _sbEmailCtrl.text.trim(),
+      autoSyncOnStart: _cloudAutoSyncOnStart,
+      lastSyncedAt: widget.repository.db.settings.cloudSync.lastSyncedAt,
+    );
+    widget.repository.db.settings.cloudSync = cfg;
+    await widget.repository.save();
+    widget.cloudSyncService?.configureFromSettings();
+  }
+
+  String _formatSyncTimestamp(DateTime? dt) {
+    if (dt == null) return 'Noch nie';
+    final l = dt.toLocal();
+    return '${l.day.toString().padLeft(2, '0')}.${l.month.toString().padLeft(2, '0')}.${l.year} '
+        '${l.hour.toString().padLeft(2, '0')}:${l.minute.toString().padLeft(2, '0')}';
+  }
+
+  Widget _buildCloudSyncCard() {
+    final sync = widget.cloudSyncService;
+    Widget buildContent() {
+      final signedIn = sync?.isSignedIn ?? false;
+      final syncing = _cloudBusy || (sync?.isSyncing ?? false);
+      final progress = sync?.progress;
+      final historyCount = sync?.history.length ?? 0;
+      final lastEntry =
+          (sync != null && sync.history.isNotEmpty) ? sync.history.first : null;
+      final lastSynced = widget.repository.db.settings.cloudSync.lastSyncedAt;
+
+      return Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: StageColors.bgMain,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: signedIn
+                ? StageColors.green.withValues(alpha: 0.55)
+                : StageColors.border,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  signedIn
+                      ? Icons.cloud_done_outlined
+                      : Icons.cloud_sync_outlined,
+                  color: signedIn ? StageColors.green : StageColors.cyan,
+                ),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text(
+                    'Cloud-Sync (Supabase EU Frankfurt)',
+                    style:
+                        TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5),
+                  ),
+                ),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: (syncing
+                            ? StageColors.cyan
+                            : (signedIn
+                                ? StageColors.green
+                                : StageColors.textMuted))
+                        .withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    syncing
+                        ? 'SYNCT…'
+                        : (signedIn ? 'VERBUNDEN' : 'OFFLINE'),
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                      color: syncing
+                          ? StageColors.cyan
+                          : (signedIn
+                              ? StageColors.green
+                              : StageColors.textMuted),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Offline-first Delta-Sync mit SHA-256-Deduplizierung und automatischen Konfliktkopien. '
+              'Letzter Sync: ${_formatSyncTimestamp(lastSynced)}',
+              style: TextStyle(fontSize: 12, color: StageColors.textMuted),
+            ),
+            if (sync != null && sync.isSyncing && progress != null) ...[
+              const SizedBox(height: 10),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: StageColors.bgSurface,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: StageColors.cyan.withValues(alpha: 0.6),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: StageColors.cyan,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            progress.phase,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: StageColors.cyan,
+                            ),
+                          ),
+                        ),
+                        if (progress.fraction != null)
+                          Text(
+                            '${(progress.fraction!.clamp(0.0, 1.0) * 100).round()} %',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                              color: StageColors.cyan,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 7),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: LinearProgressIndicator(
+                        value: progress.fraction,
+                        minHeight: 7,
+                        backgroundColor: StageColors.bgElevated,
+                        valueColor:
+                            AlwaysStoppedAnimation<Color>(StageColors.cyan),
+                      ),
+                    ),
+                    if (progress.total > 0 || progress.detail.isNotEmpty) ...[
+                      const SizedBox(height: 5),
+                      Text(
+                        [
+                          if (progress.total > 0)
+                            '${progress.current}/${progress.total}',
+                          if (progress.detail.isNotEmpty) progress.detail,
+                        ].join(' • '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: StageColors.textMuted,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 12,
+              runSpacing: 4,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Switch(
+                      value: _cloudSyncEnabled,
+                      onChanged: (v) => setState(() => _cloudSyncEnabled = v),
+                    ),
+                    const Text(
+                      'Cloud-Sync aktiv',
+                      style: TextStyle(fontSize: 12.5),
+                    ),
+                  ],
+                ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Switch(
+                      value: _cloudAutoSyncOnStart,
+                      onChanged: (v) =>
+                          setState(() => _cloudAutoSyncOnStart = v),
+                    ),
+                    const Text(
+                      'Beim Start syncen',
+                      style: TextStyle(fontSize: 12.5),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _sbUrlCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Supabase Project URL',
+                hintText: 'https://xxxxx.supabase.co',
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _sbAnonKeyCtrl,
+              obscureText: true,
+              decoration: const InputDecoration(
+                labelText: 'Supabase Anon Key (öffentlich)',
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _sbWorkspaceCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Band-Workspace ID',
+                hintText: 'sound-celebration',
+              ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _sbEmailCtrl,
+                    keyboardType: TextInputType.emailAddress,
+                    decoration:
+                        const InputDecoration(labelText: 'Band-Login E-Mail'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextField(
+                    controller: _sbPasswordCtrl,
+                    obscureText: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Passwort (nicht gespeichert)',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (!signedIn)
+                  FilledButton.icon(
+                    onPressed: syncing || sync == null
+                        ? null
+                        : () async {
+                            setState(() {
+                              _cloudBusy = true;
+                              _cloudStatus = 'Anmeldung läuft...';
+                              _cloudStatusOk = true;
+                            });
+                            try {
+                              await _applyCloudConfigToRepo();
+                              await sync.signIn(
+                                email: _sbEmailCtrl.text.trim(),
+                                password: _sbPasswordCtrl.text,
+                              );
+                              _sbPasswordCtrl.clear();
+                              if (mounted) {
+                                setState(() {
+                                  _cloudBusy = false;
+                                  _cloudStatus = sync.statusMessage;
+                                  _cloudStatusOk = true;
+                                });
+                              }
+                            } catch (e) {
+                              if (mounted) {
+                                setState(() {
+                                  _cloudBusy = false;
+                                  _cloudStatus = 'Login fehlgeschlagen: $e';
+                                  _cloudStatusOk = false;
+                                });
+                              }
+                            }
+                          },
+                    icon: const Icon(Icons.login, size: 17),
+                    label: const Text('Anmelden'),
+                  )
+                else ...[
+                  FilledButton.icon(
+                    onPressed: syncing || sync == null
+                        ? null
+                        : () async {
+                            setState(() {
+                              _cloudBusy = true;
+                              _cloudStatus = 'Synchronisiere...';
+                              _cloudStatusOk = true;
+                            });
+                            await _applyCloudConfigToRepo();
+                            final report = await sync.syncNow();
+                            if (mounted) {
+                              setState(() {
+                                _cloudBusy = false;
+                                _cloudStatus = report.message;
+                                _cloudStatusOk = report.success;
+                              });
+                            }
+                          },
+                    icon: syncing
+                        ? const SizedBox(
+                            width: 15,
+                            height: 15,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.sync, size: 17),
+                    label: const Text('Jetzt synchronisieren'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: syncing || sync == null
+                        ? null
+                        : () async {
+                            setState(() {
+                              _cloudBusy = true;
+                              _cloudStatus = 'Teste Verbindung...';
+                              _cloudStatusOk = true;
+                            });
+                            try {
+                              await _applyCloudConfigToRepo();
+                              final msg = await sync.testConnection();
+                              if (mounted) {
+                                setState(() {
+                                  _cloudBusy = false;
+                                  _cloudStatus = msg;
+                                  _cloudStatusOk = true;
+                                });
+                              }
+                            } catch (e) {
+                              if (mounted) {
+                                setState(() {
+                                  _cloudBusy = false;
+                                  _cloudStatus = 'Fehler: $e';
+                                  _cloudStatusOk = false;
+                                });
+                              }
+                            }
+                          },
+                    icon: const Icon(Icons.wifi_find, size: 17),
+                    label: const Text('Verbindung testen'),
+                  ),
+                  TextButton.icon(
+                    onPressed: syncing || sync == null
+                        ? null
+                        : () async {
+                            await sync.signOut();
+                            if (mounted) {
+                              setState(() {
+                                _cloudStatus = sync.statusMessage;
+                                _cloudStatusOk = true;
+                              });
+                            }
+                          },
+                    icon: const Icon(Icons.logout, size: 16),
+                    label: const Text('Abmelden'),
+                  ),
+                ],
+                if (sync != null)
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      showDialog<void>(
+                        context: context,
+                        builder: (_) => SyncLogDialog(cloudSyncService: sync),
+                      );
+                    },
+                    icon: const Icon(Icons.history, size: 17),
+                    label: Text('Änderungsprotokoll ($historyCount)'),
+                  ),
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    final url = _sbUrlCtrl.text.trim();
+                    final key = _sbAnonKeyCtrl.text.trim();
+                    final ws = _sbWorkspaceCtrl.text.trim().isEmpty
+                        ? 'sound-celebration'
+                        : _sbWorkspaceCtrl.text.trim();
+                    if (url.isEmpty || key.isEmpty) {
+                      setState(() {
+                        _cloudStatus =
+                            'Bitte zuerst Supabase-URL und Anon-Key eintragen.';
+                        _cloudStatusOk = false;
+                      });
+                      return;
+                    }
+                    final code = encodeSyncInviteCode(
+                      supabaseUrl: url,
+                      supabaseAnonKey: key,
+                      workspaceId: ws,
+                    );
+                    await Clipboard.setData(ClipboardData(text: code));
+                    if (mounted) {
+                      setState(() {
+                        _cloudStatus =
+                            'Band-Einladung kopiert (ohne Passwort)! Einfach per AirDrop/Chat an die anderen iPads senden.';
+                        _cloudStatusOk = true;
+                      });
+                    }
+                  },
+                  icon: const Icon(Icons.copy, size: 16),
+                  label: const Text('Einladung kopieren'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    final clip = await Clipboard.getData(Clipboard.kTextPlain);
+                    var payload = decodeSyncInviteCode(clip?.text ?? '');
+                    if (payload == null && mounted) {
+                      final ctrl = TextEditingController(text: clip?.text ?? '');
+                      final pasted = await showDialog<String>(
+                        context: context,
+                        builder: (ctx) => AlertDialog(
+                          title: const Text('Band-Einladung einfügen'),
+                          content: SizedBox(
+                            width: 420,
+                            child: TextField(
+                              controller: ctrl,
+                              autofocus: true,
+                              maxLines: 4,
+                              decoration: const InputDecoration(
+                                labelText: 'STAGEBOOK-SYNC:v1:...',
+                                alignLabelWithHint: true,
+                              ),
+                            ),
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(ctx),
+                              child: const Text('Abbrechen'),
+                            ),
+                            FilledButton(
+                              onPressed: () => Navigator.pop(ctx, ctrl.text),
+                              child: const Text('Übernehmen'),
+                            ),
+                          ],
+                        ),
+                      );
+                      ctrl.dispose();
+                      if (pasted != null) {
+                        payload = decodeSyncInviteCode(pasted);
+                      }
+                    }
+                    if (!mounted) return;
+                    if (payload == null) {
+                      setState(() {
+                        _cloudStatus =
+                            'Kein gültiger Einladungscode gefunden (Format: STAGEBOOK-SYNC:v1:...).';
+                        _cloudStatusOk = false;
+                      });
+                      return;
+                    }
+                    final valid = payload;
+                    setState(() {
+                      _sbUrlCtrl.text = valid.supabaseUrl;
+                      _sbAnonKeyCtrl.text = valid.supabaseAnonKey;
+                      _sbWorkspaceCtrl.text = valid.workspaceId;
+                      _cloudSyncEnabled = true;
+                      _cloudStatus =
+                          'Einladung übernommen (Workspace: ${valid.workspaceId}). Jetzt noch eigene E-Mail & Passwort eingeben und anmelden.';
+                      _cloudStatusOk = true;
+                    });
+                  },
+                  icon: const Icon(Icons.paste, size: 16),
+                  label: const Text('Einladung einfügen'),
+                ),
+              ],
+            ),
+            if (_cloudStatus != null && !syncing) ...[
+              const SizedBox(height: 8),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: (_cloudStatusOk ? StageColors.green : StageColors.red)
+                      .withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: (_cloudStatusOk ? StageColors.green : StageColors.red)
+                        .withValues(alpha: 0.5),
+                  ),
+                ),
+                child: Text(
+                  _cloudStatus!,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: _cloudStatusOk ? StageColors.green : StageColors.red,
+                  ),
+                ),
+              ),
+            ],
+            if (lastEntry != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                'Letzter Protokolleintrag (${_formatSyncTimestamp(lastEntry.timestamp)}): '
+                '${lastEntry.summary}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 11, color: StageColors.textMuted),
+              ),
+            ],
+            const SizedBox(height: 6),
+            Text(
+              'Einrichtungsanleitung: StageBook/docs/SUPABASE_SETUP.md & StageBook/supabase/schema.sql',
+              style: TextStyle(fontSize: 11, color: StageColors.textMuted),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (sync == null) {
+      return buildContent();
+    }
+    return ListenableBuilder(
+      listenable: sync,
+      builder: (_, __) => buildContent(),
+    );
+  }
+
+  Widget _buildTrashConflictsCard() {
+    final repo = widget.repository;
+    final trashCount = repo.deletedSongs.length + repo.deletedSetlists.length;
+    final conflictCount = repo.unresolvedConflicts.length;
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: StageColors.bgMain,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: conflictCount > 0
+              ? StageColors.amber.withValues(alpha: 0.6)
+              : StageColors.border,
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.restore_from_trash,
+            color: conflictCount > 0 ? StageColors.amber : StageColors.cyan,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Papierkorb & Konflikt-Kopien',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                ),
+                Text(
+                  '$trashCount gelöschte Einträge • $conflictCount offene Konfliktkopie(n)',
+                  style: TextStyle(fontSize: 12, color: StageColors.textMuted),
+                ),
+              ],
+            ),
+          ),
+          FilledButton.tonalIcon(
+            onPressed: () async {
+              await showDialog<void>(
+                context: context,
+                builder: (_) => TrashAndConflictsDialog(
+                  repository: repo,
+                  initialTab: conflictCount > 0 ? 1 : 0,
+                ),
+              );
+              if (mounted) setState(() {});
+            },
+            icon: const Icon(Icons.open_in_new, size: 16),
+            label: const Text('Öffnen'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildBackupTab() {
     final repo = widget.repository;
     final songCount = repo.activeSongs.length;
@@ -2542,6 +3489,10 @@ class _SettingsDialogState extends State<SettingsDialog>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          _buildCloudSyncCard(),
+          const SizedBox(height: 12),
+          _buildTrashConflictsCard(),
+          const SizedBox(height: 12),
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
@@ -2817,7 +3768,7 @@ class _SettingsDialogState extends State<SettingsDialog>
                 Tab(icon: Icon(Icons.tune, size: 18), text: 'Parameter'),
                 Tab(icon: Icon(Icons.wifi, size: 18), text: 'StagePlayer & WLAN'),
                 Tab(icon: Icon(Icons.piano_outlined, size: 18), text: 'MIDI & Automatik'),
-                Tab(icon: Icon(Icons.backup_outlined, size: 18), text: 'Backup & Import'),
+                Tab(icon: Icon(Icons.sync, size: 18), text: 'Sync & Backup'),
               ],
             ),
             Expanded(

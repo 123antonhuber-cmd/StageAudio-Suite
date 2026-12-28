@@ -8,8 +8,10 @@ import 'package:uuid/uuid.dart';
 
 import '../../data/stagebook_repository.dart';
 import '../../models/stagebook_models.dart';
+import '../../network/lan_setlist_sync.dart';
 import '../../network/stage_lan_broadcast.dart';
 import '../../network/stageplayer_client.dart';
+import '../../services/cloud_sync_service.dart';
 import '../../services/midi_input_service.dart';
 import '../../services/midi_output_service.dart';
 import '../../utils/setlist_timing.dart';
@@ -18,6 +20,8 @@ import '../dialogs/library_hub_dialog.dart';
 import '../dialogs/setlist_editor_dialog.dart';
 import '../dialogs/settings_dialog.dart';
 import '../dialogs/song_editor_dialog.dart';
+import '../dialogs/sync_log_dialog.dart';
+import '../dialogs/trash_and_conflicts_dialog.dart';
 import '../theme/stage_theme.dart';
 import '../widgets/document_sheet_viewer.dart';
 import '../widgets/drummer_reflow_viewer.dart';
@@ -52,11 +56,16 @@ class LiveStageScreen extends StatefulWidget {
 class _LiveStageScreenState extends State<LiveStageScreen> {
   late final StagePlayerClient _stagePlayer;
   late final StageLanBroadcast _lan;
+  late final LanSetlistSyncService _lanSetlistSync;
+  late final CloudSyncService _cloudSync;
   late final MidiInputService _midiInput;
   late final MidiOutputService _midiOutput;
   Timer? _clockTimer;
   DateTime _now = DateTime.now();
 
+  final ValueNotifier<PageTurnEvent> _pageTurnSignal =
+      ValueNotifier<PageTurnEvent>((delta: 0, seq: 0));
+  int _pageTurnSeq = 0;
   bool _sidebarVisible = true;
   bool _checkedInitialPhoneLayout = false;
   late double _sidebarWidth;
@@ -97,12 +106,26 @@ class _LiveStageScreenState extends State<LiveStageScreen> {
       port: s.lanBroadcastPort,
     );
     _lan.onRemoteSongSelected = _handleRemoteSongSelected;
+    _lan.onLanSetlistOffer = _handleIncomingLanSetlistOffer;
     _lan.onDemotedToSlave = () {
       if (repo.db.settings.startAsMaster) {
         repo.db.settings.startAsMaster = false;
         repo.save();
       }
     };
+    _lanSetlistSync = LanSetlistSyncService();
+    _cloudSync = CloudSyncService(repository: repo);
+    if (widget.enableNetworking) {
+      _cloudSync.initialize().then((_) {
+        final cfg = repo.db.settings.cloudSync;
+        if (mounted &&
+            cfg.enabled &&
+            cfg.autoSyncOnStart &&
+            _cloudSync.isSignedIn) {
+          _cloudSync.syncNow();
+        }
+      });
+    }
     if (s.startAsMaster) {
       _lan.tracker.claimLocalMaster(repo.activeUser.displayName);
     }
@@ -118,21 +141,40 @@ class _LiveStageScreenState extends State<LiveStageScreen> {
     }
 
     final activeUserMidiCfg = s.midiSidebarToggleForUser(repo.activeUser.id);
-    _midiInput = MidiInputService(initialConfig: activeUserMidiCfg);
-    _appliedMidiSidebarSig =
-        _midiSidebarSignature(repo.activeUser.id, activeUserMidiCfg);
+    final activePageNextCfg = s.midiPageNextForUser(repo.activeUser.id);
+    final activePagePrevCfg = s.midiPagePrevForUser(repo.activeUser.id);
+    _midiInput = MidiInputService(
+      initialConfig: activeUserMidiCfg,
+      initialPageNextConfig: activePageNextCfg,
+      initialPagePrevConfig: activePagePrevCfg,
+    );
+    _appliedMidiSidebarSig = _midiSidebarSignature(
+      repo.activeUser.id,
+      activeUserMidiCfg,
+      activePageNextCfg,
+      activePagePrevCfg,
+    );
     _midiOutput = MidiOutputService();
     _midiInput.onSidebarToggleTriggered = () {
       if (mounted) {
         setState(() => _sidebarVisible = !_sidebarVisible);
       }
     };
+    _midiInput.onPageNextTriggered = () => _triggerPageTurn(1);
+    _midiInput.onPagePrevTriggered = () => _triggerPageTurn(-1);
     _midiInput.onPortsChanged = () {
       _refreshMidiPorts();
     };
     if (widget.enableNetworking) {
-      if (activeUserMidiCfg.enabled) {
-        _midiInput.startListening(portFilter: activeUserMidiCfg.portName);
+      if (activeUserMidiCfg.enabled ||
+          activePageNextCfg.enabled ||
+          activePagePrevCfg.enabled) {
+        _midiInput.updateTriggers(
+          sidebar: activeUserMidiCfg,
+          pageNext: activePageNextCfg,
+          pagePrev: activePagePrevCfg,
+          allowListen: true,
+        );
       }
       _refreshMidiPorts();
     }
@@ -140,23 +182,46 @@ class _LiveStageScreenState extends State<LiveStageScreen> {
     repo.addListener(_onRepoChanged);
     _stagePlayer.addListener(_onStagePlayerStateChanged);
     _lan.addListener(_onLiveStateChanged);
+    _cloudSync.addListener(_onLiveStateChanged);
 
     _autoSelectFirstSong();
   }
 
-  String _midiSidebarSignature(String userId, MidiSidebarTriggerConfig cfg) {
+  void _triggerPageTurn(int delta) {
+    if (!mounted) return;
+    _pageTurnSeq += 1;
+    _pageTurnSignal.value = (delta: delta, seq: _pageTurnSeq);
+  }
+
+  String _midiSidebarSignature(
+    String userId,
+    MidiSidebarTriggerConfig cfg,
+    MidiSidebarTriggerConfig nextCfg,
+    MidiSidebarTriggerConfig prevCfg,
+  ) {
     return '$userId|${cfg.enabled}|${cfg.portName}|${cfg.triggerType.name}|'
-        '${cfg.channel}|${cfg.number}|${cfg.minValue}';
+        '${cfg.channel}|${cfg.number}|${cfg.minValue}|'
+        'N:${nextCfg.enabled}|${nextCfg.portName}|${nextCfg.triggerType.name}|'
+        '${nextCfg.channel}|${nextCfg.number}|${nextCfg.minValue}|'
+        'P:${prevCfg.enabled}|${prevCfg.portName}|${prevCfg.triggerType.name}|'
+        '${prevCfg.channel}|${prevCfg.number}|${prevCfg.minValue}';
   }
 
   void _syncActiveUserMidiSidebarConfig() {
     final repo = widget.repository;
     final userId = repo.activeUser.id;
     final cfg = repo.db.settings.midiSidebarToggleForUser(userId);
-    final sig = _midiSidebarSignature(userId, cfg);
+    final nextCfg = repo.db.settings.midiPageNextForUser(userId);
+    final prevCfg = repo.db.settings.midiPagePrevForUser(userId);
+    final sig = _midiSidebarSignature(userId, cfg, nextCfg, prevCfg);
     if (sig != _appliedMidiSidebarSig) {
       _appliedMidiSidebarSig = sig;
-      _midiInput.updateConfig(cfg, allowListen: widget.enableNetworking);
+      _midiInput.updateTriggers(
+        sidebar: cfg,
+        pageNext: nextCfg,
+        pagePrev: prevCfg,
+        allowListen: widget.enableNetworking,
+      );
     }
   }
 
@@ -248,6 +313,118 @@ class _LiveStageScreenState extends State<LiveStageScreen> {
     if (widget.enableNetworking && repo.db.settings.sendMidiOnSongSelect) {
       _midiOutput.sendPresetsForSong(song, repo.activeUser.id, repo.db);
     }
+  }
+
+  Future<void> _handleIncomingLanSetlistOffer(
+    LanSetlistOfferEvent event,
+  ) async {
+    if (!widget.enableNetworking) return;
+    if (_lan.isMaster) return;
+    try {
+      final report = await _lanSetlistSync.fetchAndMergeOffer(
+        repository: widget.repository,
+        host: event.senderAddress,
+        port: event.httpPort,
+        token: event.token,
+      );
+      await _cloudSync.recordLanSyncEvent(
+        summary:
+            'Setlist "${report.setlistName}" per WLAN empfangen '
+            '(${report.mergeResult.songsInserted + report.mergeResult.songsUpdated} Songs aktualisiert'
+            '${report.downloadedAssets > 0 ? ', ${report.downloadedAssets} Datei(en) geladen' : ''})',
+        details: [
+          ...report.mergeResult.changeDetails,
+          if (report.downloadedAssets > 0)
+            '${report.downloadedAssets} Datei(en) über WLAN heruntergeladen',
+          if (report.failedAssets > 0)
+            'Warnung: ${report.failedAssets} Datei(en) fehlgeschlagen',
+        ],
+        downloadedAssets: report.downloadedAssets,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Setlist "${report.setlistName}" per WLAN empfangen '
+            '(${report.mergeResult.songsInserted + report.mergeResult.songsUpdated} Songs aktualisiert'
+            '${report.downloadedAssets > 0 ? ', ${report.downloadedAssets} Datei(en) geladen' : ''}).',
+          ),
+        ),
+      );
+    } catch (e) {
+      await _cloudSync.recordLanSyncEvent(
+        summary: 'WLAN-Setlist-Empfang fehlgeschlagen: $e',
+        details: ['Fehler von ${event.senderAddress}:${event.httpPort}: $e'],
+        success: false,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('WLAN-Setlist-Empfang fehlgeschlagen: $e'),
+        ),
+      );
+    }
+  }
+
+  Future<void> _pushActiveSetlistOverLan(Setlist setlist) async {
+    try {
+      final push = await _lanSetlistSync.startHostingSetlist(
+        repository: widget.repository,
+        setlist: setlist,
+      );
+      await _lan.broadcastLanSetlistOffer(
+        offerId: push.offerId,
+        httpPort: push.httpPort,
+        token: push.token,
+        setlistId: push.setlistId,
+        setlistName: push.setlistName,
+      );
+      await _cloudSync.recordLanSyncEvent(
+        summary:
+            'Setlist "${push.setlistName}" im WLAN bereitgestellt '
+            '(${push.songCount} Songs, ${push.documentCount} Dokumente)',
+        details: [
+          'Setlist gesendet: "${push.setlistName}" (${push.songCount} Songs)',
+          'Dokumente angeboten: ${push.documentCount} (90 s gültig)',
+        ],
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Setlist "${push.setlistName}" (${push.songCount} Songs, '
+            '${push.documentCount} Dokumente) wird 90 s im WLAN bereitgestellt.',
+          ),
+        ),
+      );
+    } catch (e) {
+      await _cloudSync.recordLanSyncEvent(
+        summary: 'WLAN-Setlist-Versand fehlgeschlagen: $e',
+        details: ['Fehler: $e'],
+        success: false,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('WLAN-Setlist-Versand fehlgeschlagen: $e')),
+      );
+    }
+  }
+
+  void _openSyncLog() {
+    showDialog<void>(
+      context: context,
+      builder: (_) => SyncLogDialog(cloudSyncService: _cloudSync),
+    );
+  }
+
+  Future<void> _openTrashAndConflicts() async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => TrashAndConflictsDialog(
+        repository: widget.repository,
+        initialTab: widget.repository.unresolvedConflicts.isNotEmpty ? 1 : 0,
+      ),
+    );
   }
 
   @override
@@ -380,6 +557,7 @@ class _LiveStageScreenState extends State<LiveStageScreen> {
         stagePlayerClient: _stagePlayer,
         midiInputService: _midiInput,
         midiOutputService: _midiOutput,
+        cloudSyncService: _cloudSync,
         initialTab: initialTab,
         onOpenBandHelperImport: _openImportDialog,
         currentSongViewMode:
@@ -411,15 +589,41 @@ class _LiveStageScreenState extends State<LiveStageScreen> {
           );
           final activeCfg = updated
               .midiSidebarToggleForUser(widget.repository.activeUser.id);
+          final nextCfg = updated
+              .midiPageNextForUser(widget.repository.activeUser.id);
+          final prevCfg = updated
+              .midiPagePrevForUser(widget.repository.activeUser.id);
           _appliedMidiSidebarSig = _midiSidebarSignature(
             widget.repository.activeUser.id,
             activeCfg,
+            nextCfg,
+            prevCfg,
           );
-          _midiInput.updateConfig(
-            activeCfg,
+          _midiInput.updateTriggers(
+            sidebar: activeCfg,
+            pageNext: nextCfg,
+            pagePrev: prevCfg,
             allowListen: widget.enableNetworking,
           );
         },
+      ),
+    );
+  }
+
+  Future<void> _resendCurrentSongMidi() async {
+    final repo = widget.repository;
+    final song = repo.getSongById(_selectedSongId);
+    if (song == null) return;
+    final report = await _midiOutput.sendPresetsForSong(
+      song,
+      repo.activeUser.id,
+      repo.db,
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(report.toUserMessage()),
+        duration: const Duration(seconds: 2),
       ),
     );
   }
@@ -696,6 +900,12 @@ class _LiveStageScreenState extends State<LiveStageScreen> {
               ),
             ),
             actions: [
+              if (repo.getSongById(_selectedSongId) != null)
+                FilledButton.tonalIcon(
+                  onPressed: _resendCurrentSongMidi,
+                  icon: const Icon(Icons.refresh, size: 16),
+                  label: const Text('MIDI jetzt senden'),
+                ),
               OutlinedButton.icon(
                 onPressed: () async {
                   final msg = await _midiOutput.openBluetoothMidiPicker();
@@ -1065,9 +1275,13 @@ class _LiveStageScreenState extends State<LiveStageScreen> {
     widget.repository.removeListener(_onRepoChanged);
     _stagePlayer.removeListener(_onStagePlayerStateChanged);
     _lan.removeListener(_onLiveStateChanged);
+    _cloudSync.removeListener(_onLiveStateChanged);
     _stagePlayer.dispose();
+    _lanSetlistSync.dispose();
+    _cloudSync.dispose();
     _lan.dispose();
     _midiInput.dispose();
+    _pageTurnSignal.dispose();
     super.dispose();
   }
 
@@ -1303,6 +1517,7 @@ class _LiveStageScreenState extends State<LiveStageScreen> {
                 personalNotesColorScheme:
                     repo.db.settings.personalNotesColorScheme,
                 emptyBackgroundMode: repo.db.settings.emptySheetBackground,
+                pageTurnSignal: _pageTurnSignal,
                 onSaveSettings: (updated) {
                   repo.upsertUserSongSettings(updated);
                 },
@@ -1319,6 +1534,13 @@ class _LiveStageScreenState extends State<LiveStageScreen> {
                 personalNotesColorScheme:
                     repo.db.settings.personalNotesColorScheme,
                 emptyBackgroundMode: repo.db.settings.emptySheetBackground,
+                userSongSettings: userSettings,
+                onSaveUserSongSettings: (updated) {
+                  repo.upsertUserSongSettings(updated);
+                },
+                stagePlayerPlaying: spStatus.connected && spStatus.playing,
+                stagePlayerPosSec: spStatus.positionSec,
+                pageTurnSignal: _pageTurnSignal,
                 resolveFile: repo.resolveAssetFile,
                 onSelectDocument: (docId) {
                   userSettings.selectedDocumentId = docId;
@@ -1592,6 +1814,33 @@ class _LiveStageScreenState extends State<LiveStageScreen> {
                         ),
                       ),
                     ),
+                    if (currentSong != null) ...[
+                      const SizedBox(width: 4),
+                      Tooltip(
+                        message: 'MIDI-Befehle für aktuellen Song erneut senden',
+                        child: InkWell(
+                          onTap: _resendCurrentSongMidi,
+                          borderRadius: BorderRadius.circular(6),
+                          child: Container(
+                            width: 30,
+                            height: 32,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: StageColors.bgElevated,
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(color: StageColors.border),
+                            ),
+                            child: Icon(
+                              Icons.refresh,
+                              size: 16,
+                              color: _midiOutPorts.isNotEmpty
+                                  ? StageColors.cyan
+                                  : StageColors.textMuted,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                     const SizedBox(width: 6),
 
                     // Compact StagePlayer Pro Status Pill
@@ -1651,6 +1900,61 @@ class _LiveStageScreenState extends State<LiveStageScreen> {
                               ),
                             ),
                           ],
+                        ),
+                      ),
+                    ),
+                  ],
+
+                  // Compact live Cloud-Sync progress pill
+                  if (_cloudSync.isSyncing) ...[
+                    SizedBox(width: isPhone ? 4 : 6),
+                    Tooltip(
+                      message: _cloudSync.progress?.phase ??
+                          'Cloud-Sync läuft…',
+                      child: InkWell(
+                        onTap: () => _openSettingsDialog(initialTab: 4),
+                        borderRadius: BorderRadius.circular(6),
+                        child: Container(
+                          height: 32,
+                          padding: EdgeInsets.symmetric(
+                            horizontal: isPhone ? 6 : 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: StageColors.cyan.withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(color: StageColors.cyan),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              SizedBox(
+                                width: 12,
+                                height: 12,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: StageColors.cyan,
+                                ),
+                              ),
+                              const SizedBox(width: 5),
+                              Text(
+                                () {
+                                  final frac = _cloudSync.progress?.fraction;
+                                  final pct = frac != null
+                                      ? '${(frac.clamp(0.0, 1.0) * 100).round()}%'
+                                      : '…';
+                                  return isPhone ? pct : 'Sync $pct';
+                                }(),
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                  color: StageColors.cyan,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -1743,6 +2047,14 @@ class _LiveStageScreenState extends State<LiveStageScreen> {
                           _openSettingsDialog();
                         case 'backup':
                           _openSettingsDialog(initialTab: 4);
+                        case 'sync_log':
+                          _openSyncLog();
+                        case 'trash_conflicts':
+                          _openTrashAndConflicts();
+                        case 'lan_push_setlist':
+                          if (activeSetlist != null) {
+                            _pushActiveSetlistOverLan(activeSetlist);
+                          }
                         case 'preview_off':
                           widget.onChangePreviewMode?.call(IpadPreviewMode.off);
                         case 'preview_land':
@@ -1814,10 +2126,54 @@ class _LiveStageScreenState extends State<LiveStageScreen> {
                         child: ListTile(
                           dense: true,
                           contentPadding: EdgeInsets.zero,
-                          leading: Icon(Icons.backup_outlined),
-                          title: Text('Backup & Import'),
+                          leading: Icon(Icons.sync),
+                          title: Text('Sync & Backup'),
                         ),
                       ),
+                      PopupMenuItem(
+                        value: 'sync_log',
+                        child: ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          leading: Icon(Icons.history, color: StageColors.cyan),
+                          title: Text(
+                            _cloudSync.history.isNotEmpty
+                                ? 'Sync-Protokoll (${_cloudSync.history.length})'
+                                : 'Sync-Protokoll',
+                          ),
+                        ),
+                      ),
+                      PopupMenuItem(
+                        value: 'trash_conflicts',
+                        child: ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          leading: Icon(
+                            Icons.restore_from_trash,
+                            color: repo.unresolvedConflicts.isNotEmpty
+                                ? StageColors.amber
+                                : null,
+                          ),
+                          title: Text(
+                            repo.unresolvedConflicts.isNotEmpty
+                                ? 'Papierkorb & Konflikte (${repo.unresolvedConflicts.length})'
+                                : 'Papierkorb & Konflikte',
+                          ),
+                        ),
+                      ),
+                      if (_lan.isMaster && activeSetlist != null)
+                        PopupMenuItem(
+                          value: 'lan_push_setlist',
+                          child: ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            leading: Icon(
+                              Icons.wifi_tethering,
+                              color: StageColors.green,
+                            ),
+                            title: const Text('Setlist an Slaves senden (WLAN)'),
+                          ),
+                        ),
                       if (showDesktopPreviewMenu) ...[
                         const PopupMenuDivider(),
                         PopupMenuItem(

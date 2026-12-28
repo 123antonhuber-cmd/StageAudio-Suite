@@ -40,42 +40,56 @@ Dieses Dokument fasst die Projektstruktur, den Tech-Stack, zentrale Architektur-
 
 ```text
 StageBook/
-├── docs/KONZEPT.md                         # Fach- & Architekturkonzept inkl. Backup-Analyse
+├── docs/
+│   ├── KONZEPT.md                          # Fach- & Architekturkonzept inkl. Backup-Analyse
+│   └── SUPABASE_SETUP.md                   # 5-Minuten-Einrichtungsanleitung (EU Frankfurt)
+├── supabase/
+│   └── schema.sql                          # Idempotentes PostgreSQL-Schema + RLS + Storage-Bucket
 ├── assets/images/
 │   └── sound_celebration_logo.png          # Eingebundenes Sound-Celebration-Wasserzeichen (transparent PNG)
 ├── lib/
 │   ├── main.dart                           # Einstiegspunkt, StageBookApp + IpadPreviewFrame (dynamische Themes)
 │   ├── models/stagebook_models.dart        # Datenmodelle (BandUser, Song, Setlist, DocumentAsset, NamedColorOption,
-│   │                                       # MidiDevice, MidiPreset, MidiCommandStep, UserSongSettings, AppSettings)
-│   ├── data/stagebook_repository.dart      # Atomare JSON-Persistenz + SHA-256 Asset-Speicher + Parameter-Registry
+│   │                                       # MidiDevice, MidiPreset, MidiCommandStep, UserSongSettings, ConflictCopy,
+│   │                                       # CloudSyncConfig, VectorAnnotationItem, DocumentAnnotations, ScrollAnchor, AppSettings)
+│   ├── data/stagebook_repository.dart      # Atomare JSON-Persistenz + SHA-256 Asset-Speicher + Papierkorb + Delta-Merge
 │   ├── services/
 │   │   ├── bandhelper_importer.dart        # Import von BandHelper-JSON + optional songs_*.txt TSV (inkl. Tags/Genre)
+│   │   ├── cloud_sync_service.dart         # Supabase EU Frankfurt Delta-Sync, Fortschritt & Änderungsprotokoll
 │   │   ├── local_backup_service.dart       # Pure-Dart ZIP (.stagebook) Komplett-Backup & Restore + App-Ordner-Backup
-│   │   ├── midi_input_service.dart         # MIDI-In Listener & MIDI Learn (CoreMIDI macOS/iPadOS + WinMM Windows)
+│   │   ├── midi_input_service.dart         # MIDI-In Listener & MIDI Learn (Sidebar + Blättern; CoreMIDI / WinMM)
 │   │   └── midi_output_service.dart        # MIDI-Out (CoreMIDI/BLE-MIDI CME WIDI, MSB→LSB→PC, Aktiv/Passiv-Prüfung)
 │   ├── network/
 │   │   ├── osc_encoder.dart                # OSC 1.0 Encoder (4-Byte-Alignment)
 │   │   ├── stageplayer_client.dart         # UDP-OSC :9000 + HTTP /api/state & WS :8080 (ohne Havarie)
-│   │   └── stage_lan_broadcast.dart        # UDP :45460 Master/Slave Broadcast (/24-Subnetz, Master-Epoche, Slave←Master)
+│   │   ├── stage_lan_broadcast.dart        # UDP :45460 Master/Slave Broadcast (/24-Subnetz, Master-Epoche, LAN-Offer)
+│   │   └── lan_setlist_sync.dart           # Offline-LAN-Setlist-Push (Token-geschützter HTTP-Server, SHA-256-Prüfung)
 │   ├── utils/
 │   │   ├── pin_security.dart               # SHA-256 4-stellige Benutzerwechsel-PIN & Offline-Wiederherstellung
 │   │   ├── rich_lyrics_parser.dart         # HTML-Lyrics Parser + WYSIWYG StyledLyricsController
+│   │   ├── scroll_anchor_logic.dart        # Stückweise lineare Text-Scroll-Anker & PDF-Seiten-Anker
 │   │   ├── setlist_timing.dart             # Set-/Setlist-Restlaufzeit & Set-Dauer (Fallback 3:15)
-│   │   └── setlist_editor_logic.dart       # Reine Reorder-, Batch-, Warnungs-, Board- & Klon-Logik
+│   │   ├── setlist_editor_logic.dart       # Reine Reorder-, Batch-, Warnungs-, Board- & Klon-Logik
+│   │   └── sync_invite_code.dart           # Band-Einladungscode (URL/Anon-Key/Workspace, ohne Passwort)
 │   └── ui/
 │       ├── theme/stage_theme.dart          # 5 Farb-Themes (kompakte Dichte), StageParameterRegistry, Notiz-Paletten
 │       ├── screens/live_stage_screen.dart  # Hauptbildschirm (2-zeiliger Header, Menü, Overlay-Drawer am iPhone, Fußzeile)
 │       ├── widgets/
 │       │   ├── setlist_sidebar.dart        # Stufenlos skalierbare Live-Setlist (155–380 px), 42px Suche/Setlist, Auto-Scroll
 │       │   ├── setlist_board_view.dart     # Mehrspaltige Board-Ansicht (1–4 Spalten) + Drag & Drop
-│       │   ├── document_sheet_viewer.dart  # PDF/Bild/TXT-Viewer + dynamische Notiz-Leiste + EmptySheetBackground
-│       │   ├── drummer_reflow_viewer.dart  # Barriereoptimierter Reflow-Text-Viewer + SP-Sync Scroll + EmptySheetBackground
+│       │   ├── document_sheet_viewer.dart  # PDF/Bild/TXT-Viewer + Vektor-Overlay + Anker + Notiz-Leiste + EmptySheetBackground
+│       │   ├── drummer_reflow_viewer.dart  # Barriereoptimierter Reflow-Text-Viewer + SP-Sync/Anker + EmptySheetBackground
+│       │   ├── vector_annotation_overlay.dart # Plattformübergreifende Stift-/Marker-/Radierer-/Text-Notizen (0..1 JSON)
 │       │   ├── empty_sheet_background.dart # Wählbarer Hintergrund ohne Text/Dokument (inkl. SC-Logo)
 │       │   └── ipad_preview_frame.dart     # 10" iPad-Simulation (nur Desktop; auf iOS/Android ausgeblendet)
-│       └── dialogs/                        # LibraryHubDialog (4 Tabs), SettingsDialog (5 Tabs), Editoren, Backup/Import
-└── test/                                   # 61 Unit- & Widget-Tests (alle grün)
+│       └── dialogs/                        # LibraryHubDialog (4 Tabs), SettingsDialog (5 Tabs), Sync-Protokoll,
+│                                           # Papierkorb & Konflikte, Scroll-Anker, Editoren, Backup/Import
+└── test/                                   # 77 Unit- & Widget-Tests (alle grün)
     ├── bandhelper_importer_test.dart
+    ├── cloud_sync_service_test.dart
+    ├── etappe4_features_test.dart
     ├── lan_broadcast_test.dart
+    ├── lan_setlist_sync_test.dart
     ├── local_backup_service_test.dart
     ├── midi_output_service_test.dart
     ├── midi_sidebar_trigger_test.dart
@@ -139,7 +153,7 @@ StageBook/
 
 ### Datenhaltung & Datenschutz
 - Laufzeitdaten liegen lokal unter `<appSupportDir>/StageBook/` (`stagebook_db.json`, `.bak.json`, content-addressed `assets/`).
-- **Wichtig:** Echte BandHelper-Backups, Band-PDFs, `*.stagebook`-Backup-Archive und `stagebook_db.json` gehören **niemals** ins Git-Repository (durch `.gitignore` ausgeschlossen). Einzige Ausnahme unter `StageBook/assets/` ist das eingebundene App-Wasserzeichen `StageBook/assets/images/sound_celebration_logo.png`.
+- **Wichtig:** Echte BandHelper-Backups, Band-PDFs, `*.stagebook`-Backup-Archive, `stagebook_db.json`, `cloud_sync_session.json` und `cloud_sync_log.json` gehören **niemals** ins Git-Repository (durch `.gitignore` ausgeschlossen). Einzige Ausnahme unter `StageBook/assets/` ist das eingebundene App-Wasserzeichen `StageBook/assets/images/sound_celebration_logo.png`.
 
 ---
 
@@ -151,7 +165,7 @@ Alle Flutter-Befehle im Unterordner `StageBook/` ausführen:
 cd StageBook
 flutter pub get
 flutter analyze --no-fatal-infos # Ziel: 0 errors, 0 warnings (info-Hinweise zu package:material_ui sind unkritisch)
-flutter test                      # Ziel: 61/61 Tests bestanden
+flutter test                      # Ziel: 77/77 Tests bestanden
 ```
 
 ### macOS (Pflege & Desktop-Test)
@@ -190,13 +204,13 @@ flutter build windows --release
 
 ---
 
-## 5. Offene Punkte / Nächste Schritte (Etappe 3 & 4)
+## 5. Status & Optionale Nächste Schritte
 
-- **Erledigt auf dem Mac (Etappe 2):**
-  - macOS- & iPadOS-Netzwerk-/Sandbox-Berechtigungen, `/24`-Subnetz-Broadcast, `StageBookIosFileBridge`.
-  - Natives `CoreMIDI` & Bluetooth-MIDI (CME WIDI) auf macOS & iPadOS, USB-MIDI-Defaults, Aktiv/Passiv-Geräte.
-  - Lokales `.stagebook`-Komplett-Backup + App-Ordner-Backup, 5 Themes, Genre-Feld, Benutzerwechsel-PIN, iPhone-Layout.
-- **Nächste Schritte:**
-  1. **Etappe 3 — Cloud-Sync & LAN-Setlist-Sync:** Verschlüsselter Offline-First Delta-Sync (Supabase EU Frankfurt Free-Tier, 5 Logins mit RLS, SHA-256-Deduplizierung für ca. 135 MB Dokumente, Konfliktkopien), Offline-LAN-Setlist-Push vom Master an Slaves sowie Papierkorb-Wiederherstellung.
-  2. **Etappe 4 — PDF-Vektor-Notizen & Live-Komfort:** Stift/Marker/Radierer/Text-Overlay als plattformübergreifendes Vektor-JSON, MIDI-/Pedal-Blättern, 1-Tipp „MIDI erneut senden“, AutoScroll-Anker.
-  3. **Optional — Android-MIDI-Bridge:** Kotlin `android.media.midi` für Backup-Tablets.
+- **Erledigt auf dem Mac (Etappe 2–4):**
+  - **Etappe 2:** macOS- & iPadOS-Netzwerk-/Sandbox-Berechtigungen, `/24`-Subnetz-Broadcast, `StageBookIosFileBridge`, natives `CoreMIDI` & Bluetooth-MIDI (CME WIDI), USB-MIDI-Defaults, Aktiv/Passiv-Geräte, lokales `.stagebook`-Komplett-Backup + App-Ordner-Backup, 5 Themes, Genre-Feld, Benutzerwechsel-PIN, iPhone-Layout.
+  - **Etappe 3:** Offline-First Cloud-Sync (Supabase EU Frankfurt, RLS, SHA-256-Deduplizierung, Konfliktkopien), Live-Fortschrittsbalken & persistentes Änderungsprotokoll (`cloud_sync_log.json`), Band-Einladungscode (`STAGEBOOK-SYNC:v1:...`), Offline-LAN-Setlist-Push (Token-HTTP + SHA-256-Prüfung) sowie 30-Tage-Papierkorb-Wiederherstellung.
+  - **Etappe 4:** Plattformübergreifende PDF-/Bild-Vektor-Notizen (`0.0..1.0` JSON, Stift/Marker/Radierer/Text/Undo/Redo), pro-User MIDI-/Pedal-Blättern (MIDI Learn + Bluetooth-Pedaltasten), 1-Tipp „MIDI erneut senden“ (`[↻]`) und AutoScroll-Anker (Text-Interpolation & PDF-Seiten-Anker).
+- **Optionale nächste Schritte:**
+  1. **TestFlight / Apple Developer Program (99 $/Jahr):** Kabellose Verteilung & Updates auf allen 5 Band-iPads ohne 7-Tage-Ablauf.
+  2. **Android-MIDI-Bridge:** Kotlin `android.media.midi` für Backup-Tablets.
+  3. **Praxistests:** Cloud-Sync Mac ↔ iPad, WLAN-Setlist-Push, USB-/BLE-MIDI & `StagePlayer Pro` im Proberaum.

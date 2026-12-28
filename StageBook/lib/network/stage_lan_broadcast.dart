@@ -44,6 +44,32 @@ class LanSongSelectEvent {
   final String stagePlayerSongName;
 }
 
+class LanSetlistOfferEvent {
+  const LanSetlistOfferEvent({
+    required this.offerId,
+    required this.deviceId,
+    required this.userName,
+    required this.deviceName,
+    required this.senderAddress,
+    required this.httpPort,
+    required this.token,
+    required this.setlistId,
+    required this.setlistName,
+    required this.masterEpoch,
+  });
+
+  final String offerId;
+  final String deviceId;
+  final String userName;
+  final String deviceName;
+  final String senderAddress;
+  final int httpPort;
+  final String token;
+  final String setlistId;
+  final String setlistName;
+  final int masterEpoch;
+}
+
 /// Pure anti-split-brain state machine for master epoch election & deduplication,
 /// separated from sockets for deterministic unit testing.
 class MasterEpochTracker {
@@ -162,7 +188,9 @@ class StageLanBroadcast extends ChangeNotifier {
   ];
 
   final Map<String, LanPeerInfo> _peers = <String, LanPeerInfo>{};
+  final Set<String> _seenOfferIds = <String>{};
   void Function(LanSongSelectEvent event)? onRemoteSongSelected;
+  void Function(LanSetlistOfferEvent event)? onLanSetlistOffer;
   VoidCallback? onDemotedToSlave;
 
   bool get isRunning => _running;
@@ -320,6 +348,31 @@ class StageLanBroadcast extends ChangeNotifier {
     _broadcastJson(payload);
   }
 
+  /// Announces a temporary HTTP setlist bundle hosted by this Master device.
+  Future<void> broadcastLanSetlistOffer({
+    required String offerId,
+    required int httpPort,
+    required String token,
+    required String setlistId,
+    required String setlistName,
+  }) async {
+    final payload = {
+      'type': 'lan_setlist_offer',
+      'offerId': offerId,
+      'deviceId': deviceId,
+      'deviceName': deviceName,
+      'userName': userName,
+      'masterEpoch': tracker.masterEpoch,
+      'httpPort': httpPort,
+      'token': token,
+      'setlistId': setlistId,
+      'setlistName': setlistName,
+    };
+    _broadcastJson(payload);
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+    _broadcastJson(payload);
+  }
+
   void _sendHello() {
     if (!_running) return;
     _broadcastJson({
@@ -467,6 +520,28 @@ class StageLanBroadcast extends ChangeNotifier {
           ));
           if (!_disposed) notifyListeners();
         }
+      } else if (type == 'lan_setlist_offer') {
+        final offerId = obj['offerId']?.toString() ?? '';
+        final httpPort = (obj['httpPort'] as num?)?.toInt() ?? 0;
+        final token = obj['token']?.toString() ?? '';
+        if (offerId.isEmpty || httpPort <= 0 || token.isEmpty) return;
+        if (_seenOfferIds.contains(offerId)) return;
+        _seenOfferIds.add(offerId);
+        if (_seenOfferIds.length > 128) {
+          _seenOfferIds.remove(_seenOfferIds.first);
+        }
+        onLanSetlistOffer?.call(LanSetlistOfferEvent(
+          offerId: offerId,
+          deviceId: remoteId,
+          userName: remoteUser,
+          deviceName: remoteDevice,
+          senderAddress: datagram.address.address,
+          httpPort: httpPort,
+          token: token,
+          setlistId: obj['setlistId']?.toString() ?? '',
+          setlistName: obj['setlistName']?.toString() ?? '',
+          masterEpoch: remoteEpoch,
+        ));
       }
     } catch (_) {}
   }

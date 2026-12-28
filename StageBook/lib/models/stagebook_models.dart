@@ -879,6 +879,195 @@ class Setlist {
       );
 }
 
+enum AnnotationTool {
+  pen,
+  highlighter,
+  text,
+  eraser,
+}
+
+class VectorAnnotationItem {
+  VectorAnnotationItem({
+    required this.id,
+    required this.type, // 'stroke' | 'text'
+    required this.tool, // 'pen' | 'highlighter' | 'text'
+    required this.colorValue,
+    this.opacity = 1.0,
+    this.width = 0.004,
+    List<List<double>>? points,
+    this.x = 0.0,
+    this.y = 0.0,
+    this.text = '',
+    this.fontScale = 0.022,
+  }) : points = points ?? <List<double>>[];
+
+  final String id;
+  final String type;
+  final String tool;
+  int colorValue;
+  double opacity;
+  double width;
+  List<List<double>> points;
+  double x;
+  double y;
+  String text;
+  double fontScale;
+
+  VectorAnnotationItem copy() => VectorAnnotationItem(
+        id: id,
+        type: type,
+        tool: tool,
+        colorValue: colorValue,
+        opacity: opacity,
+        width: width,
+        points: points.map((p) => List<double>.from(p)).toList(),
+        x: x,
+        y: y,
+        text: text,
+        fontScale: fontScale,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'type': type,
+        'tool': tool,
+        'colorValue': colorValue,
+        'opacity': opacity,
+        'width': width,
+        if (points.isNotEmpty) 'points': points,
+        if (type == 'text') 'x': x,
+        if (type == 'text') 'y': y,
+        if (type == 'text') 'text': text,
+        if (type == 'text') 'fontScale': fontScale,
+      };
+
+  factory VectorAnnotationItem.fromJson(Map<String, dynamic> json) {
+    final rawPts = json['points'] as List<dynamic>?;
+    final pts = <List<double>>[];
+    if (rawPts != null) {
+      for (final p in rawPts) {
+        if (p is List && p.length >= 2) {
+          pts.add([
+            (p[0] as num?)?.toDouble() ?? 0.0,
+            (p[1] as num?)?.toDouble() ?? 0.0,
+          ]);
+        }
+      }
+    }
+    return VectorAnnotationItem(
+      id: json['id']?.toString() ?? '',
+      type: json['type']?.toString() ?? 'stroke',
+      tool: json['tool']?.toString() ?? 'pen',
+      colorValue: (json['colorValue'] as num?)?.toInt() ?? 0xFFFF4D4D,
+      opacity: (json['opacity'] as num?)?.toDouble() ?? 1.0,
+      width: (json['width'] as num?)?.toDouble() ?? 0.004,
+      points: pts,
+      x: (json['x'] as num?)?.toDouble() ?? 0.0,
+      y: (json['y'] as num?)?.toDouble() ?? 0.0,
+      text: json['text']?.toString() ?? '',
+      fontScale: (json['fontScale'] as num?)?.toDouble() ?? 0.022,
+    );
+  }
+}
+
+class DocumentAnnotations {
+  DocumentAnnotations({
+    this.schemaVersion = 1,
+    Map<String, List<VectorAnnotationItem>>? pages,
+  }) : pages = pages ?? <String, List<VectorAnnotationItem>>{};
+
+  int schemaVersion;
+  Map<String, List<VectorAnnotationItem>> pages;
+
+  List<VectorAnnotationItem> itemsForPage(int pageNumber) {
+    return pages[pageNumber.toString()] ?? const <VectorAnnotationItem>[];
+  }
+
+  int get totalCount {
+    var sum = 0;
+    for (final list in pages.values) {
+      sum += list.length;
+    }
+    return sum;
+  }
+
+  bool get isEmpty => totalCount == 0;
+
+  DocumentAnnotations copy() => DocumentAnnotations(
+        schemaVersion: schemaVersion,
+        pages: {
+          for (final entry in pages.entries)
+            entry.key: entry.value.map((e) => e.copy()).toList(),
+        },
+      );
+
+  Map<String, dynamic> toJson() => {
+        'schemaVersion': schemaVersion,
+        'pages': {
+          for (final entry in pages.entries)
+            if (entry.value.isNotEmpty)
+              entry.key: entry.value.map((e) => e.toJson()).toList(),
+        },
+      };
+
+  factory DocumentAnnotations.fromJson(Map<String, dynamic> json) {
+    final pagesRaw = json['pages'] as Map<String, dynamic>? ?? const {};
+    final parsed = <String, List<VectorAnnotationItem>>{};
+    for (final entry in pagesRaw.entries) {
+      if (entry.value is List) {
+        parsed[entry.key] = (entry.value as List<dynamic>)
+            .whereType<Map<String, dynamic>>()
+            .map(VectorAnnotationItem.fromJson)
+            .toList();
+      }
+    }
+    return DocumentAnnotations(
+      schemaVersion: (json['schemaVersion'] as num?)?.toInt() ?? 1,
+      pages: parsed,
+    );
+  }
+}
+
+class ScrollAnchor {
+  ScrollAnchor({
+    required this.id,
+    required this.timeSec,
+    this.scrollRatio,
+    this.pageNumber,
+    this.label = '',
+  });
+
+  final String id;
+  double timeSec;
+  double? scrollRatio; // 0.0..1.0 for reflow text
+  int? pageNumber; // >= 1 for PDF
+  String label;
+
+  ScrollAnchor copy() => ScrollAnchor(
+        id: id,
+        timeSec: timeSec,
+        scrollRatio: scrollRatio,
+        pageNumber: pageNumber,
+        label: label,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'timeSec': timeSec,
+        if (scrollRatio != null) 'scrollRatio': scrollRatio,
+        if (pageNumber != null) 'pageNumber': pageNumber,
+        'label': label,
+      };
+
+  factory ScrollAnchor.fromJson(Map<String, dynamic> json) => ScrollAnchor(
+        id: json['id']?.toString() ?? '',
+        timeSec: (json['timeSec'] as num?)?.toDouble() ?? 0.0,
+        scrollRatio: (json['scrollRatio'] as num?)?.toDouble(),
+        pageNumber: (json['pageNumber'] as num?)?.toInt(),
+        label: json['label']?.toString() ?? '',
+      );
+}
+
 class UserSongSettings {
   UserSongSettings({
     required this.userId,
@@ -891,8 +1080,13 @@ class UserSongSettings {
     this.autoscrollMode = AutoscrollMode.stagePlayerSync,
     this.autoscrollDelaySec = 5.0,
     this.personalNotes = '',
+    Map<String, DocumentAnnotations>? documentAnnotations,
+    List<ScrollAnchor>? scrollAnchors,
     DateTime? updatedAt,
-  }) : updatedAt = updatedAt ?? DateTime.now().toUtc();
+  })  : documentAnnotations =
+            documentAnnotations ?? <String, DocumentAnnotations>{},
+        scrollAnchors = scrollAnchors ?? <ScrollAnchor>[],
+        updatedAt = updatedAt ?? DateTime.now().toUtc();
 
   final String userId;
   final String songId;
@@ -904,6 +1098,8 @@ class UserSongSettings {
   AutoscrollMode autoscrollMode;
   double autoscrollDelaySec;
   String personalNotes;
+  Map<String, DocumentAnnotations> documentAnnotations;
+  List<ScrollAnchor> scrollAnchors;
   DateTime updatedAt;
 
   String get compositeKey => '$userId::$songId';
@@ -919,35 +1115,61 @@ class UserSongSettings {
         'autoscrollMode': autoscrollMode.name,
         'autoscrollDelaySec': autoscrollDelaySec,
         'personalNotes': personalNotes,
+        if (documentAnnotations.isNotEmpty)
+          'documentAnnotations': {
+            for (final entry in documentAnnotations.entries)
+              if (!entry.value.isEmpty) entry.key: entry.value.toJson(),
+          },
+        if (scrollAnchors.isNotEmpty)
+          'scrollAnchors': scrollAnchors.map((a) => a.toJson()).toList(),
         'updatedAt': updatedAt.toUtc().toIso8601String(),
       };
 
-  factory UserSongSettings.fromJson(Map<String, dynamic> json) => UserSongSettings(
-        userId: json['userId'] as String? ?? '',
-        songId: json['songId'] as String? ?? '',
-        viewModeOverride: json['viewModeOverride'] is String
-            ? _enumByName(ViewMode.values, json['viewModeOverride'], ViewMode.document)
-            : null,
-        selectedDocumentId: json['selectedDocumentId'] as String?,
-        reflowLyricsText: json['reflowLyricsText'] as String? ?? '',
-        fontSizePt: (json['fontSizePt'] as num?)?.toDouble(),
-        contrastPreset: json['contrastPreset'] is String
-            ? _enumByName(
-                ContrastPreset.values,
-                json['contrastPreset'],
-                ContrastPreset.yellowOnBlack,
-              )
-            : null,
-        autoscrollMode: _enumByName(
-          AutoscrollMode.values,
-          json['autoscrollMode'],
-          AutoscrollMode.stagePlayerSync,
-        ),
-        autoscrollDelaySec: (json['autoscrollDelaySec'] as num?)?.toDouble() ?? 5.0,
-        personalNotes: json['personalNotes'] as String? ?? '',
-        updatedAt: DateTime.tryParse(json['updatedAt'] as String? ?? '')?.toUtc() ??
-            DateTime.now().toUtc(),
-      );
+  factory UserSongSettings.fromJson(Map<String, dynamic> json) {
+    final annRaw = json['documentAnnotations'] as Map<String, dynamic>?;
+    final parsedAnns = <String, DocumentAnnotations>{};
+    if (annRaw != null) {
+      for (final entry in annRaw.entries) {
+        if (entry.value is Map<String, dynamic>) {
+          parsedAnns[entry.key] = DocumentAnnotations.fromJson(
+            entry.value as Map<String, dynamic>,
+          );
+        }
+      }
+    }
+    return UserSongSettings(
+      userId: json['userId'] as String? ?? '',
+      songId: json['songId'] as String? ?? '',
+      viewModeOverride: json['viewModeOverride'] is String
+          ? _enumByName(ViewMode.values, json['viewModeOverride'], ViewMode.document)
+          : null,
+      selectedDocumentId: json['selectedDocumentId'] as String?,
+      reflowLyricsText: json['reflowLyricsText'] as String? ?? '',
+      fontSizePt: (json['fontSizePt'] as num?)?.toDouble(),
+      contrastPreset: json['contrastPreset'] is String
+          ? _enumByName(
+              ContrastPreset.values,
+              json['contrastPreset'],
+              ContrastPreset.yellowOnBlack,
+            )
+          : null,
+      autoscrollMode: _enumByName(
+        AutoscrollMode.values,
+        json['autoscrollMode'],
+        AutoscrollMode.stagePlayerSync,
+      ),
+      autoscrollDelaySec: (json['autoscrollDelaySec'] as num?)?.toDouble() ?? 5.0,
+      personalNotes: json['personalNotes'] as String? ?? '',
+      documentAnnotations: parsedAnns,
+      scrollAnchors: (json['scrollAnchors'] as List<dynamic>?)
+              ?.whereType<Map<String, dynamic>>()
+              .map(ScrollAnchor.fromJson)
+              .toList() ??
+          <ScrollAnchor>[],
+      updatedAt: DateTime.tryParse(json['updatedAt'] as String? ?? '')?.toUtc() ??
+          DateTime.now().toUtc(),
+    );
+  }
 }
 
 const List<String> kDefaultBottomBarFields = [
@@ -991,6 +1213,112 @@ List<String> defaultSetlistFieldsForUser(String userId) {
   ];
 }
 
+class CloudSyncConfig {
+  CloudSyncConfig({
+    this.enabled = false,
+    this.supabaseUrl = '',
+    this.supabaseAnonKey = '',
+    this.workspaceId = 'sound-celebration',
+    this.userEmail = '',
+    this.autoSyncOnStart = true,
+    this.lastSyncedAt,
+  });
+
+  bool enabled;
+  String supabaseUrl;
+  String supabaseAnonKey;
+  String workspaceId;
+  String userEmail;
+  bool autoSyncOnStart;
+  DateTime? lastSyncedAt;
+
+  bool get isConfigured =>
+      supabaseUrl.trim().isNotEmpty &&
+      supabaseAnonKey.trim().isNotEmpty &&
+      workspaceId.trim().isNotEmpty;
+
+  CloudSyncConfig copy() => CloudSyncConfig(
+        enabled: enabled,
+        supabaseUrl: supabaseUrl,
+        supabaseAnonKey: supabaseAnonKey,
+        workspaceId: workspaceId,
+        userEmail: userEmail,
+        autoSyncOnStart: autoSyncOnStart,
+        lastSyncedAt: lastSyncedAt,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'enabled': enabled,
+        'supabaseUrl': supabaseUrl,
+        'supabaseAnonKey': supabaseAnonKey,
+        'workspaceId': workspaceId,
+        'userEmail': userEmail,
+        'autoSyncOnStart': autoSyncOnStart,
+        'lastSyncedAt': lastSyncedAt?.toUtc().toIso8601String(),
+      };
+
+  factory CloudSyncConfig.fromJson(Map<String, dynamic> json) =>
+      CloudSyncConfig(
+        enabled: json['enabled'] as bool? ?? false,
+        supabaseUrl: json['supabaseUrl'] as String? ?? '',
+        supabaseAnonKey: json['supabaseAnonKey'] as String? ?? '',
+        workspaceId: json['workspaceId'] as String? ?? 'sound-celebration',
+        userEmail: json['userEmail'] as String? ?? '',
+        autoSyncOnStart: json['autoSyncOnStart'] as bool? ?? true,
+        lastSyncedAt: json['lastSyncedAt'] is String
+            ? DateTime.tryParse(json['lastSyncedAt'] as String)?.toUtc()
+            : null,
+      );
+}
+
+class ConflictCopy {
+  ConflictCopy({
+    required this.id,
+    required this.entityType,
+    required this.entityId,
+    required this.originalTitle,
+    required this.payload,
+    DateTime? createdAt,
+    this.conflictWithUser = '',
+    this.resolved = false,
+  }) : createdAt = createdAt ?? DateTime.now().toUtc();
+
+  final String id;
+  final String entityType; // 'song', 'setlist', 'userSongSettings'
+  final String entityId;
+  String originalTitle;
+  Map<String, dynamic> payload;
+  DateTime createdAt;
+  String conflictWithUser;
+  bool resolved;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'entityType': entityType,
+        'entityId': entityId,
+        'originalTitle': originalTitle,
+        'payload': payload,
+        'createdAt': createdAt.toUtc().toIso8601String(),
+        'conflictWithUser': conflictWithUser,
+        'resolved': resolved,
+      };
+
+  factory ConflictCopy.fromJson(Map<String, dynamic> json) => ConflictCopy(
+        id: json['id'] as String? ?? '',
+        entityType: json['entityType'] as String? ?? 'song',
+        entityId: json['entityId'] as String? ?? '',
+        originalTitle: json['originalTitle'] as String? ?? '',
+        payload: json['payload'] is Map<String, dynamic>
+            ? Map<String, dynamic>.from(json['payload'] as Map<String, dynamic>)
+            : <String, dynamic>{},
+        createdAt:
+            DateTime.tryParse(json['createdAt'] as String? ?? '')?.toUtc() ??
+                DateTime.now().toUtc(),
+        conflictWithUser: json['conflictWithUser'] as String? ?? '',
+        resolved: json['resolved'] as bool? ?? false,
+      );
+}
+
 class AppSettings {
   AppSettings({
     this.activeUserId = '',
@@ -1014,16 +1342,24 @@ class AppSettings {
     this.personalNotesColorScheme = PersonalNotesColorScheme.globalTheme,
     this.userSwitchPinHash = '',
     this.userSwitchRecoveryHash = '',
+    CloudSyncConfig? cloudSync,
     Map<String, List<String>>? userSetlistFields,
     Map<String, bool>? userAutoSidebarOnStagePlayerPlay,
     Map<String, MidiSidebarTriggerConfig>? userMidiSidebarToggle,
+    Map<String, MidiSidebarTriggerConfig>? userMidiPageNext,
+    Map<String, MidiSidebarTriggerConfig>? userMidiPagePrev,
     MidiSidebarTriggerConfig? midiSidebarToggle,
     List<String>? bottomBarFields,
-  })  : userSetlistFields = userSetlistFields ?? <String, List<String>>{},
+  })  : cloudSync = cloudSync ?? CloudSyncConfig(),
+        userSetlistFields = userSetlistFields ?? <String, List<String>>{},
         userAutoSidebarOnStagePlayerPlay =
             userAutoSidebarOnStagePlayerPlay ?? <String, bool>{},
         userMidiSidebarToggle =
             userMidiSidebarToggle ?? <String, MidiSidebarTriggerConfig>{},
+        userMidiPageNext =
+            userMidiPageNext ?? <String, MidiSidebarTriggerConfig>{},
+        userMidiPagePrev =
+            userMidiPagePrev ?? <String, MidiSidebarTriggerConfig>{},
         midiSidebarToggle = midiSidebarToggle ?? MidiSidebarTriggerConfig(),
         bottomBarFields =
             bottomBarFields ?? List<String>.from(kDefaultBottomBarFields);
@@ -1049,11 +1385,14 @@ class AppSettings {
   PersonalNotesColorScheme personalNotesColorScheme;
   String userSwitchPinHash;
   String userSwitchRecoveryHash;
+  CloudSyncConfig cloudSync;
   Map<String, List<String>> userSetlistFields;
 
   bool get hasUserSwitchPin => userSwitchPinHash.isNotEmpty;
   Map<String, bool> userAutoSidebarOnStagePlayerPlay;
   Map<String, MidiSidebarTriggerConfig> userMidiSidebarToggle;
+  Map<String, MidiSidebarTriggerConfig> userMidiPageNext;
+  Map<String, MidiSidebarTriggerConfig> userMidiPagePrev;
   MidiSidebarTriggerConfig midiSidebarToggle;
   List<String> bottomBarFields;
 
@@ -1087,6 +1426,30 @@ class AppSettings {
       return midiSidebarToggle.copy();
     }
     return MidiSidebarTriggerConfig();
+  }
+
+  MidiSidebarTriggerConfig midiPageNextForUser(String userId) {
+    final exact = userMidiPageNext[userId];
+    if (exact != null) return exact.copy();
+    final lower = userId.toLowerCase();
+    for (final entry in userMidiPageNext.entries) {
+      if (entry.key.toLowerCase() == lower) {
+        return entry.value.copy();
+      }
+    }
+    return MidiSidebarTriggerConfig(number: 66);
+  }
+
+  MidiSidebarTriggerConfig midiPagePrevForUser(String userId) {
+    final exact = userMidiPagePrev[userId];
+    if (exact != null) return exact.copy();
+    final lower = userId.toLowerCase();
+    for (final entry in userMidiPagePrev.entries) {
+      if (entry.key.toLowerCase() == lower) {
+        return entry.value.copy();
+      }
+    }
+    return MidiSidebarTriggerConfig(number: 67);
   }
 
   List<String> setlistFieldsForUser(String userId) {
@@ -1123,12 +1486,19 @@ class AppSettings {
         'personalNotesColorScheme': personalNotesColorScheme.name,
         'userSwitchPinHash': userSwitchPinHash,
         'userSwitchRecoveryHash': userSwitchRecoveryHash,
+        'cloudSync': cloudSync.toJson(),
         'userSetlistFields': userSetlistFields.map(
           (k, v) => MapEntry(k, List<String>.from(v)),
         ),
         'userAutoSidebarOnStagePlayerPlay':
             Map<String, bool>.from(userAutoSidebarOnStagePlayerPlay),
         'userMidiSidebarToggle': userMidiSidebarToggle.map(
+          (k, v) => MapEntry(k, v.toJson()),
+        ),
+        'userMidiPageNext': userMidiPageNext.map(
+          (k, v) => MapEntry(k, v.toJson()),
+        ),
+        'userMidiPagePrev': userMidiPagePrev.map(
           (k, v) => MapEntry(k, v.toJson()),
         ),
         'midiSidebarToggle': midiSidebarToggle.toJson(),
@@ -1182,6 +1552,11 @@ class AppSettings {
         ),
         userSwitchPinHash: json['userSwitchPinHash'] as String? ?? '',
         userSwitchRecoveryHash: json['userSwitchRecoveryHash'] as String? ?? '',
+        cloudSync: json['cloudSync'] is Map<String, dynamic>
+            ? CloudSyncConfig.fromJson(
+                json['cloudSync'] as Map<String, dynamic>,
+              )
+            : CloudSyncConfig(),
         userSetlistFields: (json['userSetlistFields'] as Map<String, dynamic>?)
                 ?.map(
                   (k, v) => MapEntry(
@@ -1205,6 +1580,26 @@ class AppSettings {
                     v is Map<String, dynamic>
                         ? MidiSidebarTriggerConfig.fromJson(v)
                         : MidiSidebarTriggerConfig(),
+                  ),
+                ) ??
+                <String, MidiSidebarTriggerConfig>{},
+        userMidiPageNext:
+            (json['userMidiPageNext'] as Map<String, dynamic>?)?.map(
+                  (k, v) => MapEntry(
+                    k,
+                    v is Map<String, dynamic>
+                        ? MidiSidebarTriggerConfig.fromJson(v)
+                        : MidiSidebarTriggerConfig(number: 66),
+                  ),
+                ) ??
+                <String, MidiSidebarTriggerConfig>{},
+        userMidiPagePrev:
+            (json['userMidiPagePrev'] as Map<String, dynamic>?)?.map(
+                  (k, v) => MapEntry(
+                    k,
+                    v is Map<String, dynamic>
+                        ? MidiSidebarTriggerConfig.fromJson(v)
+                        : MidiSidebarTriggerConfig(number: 67),
                   ),
                 ) ??
                 <String, MidiSidebarTriggerConfig>{},
@@ -1234,6 +1629,7 @@ class StageBookDatabase {
     Map<String, MidiDevice>? midiDevices,
     Map<String, MidiPreset>? midiPresets,
     Map<String, UserSongSettings>? userSongSettings,
+    List<ConflictCopy>? conflictCopies,
     AppSettings? settings,
   })  : users = users ?? <BandUser>[],
         singers = singers ?? defaultSingerOptions(),
@@ -1246,6 +1642,7 @@ class StageBookDatabase {
         midiDevices = midiDevices ?? <String, MidiDevice>{},
         midiPresets = midiPresets ?? <String, MidiPreset>{},
         userSongSettings = userSongSettings ?? <String, UserSongSettings>{},
+        conflictCopies = conflictCopies ?? <ConflictCopy>[],
         settings = settings ?? AppSettings();
 
   int schemaVersion;
@@ -1260,6 +1657,7 @@ class StageBookDatabase {
   Map<String, MidiDevice> midiDevices;
   Map<String, MidiPreset> midiPresets;
   Map<String, UserSongSettings> userSongSettings;
+  List<ConflictCopy> conflictCopies;
   AppSettings settings;
 
   Map<String, dynamic> toJson() => {
@@ -1275,6 +1673,7 @@ class StageBookDatabase {
         'midiDevices': midiDevices.map((k, v) => MapEntry(k, v.toJson())),
         'midiPresets': midiPresets.map((k, v) => MapEntry(k, v.toJson())),
         'userSongSettings': userSongSettings.map((k, v) => MapEntry(k, v.toJson())),
+        'conflictCopies': conflictCopies.map((c) => c.toJson()).toList(),
         'settings': settings.toJson(),
       };
 
@@ -1343,6 +1742,11 @@ class StageBookDatabase {
       userSongSettings: ussRaw.map(
         (k, v) => MapEntry(k, UserSongSettings.fromJson(v as Map<String, dynamic>)),
       ),
+      conflictCopies: (json['conflictCopies'] as List<dynamic>?)
+              ?.whereType<Map<String, dynamic>>()
+              .map(ConflictCopy.fromJson)
+              .toList() ??
+          <ConflictCopy>[],
       settings: json['settings'] is Map<String, dynamic>
           ? AppSettings.fromJson(json['settings'] as Map<String, dynamic>)
           : AppSettings(),

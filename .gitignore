@@ -54,6 +54,8 @@ PROJECT_CONTEXT.md
 
 # Lokale StageBook-Daten, Test- & Band-Medien
 stagebook_db.json
+cloud_sync_session.json
+cloud_sync_log.json
 *.stagebook
 StageBook/assets/*
 !StageBook/assets/images/

@@ -106,14 +106,27 @@ MidiIncomingMessage? decodeRawMidiShortMessage(
 /// Supports listing MIDI input ports, live MIDI Learn, and debounced toggling
 /// of the StageBook setlist sidebar.
 class MidiInputService extends ChangeNotifier {
-  MidiInputService({MidiSidebarTriggerConfig? initialConfig})
-      : _config = initialConfig?.copy() ?? MidiSidebarTriggerConfig();
+  MidiInputService({
+    MidiSidebarTriggerConfig? initialConfig,
+    MidiSidebarTriggerConfig? initialPageNextConfig,
+    MidiSidebarTriggerConfig? initialPagePrevConfig,
+  })  : _config = initialConfig?.copy() ?? MidiSidebarTriggerConfig(),
+        _pageNextConfig =
+            initialPageNextConfig?.copy() ?? MidiSidebarTriggerConfig(number: 66),
+        _pagePrevConfig =
+            initialPagePrevConfig?.copy() ?? MidiSidebarTriggerConfig(number: 67);
 
   MidiSidebarTriggerConfig _config;
+  MidiSidebarTriggerConfig _pageNextConfig;
+  MidiSidebarTriggerConfig _pagePrevConfig;
   MidiSidebarTriggerConfig get config => _config;
+  MidiSidebarTriggerConfig get pageNextConfig => _pageNextConfig;
+  MidiSidebarTriggerConfig get pagePrevConfig => _pagePrevConfig;
 
   void Function(MidiIncomingMessage msg)? onMessage;
   void Function()? onSidebarToggleTriggered;
+  VoidCallback? onPageNextTriggered;
+  VoidCallback? onPagePrevTriggered;
   void Function()? onPortsChanged;
 
   MidiIncomingMessage? _lastMessage;
@@ -129,6 +142,8 @@ class MidiInputService extends ChangeNotifier {
 
   bool _disposed = false;
   DateTime _lastToggleAt = DateTime.fromMillisecondsSinceEpoch(0);
+  DateTime _lastPageNextAt = DateTime.fromMillisecondsSinceEpoch(0);
+  DateTime _lastPagePrevAt = DateTime.fromMillisecondsSinceEpoch(0);
 
   // Apple CoreMIDI EventChannel subscription
   StreamSubscription<dynamic>? _appleEventSub;
@@ -234,6 +249,20 @@ class MidiInputService extends ChangeNotifier {
       if (now.difference(_lastToggleAt).inMilliseconds >= 250) {
         _lastToggleAt = now;
         onSidebarToggleTriggered?.call();
+      }
+    }
+    if (_pageNextConfig.enabled && _pageNextConfig.matches(msg)) {
+      final now = DateTime.now();
+      if (now.difference(_lastPageNextAt).inMilliseconds >= 250) {
+        _lastPageNextAt = now;
+        onPageNextTriggered?.call();
+      }
+    }
+    if (_pagePrevConfig.enabled && _pagePrevConfig.matches(msg)) {
+      final now = DateTime.now();
+      if (now.difference(_lastPagePrevAt).inMilliseconds >= 250) {
+        _lastPagePrevAt = now;
+        onPagePrevTriggered?.call();
       }
     }
 
@@ -410,23 +439,63 @@ class MidiInputService extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
-  void updateConfig(MidiSidebarTriggerConfig newConfig, {bool allowListen = true}) {
-    final prevPort = _config.portName;
-    final prevEnabled = _config.enabled;
-    _config = newConfig.copy();
+  String _combinedPortFilter() {
+    final activePorts = <String>{};
+    for (final cfg in [_config, _pageNextConfig, _pagePrevConfig]) {
+      if (!cfg.enabled) continue;
+      final p = cfg.portName.trim();
+      if (p.isEmpty || p == '*ALL*') return '*ALL*';
+      activePorts.add(p);
+    }
+    if (activePorts.length == 1) return activePorts.first;
+    return '*ALL*';
+  }
+
+  void updateTriggers({
+    required MidiSidebarTriggerConfig sidebar,
+    required MidiSidebarTriggerConfig pageNext,
+    required MidiSidebarTriggerConfig pagePrev,
+    bool allowListen = true,
+  }) {
+    final prevCombined = _combinedPortFilter();
+    final prevAnyEnabled =
+        _config.enabled || _pageNextConfig.enabled || _pagePrevConfig.enabled;
+    _config = sidebar.copy();
+    _pageNextConfig = pageNext.copy();
+    _pagePrevConfig = pagePrev.copy();
     if (!allowListen) return;
 
-    if (_config.enabled) {
-      if (!_listening || prevPort != _config.portName || !prevEnabled) {
-        startListening(portFilter: _config.portName);
+    final anyEnabled =
+        _config.enabled || _pageNextConfig.enabled || _pagePrevConfig.enabled;
+    final nextCombined = _combinedPortFilter();
+    if (anyEnabled) {
+      if (!_listening || nextCombined != prevCombined || !prevAnyEnabled) {
+        startListening(portFilter: nextCombined);
       }
     } else if (_listening) {
       stopListening();
     }
   }
 
+  void updateConfig(MidiSidebarTriggerConfig newConfig, {bool allowListen = true}) {
+    updateTriggers(
+      sidebar: newConfig,
+      pageNext: _pageNextConfig,
+      pagePrev: _pagePrevConfig,
+      allowListen: allowListen,
+    );
+  }
+
   void triggerTestToggle() {
     onSidebarToggleTriggered?.call();
+  }
+
+  void triggerTestPageNext() {
+    onPageNextTriggered?.call();
+  }
+
+  void triggerTestPagePrev() {
+    onPagePrevTriggered?.call();
   }
 
   @override
