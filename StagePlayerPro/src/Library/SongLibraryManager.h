@@ -45,6 +45,7 @@ public:
     void setPlaylists(std::vector<PlaylistData> list);
 
     int createPlaylist(const juce::String& name);
+    int upsertPlaylist(PlaylistData playlist, bool overwriteByName);
     bool renamePlaylist(int playlistIndex, const juce::String& newName);
     bool deletePlaylist(int playlistIndex);
 

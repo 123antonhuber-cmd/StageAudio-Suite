@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>StagePlayer Pro v2.3.0 — Referenz-Handbuch | StageAudio Suite</title>
+<title>StagePlayer Pro v2.4.0 — Referenz-Handbuch | StageAudio Suite</title>
 <style>
 :root {
   --bg: #0b0f17;
@@ -625,7 +625,7 @@ mark.hl {
     <button class="btn menu-btn" id="menuBtn" type="button" aria-label="Inhaltsverzeichnis öffnen">☰ Inhalt</button>
     <span class="brand-suite">StageAudio Suite</span>
     <span class="brand-title">StagePlayer Pro — Handbuch</span>
-    <span class="brand-ver">v2.3.0</span>
+    <span class="brand-ver">v2.4.0</span>
   </div>
   <div class="toolbar-actions">
     <button class="btn" id="toggleDetailsBtn" type="button">Alle Details öffnen</button>
@@ -661,10 +661,10 @@ mark.hl {
   <main class="content-wrap">
     <div class="content">
       <div class="hero">
-        <h1>StagePlayer Pro v2.3.0 — Band- &amp; Techniker-Handbuch</h1>
+        <h1>StagePlayer Pro v2.4.0 — Band- &amp; Techniker-Handbuch</h1>
         <p>Vollständige Referenz für unseren Multi-Track-Audio-, MIDI-, OSC-, Licht- und Behringer-WING-Live-Player für Windows, Linux und macOS. Enthält alle Dialoge, Shortcuts, Ports, Dateiformate sowie die komplette BandHelper-OSC- und WING-Einrichtungsanleitung.</p>
         <div class="meta-pills">
-          <span class="pill pill-amber">StagePlayer Pro v2.3.0</span>
+          <span class="pill pill-amber">StagePlayer Pro v2.4.0</span>
           <span class="pill pill-cyan">ASIO / WASAPI · 24 Audio / 12 MIDI</span>
           <span class="pill pill-cyan">BandHelper OSC :9000</span>
           <span class="pill pill-green">StageLight WS :8090</span>
@@ -681,7 +681,7 @@ mark.hl {
         <div class="callout callout-info">
           <div class="callout-title">Abgrenzung in unserer StageAudio Suite</div>
           <ul>
-            <li><strong>StagePlayer Pro (v2.3.0):</strong> Haupt-Showplayer auf dem Live-PC (Audio-Mehrspur, MIDI, BandHelper-OSC, Timeline, Licht-Cues, WING-OSC inkl. Mikrofon Ansage-Boost, StageRec ASIO-Tap, Web-Remote, Master/Backup-Redundanz).</li>
+            <li><strong>StagePlayer Pro (v2.4.0):</strong> Haupt-Showplayer auf dem Live-PC (Audio-Mehrspur, MIDI, BandHelper Setlisten-Import &amp; OSC, Timeline, Licht-Cues, WING-OSC inkl. Mikrofon Ansage-Boost, StageRec ASIO-Tap, Web-Remote, Master/Backup-Redundanz).</li>
             <li><strong>StageRec (v1.0.0):</strong> Konfliktfreier 27-Kanal Multitrack-Recorder &amp; Virtual Soundcheck Player (empfängt den ASIO-Tap direkt von StagePlayer Pro via Shared Memory).</li>
             <li><strong>StageLight (v1.0.0):</strong> System-Tray DMX-Lichtcontroller am FX5 USB-DMX auf Port <code>8090</code> (empfängt Transport, Beat-Sync &amp; Szenen von StagePlayer Pro).</li>
             <li><strong>StageSync (v1.0.0):</strong> 3-2-1-Synchronisation unserer Songs, Show-Bibliothek, <code>beats.json</code>/<code>lights.json</code>/<code>wing.json</code> und StageLight-Configs auf Backup-PC, USB-SSD und Cloud.</li>
@@ -708,7 +708,7 @@ mark.hl {
 
             <!-- Center StagePlayer Pro -->
             <rect x="275" y="42" width="320" height="252" rx="12" fill="#131a26" stroke="#f59e0b" stroke-width="2.4"/>
-            <text x="435" y="72" text-anchor="middle" fill="#f59e0b" font-size="17" font-weight="800">STAGEPLAYER PRO v2.3.0</text>
+            <text x="435" y="72" text-anchor="middle" fill="#f59e0b" font-size="17" font-weight="800">STAGEPLAYER PRO v2.4.0</text>
             <text x="435" y="92" text-anchor="middle" fill="#94a3b8" font-size="11.5">Haupt-PC (Master) · Echtzeit-Audio + Timeline</text>
 
             <rect x="297" y="110" width="276" height="40" rx="6" fill="#1a2333" stroke="#253248"/>
@@ -759,9 +759,9 @@ mark.hl {
 
         <h3>Installation &amp; Windows SmartScreen</h3>
         <ul>
-          <li><strong>Windows-Installer (empfohlen):</strong> <code>StagePlayerPro_Setup_v2.3.0.exe</code> ausführen (x64, Inno Setup, erfordert keine zwingenden Admin-Rechte dank <code>PrivilegesRequired=lowest</code>). Standard-Zielpfad: <code>%LOCALAPPDATA%\Programs\StageAudio\StagePlayerPro</code> bzw. <code>C:\Program Files\StageAudio\StagePlayerPro</code>. Startmenü-Gruppe: <code>StageAudio\StagePlayer Pro</code> (inkl. Link auf Handbuch, Schnellstart und WING-PDF).</li>
+          <li><strong>Windows-Installer (empfohlen):</strong> <code>StagePlayerPro_Setup_v2.4.0.exe</code> ausführen (x64, Inno Setup, erfordert keine zwingenden Admin-Rechte dank <code>PrivilegesRequired=lowest</code>). Standard-Zielpfad: <code>%LOCALAPPDATA%\Programs\StageAudio\StagePlayerPro</code> bzw. <code>C:\Program Files\StageAudio\StagePlayerPro</code>. Startmenü-Gruppe: <code>StageAudio\StagePlayer Pro</code> (inkl. Link auf Handbuch, Schnellstart und WING-PDF).</li>
           <li><strong>SmartScreen-Hinweis:</strong> Da die Band-Pakete nicht kostenpflichtig code-signiert sind, erscheint beim ersten Start evtl. <em>„Der Computer wurde durch Windows geschützt / Unbekannter Herausgeber“</em> → auf <strong>Weitere Informationen</strong> → <strong>Trotzdem ausführen</strong> klicken.</li>
-          <li><strong>Portable-Version:</strong> <code>StagePlayerPro_v2.3.0_Windows_Portable.zip</code> entpacken und <code>StagePlayerPro.exe</code> direkt starten.</li>
+          <li><strong>Portable-Version:</strong> <code>StagePlayerPro_v2.4.0_Windows_Portable.zip</code> entpacken und <code>StagePlayerPro.exe</code> direkt starten.</li>
           <li><strong>Linux &amp; macOS:</strong> StagePlayer Pro läuft zusätzlich nativ auf Linux (<code>ALSA</code>/<code>JACK</code>, POSIX Shared-Memory, <code>.tar.gz</code>-Archiv) und macOS (<code>StagePlayerPro.app</code> im <code>.zip</code>-Bundle / <code>scripts/build_macos.sh</code>).</li>
           <li><strong>Einzelinstanz-Sperre:</strong> StagePlayer Pro erlaubt immer nur <strong>eine</strong> laufende Instanz gleichzeitig.</li>
         </ul>
@@ -933,7 +933,7 @@ mark.hl {
               <tr><td><code>Show-Check &amp; Song-Datenbank...</code></td><td>Bibliotheks-Integritätsprüfung &amp; Bühnentest (Pilotton + MIDI-Dry-Run)</td><td><span class="pill pill-green">Frei (Test eingeschränkt)</span></td></tr>
               <tr><td><code>Bühnentest (Pilotton &amp; MIDI-In Monitor)...</code></td><td>Direktsprung in Tab 2 des Show-Checks (1-kHz-Pilotton &amp; MIDI-In-Log)</td><td><span class="pill pill-red">Gesperrt</span></td></tr>
               <tr><td><code>Show-Log &amp; Echtzeit-Diagnose (Blackbox)...</code></td><td>Energie-/Standby-Schutz, MMCSS, Limiter, Hardware-Watchdog &amp; Logs</td><td><span class="pill pill-green">Frei</span></td></tr>
-              <tr><td><strong>Backup &amp; Show-Export ▸</strong></td><td>Show-Daten oder Komplett-Backup exportieren/importieren, Ordner anzeigen</td><td><span class="pill pill-amber">Import gesperrt</span></td></tr>
+              <tr><td><strong>Backup &amp; Show-Export ▸</strong></td><td>Show-Daten oder Komplett-Backup exportieren/importieren, <code>BandHelper Setlisten importieren (.json)...</code>, Ordner anzeigen</td><td><span class="pill pill-amber">Import gesperrt</span></td></tr>
               <tr><td><strong>Ansicht &amp; Design ▸</strong><br><code>UI-Skalierung (Zoom) ▸</code> &amp; <code>Design / Farbschema ▸</code></td><td>Zoom <code>75 %–125 %</code> (<code>Strg+0</code>) und 4 Themes (Standard, Kontrast-Sidebar, OLED Tiefschwarz, Studio Hell)</td><td><span class="pill pill-green">Frei</span></td></tr>
               <tr><td><code>Handbuch öffnen...</code></td><td>Öffnet dieses HTML-Handbuch direkt im Browser (<code>docs\StagePlayerPro_Handbuch.html</code>)</td><td><span class="pill pill-green">Frei</span></td></tr>
               <tr><td><code>Über StagePlayer Pro...</code></td><td>Version, Hersteller und Build-Datum anzeigen</td><td><span class="pill pill-green">Frei</span></td></tr>
@@ -1005,6 +1005,7 @@ mark.hl {
         <ul>
           <li><strong>Feste Song-IDs &amp; Geister-ID-Fix:</strong> Führende Zahlen im Ordnernamen zählen nur noch bei <strong>explizitem Trenner</strong> als automatische ID: <code>001_Song</code> (Unterstrich), <code>01. Song</code> (Punkt ohne Ziffer danach) oder <code>042 - Song</code> (Leerzeichen–Bindestrich–Leerzeichen). Reine Songtitel wie <em>„9 to 5“</em>, <em>„1000 Träume weit“</em>, <em>„3.14 Pi“</em> oder <em>„9-5“</em> erzeugen seit v2.3.0 keine ungewollte „Geister-ID“ mehr. Per Rechtsklick → <code>BandHelper Bank+PC / Feste Song-ID festlegen...</code> lassen sich IDs fest verankern — beim Löschen oder Einfügen anderer Song-Ordner verschiebt sich keine einzige ID.</li>
           <li><strong>2-Fenster Drag-&amp;-Drop-Editor (<code>Bearbeiten...</code> im Tab Playlist):</strong> Links liegt die Gesamtbibliothek inkl. Suche und ziehbarem <code>☰ Runden-Marke ziehen</code>-Badge; rechts deine aktive Gig-Playlist mit <code>+ Neu</code>, <code>Name</code>, <code>Löschen</code> und <code>+ Runde</code>. Jeder Playlist-Eintrag besitzt eine eindeutige interne UID — kommt derselbe Song zweimal im Set vor (Badge <code>2×</code>), leuchtet immer nur die tatsächlich aktive Position.</li>
+          <li><strong>BandHelper Setlisten-Import (<code>BandHelper Import...</code>):</strong> Importiert BandHelper-Projektexporte (<code>.json</code>) direkt aus dem Playlist-Editor oder über <code>Setup ▾ → Backup &amp; Show-Export → BandHelper Setlisten importieren (.json)...</code>. Der Auswahl- &amp; Vorschau-Dialog sortiert Favoriten nach oben, matcht Songs dreistufig (<code>OSC</code>-Preset → exakter <code>Name</code> → normalisierter <code>Ähnlich</code>-Treffer inkl. Umlauten/Apostrophen/Klammerzusätzen) und bietet Optionen für Runden/Sets, Pausen (<code>~</code>), leere Runden sowie das Überschreiben gleichnamiger Playlists.</li>
           <li><strong>Runden-Navigation:</strong> Runden-Marker (<code>━━ RUNDE 1 ━━</code>) erscheinen im Dropdown <code>Runde anspringen...</code> sowie als Schnell-Chips in der Tablet Web-Remote und werden bei <code>◀ Zurück</code> / <code>Weiter ▶</code> automatisch übersprungen.</li>
         </ul>
 
@@ -1430,7 +1431,7 @@ Beispiel Bank 1: MSB (CC #0) = 0, LSB (CC #32) = 1, PC = 0  → ID 129</code></p
       </section>
 
       <footer class="suite-footer">
-        <div><strong>StageAudio Suite</strong> · Band- &amp; Techniker-Dokumentation (Stand v2.3.0)</div>
+        <div><strong>StageAudio Suite</strong> · Band- &amp; Techniker-Dokumentation (Stand v2.4.0)</div>
         <div class="suite-links">
           <a href="../../StageLight/docs/StageLight_Handbuch.html">→ StageLight Handbuch</a>
           <a href="../../StageSync/docs/StageSync_Handbuch.html">→ StageSync Handbuch</a>

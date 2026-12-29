@@ -42,6 +42,7 @@ private:
     void deleteCurrentPlaylist();
     void promptInsertRound(int insertAtIndex = -1);
     void promptRenameRound(int rawEntryIndex, const juce::String& currentTitle);
+    void promptImportBandHelper();
 
     SongLibraryManager& library;
     std::function<void()> onPlaylistChanged;
@@ -58,6 +59,8 @@ private:
     juce::TextButton renamePlBtn   { "Name" };
     juce::TextButton deletePlBtn   { utf8("Löschen") };
     juce::TextButton addRoundBtn   { "+ Runde" };
+    juce::TextButton importBandHelperBtn { "BandHelper Import..." };
+    std::unique_ptr<juce::FileChooser> importFileChooser;
     std::unique_ptr<DraggableRoundBadge> dragRoundBadge;
     std::unique_ptr<PlaylistTargetList> rightList;
     std::vector<ResolvedPlaylistRow> playlistRows;

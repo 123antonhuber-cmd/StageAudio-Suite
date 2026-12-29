@@ -21,6 +21,8 @@
 #include "MidiControlDialog.h"
 #include "MidiOverviewDialog.h"
 #include "PlaylistEditorDialog.h"
+#include "BandHelperImportDialog.h"
+#include "Library/BandHelperImporter.h"
 #include "RoutingSetupDialog.h"
 #include "ShowCheckDialog.h"
 #include "SongMixPopover.h"
@@ -75,6 +77,7 @@ private:
     void stepUiScale(int direction);
     void promptExportBackup(bool includeHardwareSetup);
     void promptImportBackup();
+    void promptImportBandHelperSetlists();
     void finishBackupImport(const juce::File& file, bool importHardwareSetup);
 
     // Hardware-Profile (z. B. Live WING vs. Zuhause XR18, mit Auto-Erkennung & Schreibschutz)

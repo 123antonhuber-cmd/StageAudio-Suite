@@ -1,13 +1,13 @@
-# Schnellstart-Anleitung — StagePlayer Pro (v2.3.0)
+# Schnellstart-Anleitung — StagePlayer Pro (v2.4.0)
 
-**StagePlayer Pro** erweitert die Audio-/MIDI-Engine von StagePlayer für **Windows, Linux und macOS** um **BandHelper OSC-Fernsteuerung (`UDP :9000`)**, integrierte **Lichtsteuerung (StageLight-Bridge)**, **StageRec ASIO-Bridge** und direkte **Behringer WING Rack OSC-Steuerung** (inkl. Mikrofon Ansage-Boost).
+**StagePlayer Pro** erweitert die Audio-/MIDI-Engine von StagePlayer für **Windows, Linux und macOS** um **BandHelper Setlisten-Import (`.json`) & OSC-Fernsteuerung (`UDP :9000`)**, integrierte **Lichtsteuerung (StageLight-Bridge)**, **StageRec ASIO-Bridge** und direkte **Behringer WING Rack OSC-Steuerung** (inkl. Mikrofon Ansage-Boost).
 
 ---
 
 ## 1. Installation
-- **Windows-Installer:** `StagePlayerPro_Setup_v2.3.0.exe` ausführen.
+- **Windows-Installer:** `StagePlayerPro_Setup_v2.4.0.exe` ausführen.
 - **SmartScreen-Hinweis:** Bei *„Unbekannter Herausgeber“* auf **Weitere Informationen → Trotzdem ausführen** klicken.
-- **Portable-Version:** `StagePlayerPro_v2.3.0_Windows_Portable.zip` in einen beliebigen Ordner entpacken und `StagePlayerPro.exe` starten.
+- **Portable-Version:** `StagePlayerPro_v2.4.0_Windows_Portable.zip` in einen beliebigen Ordner entpacken und `StagePlayerPro.exe` starten.
 - **Linux / macOS:** Über die Release-Archive (`.tar.gz` bzw. `StagePlayerPro.app` im `.zip`) oder `scripts/build_macos.sh` starten.
 
 ---
@@ -17,6 +17,7 @@
    - Unter `Setup ▾ → Fernsteuerung (MIDI / OSC) → OSC-Fernsteuerung (BandHelper)...` aktivieren (Standardport `9000`, Unicast & Broadcast).
    - Songauswahl per Name (`/stageplayer/song <Songtitel>`) oder ID (`/stageplayer/song/id <ID>`); Transport via `/stageplayer/startstop` (5-s-Doppeltrigger-Stopp) und `/stageplayer/havarie`.
    - **Sender-IP-Filter:** Bis zu 4 BandHelper-Geräte (Name + feste IP) eintragen — auch bequem per `← Letzte IP`. Im Live-Betrieb per 2 Klicks unter `Setup ▾ → Fernsteuerung (MIDI / OSC) → OSC-Sender-Filter` auf ein einzelnes Gerät begrenzen (auch im `Live-Lock` möglich), damit Live-Sharing keine doppelten Trigger auslöst.
+   - **Setlisten-Import (`.json`):** BandHelper-Projektexporte direkt über `Playlist → Bearbeiten... → BandHelper Import...` oder `Setup ▾ → Backup & Show-Export → BandHelper Setlisten importieren (.json)...` übernehmen (inkl. Runden/Sets, optionalen Pausen, OSC-/Namens-Matching und Live-Vorschau).
 2. **StageLight (DMX-Bridge):**
    - **StageLight** zuerst starten (läuft im System-Tray auf Port `8090`).
    - Unter `Setup ▾ → Bühnentechnik (WING / StageLight) → StageLight (DMX-Bridge)...` Host (`127.0.0.1`), Port (`8090`) und gewünschten Latenz-Vorlauf (`stageLightLeadMs`) prüfen und aktivieren.

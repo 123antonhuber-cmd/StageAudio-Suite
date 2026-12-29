@@ -8,6 +8,7 @@
 #include "Engine/SongLoader.h"
 #include "Engine/StageEngine.h"
 #include "Engine/WingCueTrack.h"
+#include "Library/BandHelperImporter.h"
 #include "Library/SongLibraryManager.h"
 #include "Library/ShowIntegrityChecker.h"
 #include "Midi/MidiRemoteController.h"
@@ -3641,6 +3642,189 @@ int main()
                        && loadCfg.data.oscRemote.allowedSenders[1].name == stage::utf8("Jörg")
                        && loadCfg.data.oscRemote.allowedSenders[1].ipAddress == "192.168.0.52",
                        "AppConfig speichert und lädt oscRemote inkl. benanntem Sender-IP-Filter korrekt");
+        }
+    }
+
+    // --- BandHelper Setlisten-Importer & SongLibraryManager::upsertPlaylist ---
+    {
+        const auto bhRoot = tempRoot.getChildFile("bh_songs");
+        bhRoot.createDirectory();
+        bhRoot.getChildFile("Du entschuldige").createDirectory();
+        bhRoot.getChildFile("042_Amarillo").createDirectory();
+        bhRoot.getChildFile("Cant Take My Eyes Off You").createDirectory();
+        bhRoot.getChildFile("Bergwerk").createDirectory();
+        bhRoot.getChildFile("La Bamba").createDirectory();
+
+        stage::SongLibraryManager bhLib;
+        bhLib.scanRootFolder(bhRoot);
+
+        // 1) Invalid / non-BandHelper JSON schlägt sauber fehl
+        {
+            const auto badJson = stage::BandHelperImporter::parseFromJsonString("{ not valid json", bhLib, "bad.json");
+            const auto noSetlist = stage::BandHelperImporter::parseFromJsonString(R"({"action":[],"song":{}})", bhLib, "empty.json");
+            expectTrue(!badJson.ok && badJson.errorMessage.isNotEmpty()
+                       && !noSetlist.ok && noSetlist.errorMessage.isNotEmpty(),
+                       "BandHelperImporter meldet klare Fehler bei ungültigem JSON oder fehlenden Setlisten");
+        }
+
+        // 2) Vollständiger BandHelper-Export mit Sets, Pausen, Pagebreak, OSC-Presets & Namens-Matching
+        const juce::String bhFixture = juce::String::fromUTF8(R"json({
+            "action": [],
+            "set_list_set_name": {
+                "lHVSD3": { "name": "Brautwalzer" },
+                "1mtix8": { "name": "Party 1" },
+                "emptyS": { "name": "Leeres Set" }
+            },
+            "set_list_pause_name": {
+                "9dmWqQ": { "name": "Pause" }
+            },
+            "midi_preset": {
+                "pOscName": {
+                    "name": "Du entschuldige OSC",
+                    "osc_messages": "Xru3VF|\/stageplayer\/song|Du entschuldige(s)"
+                },
+                "pOscId": {
+                    "name": "Amarillo ID OSC",
+                    "osc_messages": "Xru3VF|\/stageplayer\/song\/id|42(i)"
+                },
+                "pMidiOnly": {
+                    "name": "Guitar PC",
+                    "midi_programs": "dxtSWZ||0|12",
+                    "osc_messages": ""
+                }
+            },
+            "song": {
+                "s1": { "name": "Du entschuldige I kenn di", "artist": "Peter Cornelius", "midi_presets": "pMidiOnly,pOscName" },
+                "s2": { "name": "Way to Amarillo Custom", "artist": "Tony Christie", "midi_presets": "pOscId" },
+                "s3": { "name": "La bamba", "artist": "Los Lobos", "midi_presets": "pMidiOnly" },
+                "s4": { "name": "Can\u00b4t take my eyes off you", "artist": "Hermes House Band", "midi_presets": "" },
+                "s5": { "name": "Bergwerk (weus'd a Herz hast ..)", "artist": "Reinhard Fendrich", "midi_presets": "" },
+                "s6": { "name": "Pausen Jingle Katchi", "artist": "", "midi_presets": "" }
+            },
+            "set_list": {
+                "flatOld": {
+                    "name": "Flat List",
+                    "favorite": "0",
+                    "date_updated": "2026-01-10 10:00:00",
+                    "songs": "-,s3,s4"
+                },
+                "favNew": {
+                    "name": "Silvester 26\/27",
+                    "favorite": "1",
+                    "date_updated": "2026-12-28 09:19:44",
+                    "songs": "-lHVSD3,s1,s2,\/,~9dmWqQ,-emptyS,s6,-1mtix8,s3,-,s4,s5"
+                },
+                "normNewer": {
+                    "name": "Soundcheck 2027",
+                    "favorite": "0",
+                    "date_updated": "2026-12-29 15:20:48",
+                    "songs": "-,s1"
+                }
+            }
+        })json");
+
+        const auto parsed = stage::BandHelperImporter::parseFromJsonString(bhFixture, bhLib, "test.json");
+        const bool sortOk = parsed.ok
+                         && parsed.setlists.size() == 3
+                         && parsed.setlists[0].name == "Silvester 26/27"
+                         && parsed.setlists[1].name == "Soundcheck 2027"
+                         && parsed.setlists[2].name == "Flat List";
+        expectTrue(sortOk,
+                   "BandHelperImporter parst PHP-Leere-Arrays und sortiert Favoriten zuerst, dann neuestes Datum");
+
+        if (sortOk)
+        {
+            const auto& mainSl = parsed.setlists[0];
+            bool matchesOk = mainSl.totalSongs == 6 && mainSl.matchedSongs == 5;
+            for (const auto& tok : mainSl.tokens)
+            {
+                if (tok.kind != stage::BandHelperSetlistToken::Kind::Song)
+                    continue;
+                if (tok.rawId == "s1")
+                    matchesOk = matchesOk && tok.matchSource == stage::BandHelperMatchSource::OscPreset
+                                && tok.matchedFolderName == "Du entschuldige";
+                else if (tok.rawId == "s2")
+                    matchesOk = matchesOk && tok.matchSource == stage::BandHelperMatchSource::OscPreset
+                                && tok.matchedFolderName == "042_Amarillo";
+                else if (tok.rawId == "s3")
+                    matchesOk = matchesOk && tok.matchSource == stage::BandHelperMatchSource::ExactName
+                                && tok.matchedFolderName == "La Bamba";
+                else if (tok.rawId == "s4")
+                    matchesOk = matchesOk && tok.matchSource == stage::BandHelperMatchSource::NormalizedName
+                                && tok.matchedFolderName == "Cant Take My Eyes Off You";
+                else if (tok.rawId == "s5")
+                    matchesOk = matchesOk && tok.matchSource == stage::BandHelperMatchSource::NormalizedName
+                                && tok.matchedFolderName == "Bergwerk";
+                else if (tok.rawId == "s6")
+                    matchesOk = matchesOk && tok.matchSource == stage::BandHelperMatchSource::Unmatched
+                                && tok.matchedFolderName.isEmpty();
+            }
+            expectTrue(matchesOk,
+                       "BandHelperImporter matcht Songs per OSC-Name, OSC-ID, exaktem & normalisiertem Namen (inkl. Apostroph/Klammern)");
+
+            // Default-Optionen: Runden AN, Pausen AUS, Leere Runden AUS
+            stage::BandHelperImportOptions defOpts;
+            const auto plDef = stage::BandHelperImporter::buildPlaylistData(mainSl, defOpts);
+            const bool defStructureOk =
+                plDef.entries.size() == 8
+                && plDef.entries[0].isRoundMarker && plDef.entries[0].roundTitle == "Brautwalzer"
+                && !plDef.entries[1].isRoundMarker && plDef.entries[1].folderName == "Du entschuldige"
+                && !plDef.entries[2].isRoundMarker && plDef.entries[2].folderName == "042_Amarillo"
+                && plDef.entries[3].isRoundMarker && plDef.entries[3].roundTitle == "Party 1"
+                && !plDef.entries[4].isRoundMarker && plDef.entries[4].folderName == "La Bamba"
+                && plDef.entries[5].isRoundMarker && plDef.entries[5].roundTitle == "Runde 1"
+                && !plDef.entries[6].isRoundMarker && plDef.entries[6].folderName == "Cant Take My Eyes Off You"
+                && !plDef.entries[7].isRoundMarker && plDef.entries[7].folderName == "Bergwerk";
+            expectTrue(defStructureOk,
+                       "BandHelperImporter übernimmt benannte/unbenannte Runden und blendet leere Runden aus");
+
+            // Pausen AN + Leere Runden AN
+            stage::BandHelperImportOptions pauseOpts;
+            pauseOpts.includeRounds = true;
+            pauseOpts.includePauses = true;
+            pauseOpts.skipEmptyRounds = false;
+            const auto plPause = stage::BandHelperImporter::buildPlaylistData(mainSl, pauseOpts);
+            bool foundPause = false;
+            bool foundEmptySet = false;
+            for (const auto& e : plPause.entries)
+            {
+                if (e.isRoundMarker && e.roundTitle == "Pause") foundPause = true;
+                if (e.isRoundMarker && e.roundTitle == "Leeres Set") foundEmptySet = true;
+            }
+            expectTrue(foundPause && foundEmptySet && plPause.entries.size() == 10,
+                       "BandHelperImporter berücksichtigt includePauses und skipEmptyRounds=false");
+
+            // Runden AUS -> nur gematchte Songs
+            stage::BandHelperImportOptions songsOnlyOpts;
+            songsOnlyOpts.includeRounds = false;
+            const auto plSongsOnly = stage::BandHelperImporter::buildPlaylistData(mainSl, songsOnlyOpts);
+            bool allSongs = plSongsOnly.entries.size() == 5;
+            for (const auto& e : plSongsOnly.entries)
+                if (e.isRoundMarker)
+                    allSongs = false;
+            expectTrue(allSongs,
+                       "BandHelperImporter importiert bei includeRounds=false ausschließlich gematchte Songs");
+
+            // Flache Setlist mit alleinigem unbenanntem führenden '-' -> kein überflüssiger Runden-Header
+            const auto plFlat = stage::BandHelperImporter::buildPlaylistData(parsed.setlists[2], defOpts);
+            expectTrue(plFlat.entries.size() == 2
+                       && !plFlat.entries[0].isRoundMarker
+                       && !plFlat.entries[1].isRoundMarker,
+                       "BandHelperImporter unterdrückt alleinstehenden unbenannten führenden Set-Marker '-'");
+
+            // upsertPlaylist: Überschreiben vs. Kopie mit Suffix (2)
+            const int idx1 = bhLib.upsertPlaylist(plDef, true);
+            const juce::String originalId = bhLib.getPlaylists()[static_cast<size_t>(idx1)].id;
+            const int idxOverwrite = bhLib.upsertPlaylist(plSongsOnly, true);
+            const int idxCopy = bhLib.upsertPlaylist(plFlat.entries.empty() ? plDef : [&]() { auto c = plDef; c.name = "Silvester 26/27"; return c; }(), false);
+            expectTrue(idx1 == 0
+                       && idxOverwrite == 0
+                       && bhLib.getPlaylists().size() == 2
+                       && bhLib.getPlaylists()[0].id == originalId
+                       && bhLib.getPlaylists()[0].entries.size() == 5
+                       && idxCopy == 1
+                       && bhLib.getPlaylists()[1].name == "Silvester 26/27 (2)",
+                       "SongLibraryManager::upsertPlaylist aktualisiert per Name in-place oder legt eindeutige Kopie an");
         }
     }
 

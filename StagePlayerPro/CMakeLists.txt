@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(StagePlayerPro VERSION 2.3.0 LANGUAGES C CXX)
+project(StagePlayerPro VERSION 2.4.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -60,6 +60,8 @@ set(STAGEPLAYER_ENGINE_SOURCES
     src/Engine/StageEngine.h
     src/Engine/StageEngine.cpp
     src/Library/LibraryTypes.h
+    src/Library/BandHelperImporter.h
+    src/Library/BandHelperImporter.cpp
     src/Library/SongLibraryManager.h
     src/Library/SongLibraryManager.cpp
     src/Library/ShowIntegrityChecker.h
@@ -98,6 +100,8 @@ set(STAGEPLAYER_UI_SOURCES
     src/UI/LibraryPlaylistPanel.cpp
     src/UI/PlaylistEditorDialog.h
     src/UI/PlaylistEditorDialog.cpp
+    src/UI/BandHelperImportDialog.h
+    src/UI/BandHelperImportDialog.cpp
     src/UI/TrackMixerPanel.h
     src/UI/TrackMixerPanel.cpp
     src/UI/MidiControlDialog.h

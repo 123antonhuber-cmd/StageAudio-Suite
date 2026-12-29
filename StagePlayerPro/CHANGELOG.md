@@ -2,6 +2,16 @@
 
 Alle relevanten Änderungen für die Produktiv-Veröffentlichung von **StagePlayer Pro**.
 
+## [2.4.0] – 2026-12-29
+### BandHelper Setlisten-Import (`.json`)
+- **BandHelper Setlisten-Import (`.json`):** Direkter Import von BandHelper-Projektexporten (inkl. `set_list`, `set_list_set_name`, `set_list_pause_name`, `song` und `midi_preset`; PHP-typische leere Arrays `[]` werden sicher verarbeitet).
+- **3-stufiges Song-Matching:**
+  1. Verknüpfte StagePlayer-OSC-Presets (`/stageplayer/song`, `/stageplayer/song/name`, `/stageplayer/song/id`),
+  2. exakter Titel- oder Ordnername (`SongLibraryManager::findByNameOrFolder`),
+  3. normalisierter Name (Umlaute/Diakritika, Apostrophe, Satzzeichen und Klammerzusätze).
+- **Auswahl- & Vorschau-Dialog (`BandHelperImportDialog`):** Durchsuchbare Setlisten-Liste, Sortierung nach Favoriten und neuestem Änderungsdatum, Vorauswahl (`Alle`, `Keine`, `Nur Favoriten`), Live-Vorschau mit Treffer-Badges (`OSC`, `Name`, `Ähnlich`, `FEHLT`) sowie Optionen für **Runden / Sets übernehmen**, **Pausen (`~`) als Runde**, **Leere Runden ausblenden** und **Gleiche Playlist-Namen überschreiben** (sonst eindeutige Kopie per `SongLibraryManager::upsertPlaylist`).
+- **Einstiegspunkte:** Direkt im 2-Fenster Playlist-Editor (`BandHelper Import...`) sowie unter `Setup ▾ → Backup & Show-Export → BandHelper Setlisten importieren (.json)...` (Live-Lock-geschützt).
+
 ## [2.3.0] – 2026-12-21
 ### BandHelper OSC-Fernsteuerung, Sender-IP-Filter, neues Setup-Menü & Doku-Update
 - **BandHelper / Netzwerk OSC-Fernsteuerung (UDP-OSC 1.0, Standardport `9000`):**

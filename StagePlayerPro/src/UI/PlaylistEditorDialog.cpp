@@ -1,4 +1,6 @@
 #include "PlaylistEditorDialog.h"
+#include "BandHelperImportDialog.h"
+#include "Library/BandHelperImporter.h"
 #include <algorithm>
 
 namespace stage
@@ -430,6 +432,11 @@ PlaylistEditorContent::PlaylistEditorContent(SongLibraryManager& libraryRef,
     };
     addAndMakeVisible(addRoundBtn);
 
+    importBandHelperBtn.setColour(juce::TextButton::buttonColourId, StageColours::accentCyan.darker(0.38f));
+    importBandHelperBtn.setTooltip(utf8("Setlisten aus einer BandHelper-Exportdatei (.json) importieren"));
+    importBandHelperBtn.onClick = [this]() { promptImportBandHelper(); };
+    addAndMakeVisible(importBandHelperBtn);
+
     dragRoundBadge = std::make_unique<DraggableRoundBadge>(*this);
     addAndMakeVisible(*dragRoundBadge);
 
@@ -606,6 +613,44 @@ void PlaylistEditorContent::promptRenameRound(int rawEntryIndex, const juce::Str
     }), true);
 }
 
+void PlaylistEditorContent::promptImportBandHelper()
+{
+    juce::File startDir = juce::File::getSpecialLocation(juce::File::userHomeDirectory).getChildFile("Downloads");
+    if (!startDir.isDirectory())
+        startDir = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory);
+
+    importFileChooser = std::make_unique<juce::FileChooser>(
+        utf8("BandHelper-Exportdatei (.json) zum Setlisten-Import auswählen"),
+        startDir,
+        "*.json");
+
+    constexpr int chooserFlags = juce::FileBrowserComponent::openMode
+                               | juce::FileBrowserComponent::canSelectFiles;
+
+    importFileChooser->launchAsync(chooserFlags, [this](const juce::FileChooser& chooser)
+    {
+        const auto file = chooser.getResult();
+        if (!file.existsAsFile())
+            return;
+
+        auto parsed = BandHelperImporter::parseFromFile(file, library);
+        if (!parsed.ok)
+        {
+            juce::AlertWindow::showMessageBoxAsync(
+                juce::MessageBoxIconType::WarningIcon,
+                utf8("BandHelper-Import fehlgeschlagen"),
+                parsed.errorMessage);
+            return;
+        }
+
+        BandHelperImportDialog::show(this, library, std::move(parsed), [this](const juce::String&)
+        {
+            refreshBothPanes();
+            notifyModified();
+        });
+    });
+}
+
 bool PlaylistEditorContent::keyPressed(const juce::KeyPress& key)
 {
     if (key == juce::KeyPress::deleteKey || key == juce::KeyPress::backspaceKey)
@@ -648,7 +693,8 @@ void PlaylistEditorContent::resized()
 
     // Rechtes Fenster Layout
     auto rInner = rightPaneBounds.reduced(12, 10);
-    rInner.removeFromTop(26); // Titel
+    auto rTitleRow = rInner.removeFromTop(26); // Titel + BandHelper-Import
+    importBandHelperBtn.setBounds(rTitleRow.removeFromRight(142).withHeight(24));
     auto plBar = rInner.removeFromTop(28);
     addRoundBtn.setBounds(plBar.removeFromRight(80));
     plBar.removeFromRight(6);
@@ -691,8 +737,8 @@ void PlaylistEditorContent::paint(juce::Graphics& g)
     }
 
     g.drawText("2. GIG-PLAYLIST (" + juce::String(songCount) + " SONGS, " + juce::String(roundCount) + " RUNDEN)",
-               rightPaneBounds.reduced(12, 10).removeFromTop(22),
-               juce::Justification::centredLeft, false);
+               rightPaneBounds.reduced(12, 10).removeFromTop(22).withTrimmedRight(150),
+               juce::Justification::centredLeft, true);
 
     auto footer = getLocalBounds().reduced(16, 6).removeFromBottom(20);
     g.setColour(StageColours::textMuted);

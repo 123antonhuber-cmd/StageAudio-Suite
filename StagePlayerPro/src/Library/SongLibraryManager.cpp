@@ -328,6 +328,59 @@ int SongLibraryManager::createPlaylist(const juce::String& name)
     return activePlaylistIndex;
 }
 
+int SongLibraryManager::upsertPlaylist(PlaylistData playlist, bool overwriteByName)
+{
+    juce::String cleanName = playlist.name.trim();
+    if (cleanName.isEmpty())
+        cleanName = "BandHelper Setlist " + juce::String(playlists.size() + 1);
+    playlist.name = cleanName;
+
+    for (auto& e : playlist.entries)
+    {
+        if (e.uid.isEmpty())
+            e.uid = PlaylistEntry::generateUid();
+    }
+
+    if (overwriteByName)
+    {
+        for (size_t i = 0; i < playlists.size(); ++i)
+        {
+            if (playlists[i].name.equalsIgnoreCase(cleanName))
+            {
+                playlists[i].name = cleanName;
+                playlists[i].entries = std::move(playlist.entries);
+                activePlaylistIndex = static_cast<int>(i);
+                return activePlaylistIndex;
+            }
+        }
+    }
+    else
+    {
+        auto nameExists = [&](const juce::String& candidate)
+        {
+            for (const auto& existing : playlists)
+                if (existing.name.equalsIgnoreCase(candidate))
+                    return true;
+            return false;
+        };
+
+        if (nameExists(cleanName))
+        {
+            int suffix = 2;
+            while (nameExists(cleanName + " (" + juce::String(suffix) + ")"))
+                ++suffix;
+            playlist.name = cleanName + " (" + juce::String(suffix) + ")";
+        }
+    }
+
+    if (playlist.id.isEmpty())
+        playlist.id = "pl_" + juce::String(juce::Time::currentTimeMillis()) + "_" + juce::String(playlists.size() + 1);
+
+    playlists.push_back(std::move(playlist));
+    activePlaylistIndex = static_cast<int>(playlists.size()) - 1;
+    return activePlaylistIndex;
+}
+
 bool SongLibraryManager::renamePlaylist(int playlistIndex, const juce::String& newName)
 {
     if (playlistIndex < 0 || static_cast<size_t>(playlistIndex) >= playlists.size() || newName.trim().isEmpty())

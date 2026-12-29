@@ -1830,11 +1830,14 @@ void MainComponent::applyUiTheme(StageTheme theme, bool persistToConfig)
 
 void MainComponent::showSetupMenu()
 {
+    const juce::String lockSuffix = liveLockActive ? utf8(" (Live-Lock)") : juce::String();
+
     juce::PopupMenu backupSub;
     backupSub.addItem(101, utf8("Show-Daten exportieren... (Playlists, Songs, MIDI-IDs)"));
     backupSub.addItem(102, utf8("Komplett-Backup exportieren... (inkl. Audio-/MIDI-Geräte)"));
     backupSub.addSeparator();
     backupSub.addItem(103, utf8("Backup importieren..."));
+    backupSub.addItem(106, utf8("BandHelper Setlisten importieren (.json)...") + lockSuffix, !liveLockActive);
     backupSub.addSeparator();
     backupSub.addItem(104, utf8("Portable Show-Datei (stageplayer_library.json) anzeigen"));
     backupSub.addItem(105, utf8("Lokale config.json im Ordner anzeigen"));
@@ -1860,8 +1863,6 @@ void MainComponent::showSetupMenu()
         const auto t = static_cast<StageTheme>(i);
         themeSub.addItem(200 + i, StageColours::getThemeDisplayName(t), true, StageColours::activeTheme == t);
     }
-
-    const juce::String lockSuffix = liveLockActive ? utf8(" (Live-Lock)") : juce::String();
 
     // 1. Audio & Hardware
     juce::PopupMenu audioSub;
@@ -2167,6 +2168,10 @@ void MainComponent::showSetupMenu()
         {
             promptImportBackup();
         }
+        else if (choice == 106 && !liveLockActive)
+        {
+            promptImportBandHelperSetlists();
+        }
         else if (choice == 104)
         {
             const auto root = libraryManager.getRootFolder();
@@ -2298,10 +2303,10 @@ void MainComponent::promptImportBackup()
         startDir,
         "*.json");
 
-    constexpr int flags = juce::FileBrowserComponent::openMode
-                        | juce::FileBrowserComponent::canSelectFiles;
+    constexpr int chooserFlags = juce::FileBrowserComponent::openMode
+                               | juce::FileBrowserComponent::canSelectFiles;
 
-    activeFolderChooser->launchAsync(flags, [this](const juce::FileChooser& chooser)
+    activeFolderChooser->launchAsync(chooserFlags, [this](const juce::FileChooser& chooser)
     {
         const auto file = chooser.getResult();
         if (!file.existsAsFile())
@@ -2369,6 +2374,52 @@ void MainComponent::finishBackupImport(const juce::File& file, bool importHardwa
                      + (importHardwareSetup ? utf8("Komplett inkl. Hardware") : utf8("Show-Daten"))
                      + "): " + file.getFileName();
     repaint();
+}
+
+void MainComponent::promptImportBandHelperSetlists()
+{
+    juce::File startDir = juce::File::getSpecialLocation(juce::File::userHomeDirectory).getChildFile("Downloads");
+    if (!startDir.isDirectory())
+        startDir = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory);
+
+    activeFolderChooser = std::make_unique<juce::FileChooser>(
+        utf8("BandHelper-Exportdatei (.json) zum Setlisten-Import auswählen"),
+        startDir,
+        "*.json");
+
+    constexpr int chooserFlags = juce::FileBrowserComponent::openMode
+                               | juce::FileBrowserComponent::canSelectFiles;
+
+    activeFolderChooser->launchAsync(chooserFlags, [this](const juce::FileChooser& chooser)
+    {
+        const auto file = chooser.getResult();
+        if (!file.existsAsFile())
+            return;
+
+        auto parsed = BandHelperImporter::parseFromFile(file, libraryManager);
+        if (!parsed.ok)
+        {
+            footerStatusText = utf8("BandHelper-Import fehlgeschlagen: ") + parsed.errorMessage;
+            repaint();
+            juce::AlertWindow::showMessageBoxAsync(
+                juce::MessageBoxIconType::WarningIcon,
+                utf8("BandHelper-Import fehlgeschlagen"),
+                parsed.errorMessage);
+            return;
+        }
+
+        BandHelperImportDialog::show(this, libraryManager, std::move(parsed), [this](const juce::String& summary)
+        {
+            libraryPanel.refreshList();
+            updateFocusedPlaylistPosition();
+            libraryPanel.setActiveLoadedState(currentLoadedFolderKey, currentLoadedPlaylistUid);
+            triggerNextSongPreload();
+            runSilentShowCheck();
+            saveConfiguration();
+            footerStatusText = summary;
+            repaint();
+        });
+    });
 }
 
 void MainComponent::setupWebServerCallbacks()

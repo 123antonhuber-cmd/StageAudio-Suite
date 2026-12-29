@@ -371,7 +371,7 @@ StageAudio Suite - Linux ($ARCH) Portable Release
 ====================================================
 
 Enthaltene Programme:
-- StagePlayerPro v2.3.0  (ALSA + JACK Audio, Shared-Mem RecTap, BandHelper OSC :9000, WING OSC & Ansage-Boost, Web-Remote :8080)
+- StagePlayerPro v2.4.0  (ALSA + JACK Audio, Shared-Mem RecTap, BandHelper Setlisten-Import & OSC :9000, WING OSC & Ansage-Boost, Web-Remote :8080)
 - StageRec       v1.0.0  (ALSA + JACK Multitrack Recorder & Virtual Soundcheck)
 - StageLight     v1.0.0  (FX5 USB-DMX via /dev/hidraw*, ALSA MIDI, Web-UI & Bridge :8090)
 - StageSync      v1.1.0  (3-2-1 Backup mit Hardlink-Snapshots, Offline USB -> Backup-PC Sync & Linux USB-Mount-Erkennung)
@@ -394,7 +394,7 @@ Headless StageLight als systemd-User-Service:
 EOF
 
 # Package individual app archives + combined suite archive
-tar -C "$SUITE_DIR" -czf "$RELEASE_DIR/StagePlayerPro-v2.3.0-linux-${ARCH}.tar.gz" StagePlayerPro
+tar -C "$SUITE_DIR" -czf "$RELEASE_DIR/StagePlayerPro-v2.4.0-linux-${ARCH}.tar.gz" StagePlayerPro
 tar -C "$SUITE_DIR" -czf "$RELEASE_DIR/StageRec-v1.0.0-linux-${ARCH}.tar.gz" StageRec
 tar -C "$SUITE_DIR" -czf "$RELEASE_DIR/StageLight-v1.0.0-linux-${ARCH}.tar.gz" StageLight
 tar -C "$SUITE_DIR" -czf "$RELEASE_DIR/StageSync-v1.1.0-linux-${ARCH}.tar.gz" StageSync
