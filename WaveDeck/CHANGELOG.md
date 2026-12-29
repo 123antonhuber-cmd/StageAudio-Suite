@@ -1,5 +1,16 @@
 # Changelog — WaveDeck
 
+## v1.4.0 (2026-12-29)
+- **Komfortable Playlist-Bearbeitung (Windows WPF)**:
+  - Deutlicher **6-Punkt-Drag-Handle** in eigener `⇅`-Spalte inklusive Hover-Highlight und direkter Reaktion (`2 px`-Schwelle am Griff).
+  - Hochkontrastige **Positionsmarkierung** beim Drag & Drop (Glow-Band, Akzentbalken, heller Kern, runder Pfeil-Marker links und Live-Zielpositions-Pill rechts: `→ Pos. #N`, `N Tracks → Pos. #N`, `Aktuelle Position` oder `+ Einfügen bei Pos. #N`).
+  - `IsDragging`-Zeilenhervorhebung, **Multi-Track-Drag-&-Drop** (zusammenhängend & nicht zusammenhängend), **Auto-Scroll** beim Ziehen an den oberen/unteren Listenrand.
+  - **Toolbar-Buttons** (`▲`/`▼`), **Tastaturkürzel** (`Alt+↑`, `Alt+↓`, `Alt+Pos1`, `Alt+Ende`) und erweitertes **Rechtsklick-Menü** (*Als Nächstes einreihen*, *Nach oben*, *Nach unten*, *An den Anfang*, *Ans Ende*).
+- **Rechtsklick-Menüs im Dark-Theme**:
+  - Eigene `ControlTemplate`s für `ContextMenu`, `MenuItem` und `MenuItem.SeparatorStyleKey` in `App.xaml` (`OverridesDefaultStyle="True"`) entfernen den weißen Aero2-Balken und helle Trennlinien in allen Rechtsklick-Menüs; Häkchen-Spalte nur noch bei `IsCheckable`/`IsChecked`.
+- **Tests (`WaveDeckTests`)**:
+  - Neue Unit-Tests für `PlaylistReorderHelper` sowie STA-Test für die überschriebenen `App.xaml`-Kontextmenü-, Menüeintrags- und Separator-Styles.
+
 ## v1.3.0 (2026-12-23)
 - **WaveDeck Linux Vollausbau (Windows-Parität)**:
   - **UI & Mojibake-Fix**: Alle nicht-ASCII-Strings UTF-8-sicher über `u8(...)`, gestochen scharfe JUCE-Vektor-Icons statt Linux-Emoji-Glyphen, dediziertes Stereo-`VuMeterComponent` (keine Header-Überlappung mehr!).

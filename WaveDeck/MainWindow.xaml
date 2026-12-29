@@ -345,6 +345,10 @@
                                 <Button Content="+ Dateien" Click="AddFiles_Click" Padding="7,3" Margin="2,1" FontSize="11"/>
                                 <Button Content="📂 M3U Laden" Click="LoadPlaylist_Click" Padding="7,3" Margin="2,1" FontSize="11"/>
                                 <Button Content="💾 Speichern" Click="SavePlaylist_Click" Padding="7,3" Margin="2,1" FontSize="11"/>
+                                <Button x:Name="MoveTrackUpBtn" Content="▲" Click="MoveSelectedTracksUp_Click" Padding="7,3" Margin="4,1,1,1" FontSize="10.5"
+                                        ToolTip="Markierte Tracks nach oben verschieben (Alt+↑)"/>
+                                <Button x:Name="MoveTrackDownBtn" Content="▼" Click="MoveSelectedTracksDown_Click" Padding="7,3" Margin="1,1,4,1" FontSize="10.5"
+                                        ToolTip="Markierte Tracks nach unten verschieben (Alt+↓)"/>
                                 <Button Content="Entfernen" Click="RemoveSelectedTracks_Click" Padding="7,3" Margin="4,1,2,1" FontSize="11"/>
                                 <Button Content="Leeren" Click="ClearPlaylist_Click" Padding="7,3" Margin="2,1" FontSize="11"/>
                                 <ToggleButton x:Name="QuickMixerToggleBtn" Content="🎛 Mixer" Padding="7,3" Margin="6,1,0,1" FontSize="11"
@@ -358,6 +362,7 @@
                     <Border Grid.Row="1" Background="{DynamicResource ThemeBgInset}" Padding="10,4" BorderBrush="{DynamicResource ThemeMidBorder}" BorderThickness="0,0,0,1">
                         <Grid>
                             <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="30"/>
                                 <ColumnDefinition Width="34"/>
                                 <ColumnDefinition Width="2*"/>
                                 <ColumnDefinition Width="1.3*"/>
@@ -365,12 +370,14 @@
                                 <ColumnDefinition Width="52"/>
                                 <ColumnDefinition Width="58"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="#" Foreground="#64748B" FontSize="11" FontWeight="SemiBold"/>
-                            <TextBlock Grid.Column="1" Text="TITEL" Foreground="#64748B" FontSize="11" FontWeight="SemiBold"/>
-                            <TextBlock Grid.Column="2" Text="INTERPRET" Foreground="#64748B" FontSize="11" FontWeight="SemiBold"/>
-                            <TextBlock Grid.Column="3" Text="START/CUE" Foreground="#64748B" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-                            <TextBlock Grid.Column="4" Text="FORMAT" Foreground="#64748B" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-                            <TextBlock Grid.Column="5" Text="DAUER" Foreground="#64748B" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right"/>
+                            <TextBlock Grid.Column="0" Text="⇅" Foreground="#64748B" FontSize="11" HorizontalAlignment="Center"
+                                       ToolTip="Am Griff ziehen, um Tracks zu verschieben"/>
+                            <TextBlock Grid.Column="1" Text="#" Foreground="#64748B" FontSize="11" FontWeight="SemiBold"/>
+                            <TextBlock Grid.Column="2" Text="TITEL" Foreground="#64748B" FontSize="11" FontWeight="SemiBold"/>
+                            <TextBlock Grid.Column="3" Text="INTERPRET" Foreground="#64748B" FontSize="11" FontWeight="SemiBold"/>
+                            <TextBlock Grid.Column="4" Text="START/CUE" Foreground="#64748B" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                            <TextBlock Grid.Column="5" Text="FORMAT" Foreground="#64748B" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                            <TextBlock Grid.Column="6" Text="DAUER" Foreground="#64748B" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right"/>
                         </Grid>
                     </Border>
 
@@ -382,24 +389,72 @@
                                   AllowDrop="True"
                                   SelectionMode="Extended"
                                   DragOver="PlaylistView_DragOver"
+                                  DragLeave="PlaylistView_DragLeave"
                                   Drop="PlaylistView_Drop"
                                   PreviewMouseLeftButtonDown="PlaylistView_PreviewMouseLeftButtonDown"
+                                  PreviewMouseLeftButtonUp="PlaylistView_PreviewMouseLeftButtonUp"
                                   PreviewMouseMove="PlaylistView_PreviewMouseMove"
                                   MouseDoubleClick="PlaylistView_MouseDoubleClick"
                                   ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                            <ListView.ItemContainerStyle>
+                                <Style TargetType="ListViewItem">
+                                    <Setter Property="Foreground" Value="#E2E8F0"/>
+                                    <Setter Property="Background" Value="Transparent"/>
+                                    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                    <Setter Property="Padding" Value="6,4"/>
+                                    <Setter Property="BorderThickness" Value="0"/>
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ListViewItem">
+                                                <Border x:Name="Bd"
+                                                        Background="{TemplateBinding Background}"
+                                                        BorderBrush="{TemplateBinding BorderBrush}"
+                                                        BorderThickness="{TemplateBinding BorderThickness}"
+                                                        Padding="{TemplateBinding Padding}"
+                                                        CornerRadius="4"
+                                                        Margin="2,1">
+                                                    <ContentPresenter/>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ThemeBgHeader}"/>
+                                                    </Trigger>
+                                                    <Trigger Property="IsSelected" Value="True">
+                                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ThemeAccentSoft}"/>
+                                                        <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource ThemeAccent}"/>
+                                                        <Setter TargetName="Bd" Property="BorderThickness" Value="1"/>
+                                                    </Trigger>
+                                                    <DataTrigger Binding="{Binding IsDragging}" Value="True">
+                                                        <Setter Property="Opacity" Value="0.42"/>
+                                                        <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource ThemeAccent}"/>
+                                                        <Setter TargetName="Bd" Property="BorderThickness" Value="1"/>
+                                                    </DataTrigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ListView.ItemContainerStyle>
                             <ListView.ContextMenu>
                                 <ContextMenu>
                                     <MenuItem Header="▶ Jetzt abspielen" Click="PlaylistContextPlay_Click"/>
                                     <MenuItem Header="↦ Mit Crossfade abspielen" Click="PlaylistContextCrossfade_Click"/>
+                                    <MenuItem Header="⏭ Als Nächstes einreihen" Click="PlaylistContextQueueNext_Click"/>
+                                    <Separator/>
+                                    <MenuItem Header="↑ Nach oben" InputGestureText="Alt+↑" Click="MoveSelectedTracksUp_Click"/>
+                                    <MenuItem Header="↓ Nach unten" InputGestureText="Alt+↓" Click="MoveSelectedTracksDown_Click"/>
+                                    <MenuItem Header="⤒ An den Anfang" InputGestureText="Alt+Pos1" Click="MoveSelectedTracksTop_Click"/>
+                                    <MenuItem Header="⤓ Ans Ende" InputGestureText="Alt+Ende" Click="MoveSelectedTracksBottom_Click"/>
                                     <Separator/>
                                     <MenuItem Header="✕ Start-/Cue-Punkt zurücksetzen" Click="PlaylistContextResetCue_Click"/>
-                                    <MenuItem Header="🗑 Aus Playlist entfernen (Entf)" Click="RemoveSelectedTracks_Click"/>
+                                    <MenuItem Header="🗑 Aus Playlist entfernen" InputGestureText="Entf" Click="RemoveSelectedTracks_Click"/>
                                 </ContextMenu>
                             </ListView.ContextMenu>
                             <ListView.ItemTemplate>
                                 <DataTemplate>
                                     <Grid Margin="2,1">
                                         <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="30"/>
                                             <ColumnDefinition Width="34"/>
                                             <ColumnDefinition Width="2*"/>
                                             <ColumnDefinition Width="1.3*"/>
@@ -408,7 +463,55 @@
                                             <ColumnDefinition Width="58"/>
                                         </Grid.ColumnDefinitions>
 
-                                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <!-- Clearly visible 6-dot Drag Handle -->
+                                        <Border x:Name="DragHandle"
+                                                Tag="DragHandle"
+                                                Grid.Column="0"
+                                                Width="24"
+                                                Height="24"
+                                                CornerRadius="4"
+                                                Cursor="SizeAll"
+                                                HorizontalAlignment="Left"
+                                                VerticalAlignment="Center"
+                                                BorderThickness="1"
+                                                ToolTip="Ziehen, um Track(s) zu verschieben">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="{DynamicResource ThemeControlBg}"/>
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource ThemeControlBorder}"/>
+                                                    <Style.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter Property="Background" Value="{DynamicResource ThemeAccentSoft}"/>
+                                                            <Setter Property="BorderBrush" Value="{DynamicResource ThemeAccent}"/>
+                                                        </Trigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <UniformGrid Columns="2" Rows="3" Width="10" Height="14" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
+                                                <UniformGrid.Resources>
+                                                    <Style TargetType="Ellipse">
+                                                        <Setter Property="Width" Value="3.2"/>
+                                                        <Setter Property="Height" Value="3.2"/>
+                                                        <Setter Property="HorizontalAlignment" Value="Center"/>
+                                                        <Setter Property="VerticalAlignment" Value="Center"/>
+                                                        <Setter Property="Fill" Value="#94A3B8"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsMouseOver, ElementName=DragHandle}" Value="True">
+                                                                <Setter Property="Fill" Value="{DynamicResource ThemeAccent}"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </UniformGrid.Resources>
+                                                <Ellipse/>
+                                                <Ellipse/>
+                                                <Ellipse/>
+                                                <Ellipse/>
+                                                <Ellipse/>
+                                                <Ellipse/>
+                                            </UniformGrid>
+                                        </Border>
+
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                                             <TextBlock Text="▶ " Foreground="{DynamicResource ThemeAccent}" FontWeight="Bold" FontSize="11">
                                                 <TextBlock.Style>
                                                     <Style TargetType="TextBlock">
@@ -424,7 +527,7 @@
                                             <TextBlock Text="{Binding TrackNumber}" Foreground="#64748B" FontFamily="Consolas" FontSize="11.5"/>
                                         </StackPanel>
 
-                                        <TextBlock Grid.Column="1" Text="{Binding Title}" TextTrimming="CharacterEllipsis"
+                                        <TextBlock Grid.Column="2" Text="{Binding Title}" TextTrimming="CharacterEllipsis"
                                                    VerticalAlignment="Center" FontSize="12.5" Margin="0,0,8,0">
                                             <TextBlock.Style>
                                                 <Style TargetType="TextBlock">
@@ -440,10 +543,10 @@
                                             </TextBlock.Style>
                                         </TextBlock>
 
-                                        <TextBlock Grid.Column="2" Text="{Binding Artist}" Foreground="#94A3B8"
+                                        <TextBlock Grid.Column="3" Text="{Binding Artist}" Foreground="#94A3B8"
                                                    TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="12" Margin="0,0,8,0"/>
 
-                                        <Border Grid.Column="3" CornerRadius="3" Padding="5,1" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <Border Grid.Column="4" CornerRadius="3" Padding="5,1" HorizontalAlignment="Center" VerticalAlignment="Center">
                                             <Border.Style>
                                                 <Style TargetType="Border">
                                                     <Setter Property="Background" Value="Transparent"/>
@@ -471,16 +574,71 @@
                                             </TextBlock>
                                         </Border>
 
-                                        <Border Grid.Column="4" Background="{DynamicResource ThemeControlBg}" CornerRadius="3" Padding="4,1" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <Border Grid.Column="5" Background="{DynamicResource ThemeControlBg}" CornerRadius="3" Padding="4,1" HorizontalAlignment="Center" VerticalAlignment="Center">
                                             <TextBlock Text="{Binding Format}" Foreground="#CBD5E1" FontSize="10" FontWeight="SemiBold"/>
                                         </Border>
 
-                                        <TextBlock Grid.Column="5" Text="{Binding DurationDisplay}" Foreground="#CBD5E1"
+                                        <TextBlock Grid.Column="6" Text="{Binding DurationDisplay}" Foreground="#CBD5E1"
                                                    FontFamily="Consolas" FontSize="11.5" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                                     </Grid>
                                 </DataTemplate>
                             </ListView.ItemTemplate>
                         </ListView>
+
+                        <!-- High-Visibility Drop Position Marker Overlay -->
+                        <Canvas x:Name="PlaylistDropOverlay" IsHitTestVisible="False" ClipToBounds="True" Panel.ZIndex="10">
+                            <Grid x:Name="DropInsertionIndicator" Visibility="Collapsed" Height="22">
+                                <Border Height="10"
+                                        VerticalAlignment="Center"
+                                        Background="{DynamicResource ThemeAccent}"
+                                        Opacity="0.24"
+                                        CornerRadius="5"
+                                        Margin="6,0,6,0"/>
+                                <Border Height="3.5"
+                                        VerticalAlignment="Center"
+                                        Background="{DynamicResource ThemeAccent}"
+                                        CornerRadius="2"
+                                        Margin="14,0,8,0"
+                                        Effect="{DynamicResource ThemeSubtleGlowEffect}"/>
+                                <Border Height="1"
+                                        VerticalAlignment="Center"
+                                        Background="#F8FAFC"
+                                        Opacity="0.78"
+                                        Margin="16,0,10,0"/>
+                                <Border Width="14"
+                                        Height="14"
+                                        HorizontalAlignment="Left"
+                                        VerticalAlignment="Center"
+                                        Margin="3,0,0,0"
+                                        Background="{DynamicResource ThemeAccent}"
+                                        BorderBrush="#F8FAFC"
+                                        BorderThickness="1.5"
+                                        CornerRadius="7">
+                                    <TextBlock Text="▸"
+                                               FontSize="9"
+                                               FontWeight="Bold"
+                                               Foreground="#0B1120"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center"
+                                               Margin="1,-1,0,0"/>
+                                </Border>
+                                <Border x:Name="DropPositionBadge"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Center"
+                                        Margin="0,0,12,0"
+                                        Background="{DynamicResource ThemeBgPanel}"
+                                        BorderBrush="{DynamicResource ThemeAccent}"
+                                        BorderThickness="1.5"
+                                        CornerRadius="10"
+                                        Padding="8,2">
+                                    <TextBlock x:Name="DropPositionBadgeText"
+                                               Text="→ Pos. 1"
+                                               FontSize="10.5"
+                                               FontWeight="Bold"
+                                               Foreground="{DynamicResource ThemeAccent}"/>
+                                </Border>
+                            </Grid>
+                        </Canvas>
 
                         <!-- Empty Drop Hint Overlay -->
                         <StackPanel x:Name="EmptyPlaylistHint" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">

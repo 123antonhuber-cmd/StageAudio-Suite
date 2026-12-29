@@ -18,7 +18,7 @@ public partial class MainWindow : Window
 {
     private enum RepeatMode { Off, Single, All }
 
-    private const string InternalPlaylistDragFormat = "WaveDeck.PlaylistTrackItem";
+    private const string InternalPlaylistDragFormat = "WaveDeck.PlaylistTrackItems";
 
     private readonly AudioEngine _audio = new();
     private readonly WaveformService _waveformService = new();
@@ -50,6 +50,10 @@ public partial class MainWindow : Window
 
     private Point _playlistDragStart;
     private TrackItem? _playlistDragItem;
+    private bool _playlistDragFromHandle;
+    private TrackItem? _deferredSingleSelectItem;
+    private long _lastDragAutoScrollTick;
+    private int _currentDropInsertIndex = -1;
     private GridLength _savedBrowserHeight = new(1, GridUnitType.Star);
     private GridLength _savedMixerWidth = new(320);
     private GridLength _savedPlaylistBrowserWidth = new(0.95, GridUnitType.Star);
@@ -1828,6 +1832,9 @@ public partial class MainWindow : Window
 
     private void PlaylistView_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
+        if (IsInsideDragHandle(e.OriginalSource as DependencyObject))
+            return;
+
         if (PlaylistView.SelectedItem is TrackItem track)
             LoadAndPlayTrack(track, autoPlay: true);
     }
@@ -1844,6 +1851,77 @@ public partial class MainWindow : Window
             LoadAndPlayTrack(track, autoPlay: true, useCrossfade: true);
     }
 
+    private void PlaylistContextQueueNext_Click(object sender, RoutedEventArgs e)
+    {
+        var selected = GetSelectedTracksInOrder();
+        if (selected.Count == 0) return;
+
+        var res = PlaylistReorderHelper.MoveItemsAfterReference(_playlist, selected, _currentTrack);
+        if (!res.Changed) return;
+
+        RenumberPlaylist();
+        RestorePlaylistSelection(selected, scrollIntoView: true);
+        StatusBarText.Text = _currentTrack != null
+            ? (res.MovedCount == 1
+                ? $"„{selected[0].Title}“ als Nächstes nach dem aktuellen Titel eingereiht (Pos. #{res.NewStartIndex + 1})."
+                : $"{res.MovedCount} Tracks als Nächstes eingereiht (ab Pos. #{res.NewStartIndex + 1}).")
+            : (res.MovedCount == 1
+                ? $"„{selected[0].Title}“ an Pos. #1 gesetzt."
+                : $"{res.MovedCount} Tracks an den Anfang gesetzt.");
+    }
+
+    private void MoveSelectedTracksUp_Click(object sender, RoutedEventArgs e)
+        => MoveSelectedTracksByOffset(-1);
+
+    private void MoveSelectedTracksDown_Click(object sender, RoutedEventArgs e)
+        => MoveSelectedTracksByOffset(+1);
+
+    private void MoveSelectedTracksByOffset(int delta)
+    {
+        var selected = GetSelectedTracksInOrder();
+        if (selected.Count == 0) return;
+
+        var res = PlaylistReorderHelper.MoveItemsByOffset(_playlist, selected, delta);
+        if (!res.Changed) return;
+
+        RenumberPlaylist();
+        RestorePlaylistSelection(selected, scrollIntoView: true);
+        string dir = delta < 0 ? "nach oben" : "nach unten";
+        StatusBarText.Text = res.MovedCount == 1
+            ? $"„{selected[0].Title}“ {dir} verschoben (Pos. #{res.NewStartIndex + 1})."
+            : $"{res.MovedCount} Tracks {dir} verschoben.";
+    }
+
+    private void MoveSelectedTracksTop_Click(object sender, RoutedEventArgs e)
+    {
+        var selected = GetSelectedTracksInOrder();
+        if (selected.Count == 0) return;
+
+        var res = PlaylistReorderHelper.MoveItemsToTop(_playlist, selected);
+        if (!res.Changed) return;
+
+        RenumberPlaylist();
+        RestorePlaylistSelection(selected, scrollIntoView: true);
+        StatusBarText.Text = res.MovedCount == 1
+            ? $"„{selected[0].Title}“ an den Anfang der Playlist verschoben."
+            : $"{res.MovedCount} Tracks an den Anfang der Playlist verschoben.";
+    }
+
+    private void MoveSelectedTracksBottom_Click(object sender, RoutedEventArgs e)
+    {
+        var selected = GetSelectedTracksInOrder();
+        if (selected.Count == 0) return;
+
+        var res = PlaylistReorderHelper.MoveItemsToBottom(_playlist, selected);
+        if (!res.Changed) return;
+
+        RenumberPlaylist();
+        RestorePlaylistSelection(selected, scrollIntoView: true);
+        StatusBarText.Text = res.MovedCount == 1
+            ? $"„{selected[0].Title}“ ans Ende der Playlist verschoben."
+            : $"{res.MovedCount} Tracks ans Ende der Playlist verschoben.";
+    }
+
     private void PlaylistContextResetCue_Click(object sender, RoutedEventArgs e)
     {
         foreach (var t in PlaylistView.SelectedItems.OfType<TrackItem>())
@@ -1854,11 +1932,105 @@ public partial class MainWindow : Window
         }
     }
 
+    private List<TrackItem> GetSelectedTracksInOrder()
+    {
+        if (PlaylistView.SelectedItems.Count == 0)
+            return [];
+
+        var selectedSet = new HashSet<TrackItem>(PlaylistView.SelectedItems.OfType<TrackItem>(), ReferenceEqualityComparer.Instance);
+        var ordered = new List<TrackItem>(selectedSet.Count);
+        foreach (var item in _playlist)
+        {
+            if (selectedSet.Contains(item))
+                ordered.Add(item);
+        }
+        return ordered;
+    }
+
+    private void RestorePlaylistSelection(IReadOnlyList<TrackItem> tracks, bool scrollIntoView = true)
+    {
+        PlaylistView.SelectedItems.Clear();
+        foreach (var track in tracks)
+        {
+            if (_playlist.Contains(track))
+                PlaylistView.SelectedItems.Add(track);
+        }
+
+        if (scrollIntoView && tracks.Count > 0 && _playlist.Contains(tracks[0]))
+            PlaylistView.ScrollIntoView(tracks[0]);
+    }
+
+    private static bool IsInsideDragHandle(DependencyObject? source)
+    {
+        DependencyObject? current = source;
+        while (current != null)
+        {
+            if (current is FrameworkElement { Tag: "DragHandle" })
+                return true;
+            current = VisualTreeHelper.GetParent(current);
+        }
+        return false;
+    }
+
     private void PlaylistView_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
+        _playlistDragItem = null;
+        _playlistDragFromHandle = false;
+        _deferredSingleSelectItem = null;
+
+        var src = e.OriginalSource as DependencyObject;
+        if (FindAncestor<ScrollBar>(src) != null)
+            return;
+
+        var container = FindAncestor<ListViewItem>(src);
+        if (container?.DataContext is not TrackItem track)
+            return;
+
         _playlistDragStart = e.GetPosition(null);
-        var container = FindAncestor<ListViewItem>((DependencyObject)e.OriginalSource);
-        _playlistDragItem = container?.DataContext as TrackItem;
+        _playlistDragItem = track;
+        _playlistDragFromHandle = IsInsideDragHandle(src);
+
+        bool modifiersHeld = (Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Shift)) != ModifierKeys.None;
+        if (!modifiersHeld)
+        {
+            if (_playlistDragFromHandle)
+            {
+                if (!PlaylistView.SelectedItems.Contains(track))
+                {
+                    PlaylistView.SelectedItems.Clear();
+                    PlaylistView.SelectedItems.Add(track);
+                    PlaylistView.Focus();
+                    e.Handled = true;
+                }
+                else if (PlaylistView.SelectedItems.Count > 1)
+                {
+                    _deferredSingleSelectItem = track;
+                    PlaylistView.Focus();
+                    e.Handled = true;
+                }
+            }
+            else if (PlaylistView.SelectedItems.Contains(track) && PlaylistView.SelectedItems.Count > 1)
+            {
+                _deferredSingleSelectItem = track;
+                PlaylistView.Focus();
+                e.Handled = true;
+            }
+        }
+    }
+
+    private void PlaylistView_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_deferredSingleSelectItem != null)
+        {
+            var single = _deferredSingleSelectItem;
+            PlaylistView.SelectedItems.Clear();
+            if (_playlist.Contains(single))
+                PlaylistView.SelectedItems.Add(single);
+        }
+
+        _playlistDragItem = null;
+        _playlistDragFromHandle = false;
+        _deferredSingleSelectItem = null;
     }
 
     private void PlaylistView_PreviewMouseMove(object sender, MouseEventArgs e)
@@ -1867,54 +2039,93 @@ public partial class MainWindow : Window
             return;
 
         var pos = e.GetPosition(null);
-        if (Math.Abs(pos.X - _playlistDragStart.X) < SystemParameters.MinimumHorizontalDragDistance &&
-            Math.Abs(pos.Y - _playlistDragStart.Y) < SystemParameters.MinimumVerticalDragDistance)
+        double minX = _playlistDragFromHandle ? 2.0 : SystemParameters.MinimumHorizontalDragDistance;
+        double minY = _playlistDragFromHandle ? 2.0 : SystemParameters.MinimumVerticalDragDistance;
+        if (Math.Abs(pos.X - _playlistDragStart.X) < minX &&
+            Math.Abs(pos.Y - _playlistDragStart.Y) < minY)
         {
             return;
         }
 
-        var item = _playlistDragItem;
+        var anchorItem = _playlistDragItem;
+        List<TrackItem> dragItems = PlaylistView.SelectedItems.Contains(anchorItem)
+            ? GetSelectedTracksInOrder()
+            : [anchorItem];
+
+        if (dragItems.Count == 0)
+            dragItems = [anchorItem];
+
         _playlistDragItem = null;
-        var data = new DataObject(InternalPlaylistDragFormat, item);
-        DragDrop.DoDragDrop(PlaylistView, data, DragDropEffects.Move);
+        _playlistDragFromHandle = false;
+        _deferredSingleSelectItem = null;
+
+        foreach (var t in dragItems)
+            t.IsDragging = true;
+
+        try
+        {
+            var data = new DataObject(InternalPlaylistDragFormat, dragItems);
+            DragDrop.DoDragDrop(PlaylistView, data, DragDropEffects.Move);
+        }
+        finally
+        {
+            foreach (var t in dragItems)
+                t.IsDragging = false;
+            HidePlaylistDropIndicator();
+        }
     }
 
     private void PlaylistView_DragOver(object sender, DragEventArgs e)
     {
-        if (e.Data.GetDataPresent(InternalPlaylistDragFormat))
+        if (e.Data.GetDataPresent(InternalPlaylistDragFormat) &&
+            e.Data.GetData(InternalPlaylistDragFormat) is List<TrackItem> draggedItems)
         {
             e.Effects = DragDropEffects.Move;
+            TryAutoScrollPlaylistDuringDrag(e);
+            UpdatePlaylistDropIndicator(e, isInternal: true, draggedItems.Count, draggedItems);
             e.Handled = true;
         }
         else if (e.Data.GetDataPresent(DataFormats.FileDrop))
         {
             e.Effects = DragDropEffects.Copy;
+            TryAutoScrollPlaylistDuringDrag(e);
+            UpdatePlaylistDropIndicator(e, isInternal: false, 0, null);
             e.Handled = true;
         }
         else
         {
             e.Effects = DragDropEffects.None;
+            HidePlaylistDropIndicator();
             e.Handled = true;
         }
     }
 
+    private void PlaylistView_DragLeave(object sender, DragEventArgs e)
+    {
+        var p = e.GetPosition(PlaylistView);
+        if (p.X <= 1 || p.Y <= 1 || p.X >= PlaylistView.ActualWidth - 1 || p.Y >= PlaylistView.ActualHeight - 1)
+            HidePlaylistDropIndicator();
+    }
+
     private void PlaylistView_Drop(object sender, DragEventArgs e)
     {
-        int targetIndex = GetPlaylistDropIndex(e.OriginalSource as DependencyObject);
+        int insertIndex = _currentDropInsertIndex >= 0
+            ? _currentDropInsertIndex
+            : ComputePlaylistDropTarget(e).InsertIndex;
+
+        HidePlaylistDropIndicator();
 
         if (e.Data.GetDataPresent(InternalPlaylistDragFormat) &&
-            e.Data.GetData(InternalPlaylistDragFormat) is TrackItem draggedItem)
+            e.Data.GetData(InternalPlaylistDragFormat) is List<TrackItem> draggedItems)
         {
-            int oldIdx = _playlist.IndexOf(draggedItem);
-            if (oldIdx >= 0)
+            var res = PlaylistReorderHelper.MoveItemsToIndex(_playlist, draggedItems, insertIndex);
+            if (res.Changed)
             {
-                int newIdx = targetIndex < 0 ? _playlist.Count - 1 : targetIndex;
-                if (newIdx >= _playlist.Count) newIdx = _playlist.Count - 1;
-                if (oldIdx != newIdx)
-                {
-                    _playlist.Move(oldIdx, newIdx);
-                    RenumberPlaylist();
-                }
+                RenumberPlaylist();
+                RestorePlaylistSelection(draggedItems, scrollIntoView: true);
+                StatusBarText.Text = res.MovedCount == 1
+                    ? $"„{draggedItems[0].Title}“ an Pos. #{res.NewStartIndex + 1} verschoben."
+                    : $"{res.MovedCount} Tracks ab Pos. #{res.NewStartIndex + 1} verschoben.";
             }
             e.Handled = true;
             return;
@@ -1924,15 +2135,160 @@ public partial class MainWindow : Window
             e.Data.GetData(DataFormats.FileDrop) is string[] files &&
             files.Length > 0)
         {
-            _ = AddPathsToPlaylistAsync(files, targetIndex);
+            _ = AddPathsToPlaylistAsync(files, insertIndex);
             e.Handled = true;
         }
     }
 
-    private int GetPlaylistDropIndex(DependencyObject? source)
+    private (int InsertIndex, double IndicatorY) ComputePlaylistDropTarget(DragEventArgs e)
     {
-        var item = FindAncestor<ListViewItem>(source);
-        return item?.DataContext is TrackItem targetTrack ? _playlist.IndexOf(targetTrack) : _playlist.Count;
+        if (_playlist.Count == 0)
+            return (0, 14.0);
+
+        var hitContainer = FindAncestor<ListViewItem>(e.OriginalSource as DependencyObject);
+        if (hitContainer?.DataContext is TrackItem hitTrack)
+        {
+            int idx = _playlist.IndexOf(hitTrack);
+            if (idx >= 0)
+            {
+                bool after = e.GetPosition(hitContainer).Y >= hitContainer.ActualHeight * 0.5;
+                Point topLeft = hitContainer.TranslatePoint(new Point(0, 0), PlaylistDropOverlay);
+                double y = after ? topLeft.Y + hitContainer.ActualHeight : topLeft.Y;
+                return (after ? idx + 1 : idx, y);
+            }
+        }
+
+        // Fallback when hovering over gap between rows or empty area below last item
+        double mouseY = e.GetPosition(PlaylistDropOverlay).Y;
+        int firstIdx = -1;
+        double firstTop = 0;
+        int lastIdx = -1;
+        double lastBottom = 0;
+
+        for (int i = 0; i < _playlist.Count; i++)
+        {
+            if (PlaylistView.ItemContainerGenerator.ContainerFromIndex(i) is not ListViewItem row ||
+                !row.IsVisible || row.ActualHeight <= 0)
+            {
+                continue;
+            }
+
+            Point rowTopLeft = row.TranslatePoint(new Point(0, 0), PlaylistDropOverlay);
+            double top = rowTopLeft.Y;
+            double bottom = top + row.ActualHeight;
+            double mid = top + row.ActualHeight * 0.5;
+
+            if (firstIdx < 0)
+            {
+                firstIdx = i;
+                firstTop = top;
+            }
+            lastIdx = i;
+            lastBottom = bottom;
+
+            if (mouseY < mid)
+                return (i, top);
+        }
+
+        if (firstIdx < 0)
+            return (_playlist.Count, 14.0);
+
+        if (mouseY <= firstTop)
+            return (firstIdx, firstTop);
+
+        return (lastIdx + 1, lastBottom);
+    }
+
+    private void UpdatePlaylistDropIndicator(DragEventArgs e, bool isInternal, int draggedCount, List<TrackItem>? draggedItems)
+    {
+        var (insertIndex, indicatorY) = ComputePlaylistDropTarget(e);
+        _currentDropInsertIndex = insertIndex;
+
+        var sv = FindDescendant<ScrollViewer>(PlaylistView);
+        double width = sv != null && sv.ViewportWidth > 40 ? sv.ViewportWidth : PlaylistView.ActualWidth;
+        DropInsertionIndicator.Width = Math.Max(60, width);
+
+        double maxTop = Math.Max(0, PlaylistDropOverlay.ActualHeight - DropInsertionIndicator.Height);
+        double top = Math.Clamp(indicatorY - DropInsertionIndicator.Height * 0.5, 0, maxTop);
+        Canvas.SetTop(DropInsertionIndicator, top);
+
+        if (isInternal && draggedItems != null && draggedItems.Count > 0)
+        {
+            var orderedIndices = new List<int>(draggedItems.Count);
+            var set = new HashSet<TrackItem>(draggedItems, ReferenceEqualityComparer.Instance);
+            for (int i = 0; i < _playlist.Count; i++)
+            {
+                if (set.Contains(_playlist[i]))
+                    orderedIndices.Add(i);
+            }
+
+            int clampedInsert = Math.Clamp(insertIndex, 0, _playlist.Count);
+            int removedBefore = orderedIndices.Count(idx => idx < clampedInsert);
+            int destIndex = clampedInsert - removedBefore;
+            bool isNoOp = orderedIndices.Count > 0 &&
+                          orderedIndices.Select((val, pos) => val == destIndex + pos).All(ok => ok);
+
+            DropPositionBadgeText.Text = isNoOp
+                ? "Aktuelle Position"
+                : (draggedCount == 1
+                    ? $"→ Pos. #{destIndex + 1}"
+                    : $"{draggedCount} Tracks → Pos. #{destIndex + 1}");
+        }
+        else
+        {
+            DropPositionBadgeText.Text = $"+ Einfügen bei Pos. #{insertIndex + 1}";
+        }
+
+        DropInsertionIndicator.Visibility = Visibility.Visible;
+    }
+
+    private void HidePlaylistDropIndicator()
+    {
+        DropInsertionIndicator.Visibility = Visibility.Collapsed;
+        _currentDropInsertIndex = -1;
+    }
+
+    private void TryAutoScrollPlaylistDuringDrag(DragEventArgs e)
+    {
+        var sv = FindDescendant<ScrollViewer>(PlaylistView);
+        if (sv == null || sv.ScrollableHeight <= 0)
+            return;
+
+        double y = e.GetPosition(PlaylistView).Y;
+        double height = PlaylistView.ActualHeight;
+        const double zone = 38.0;
+
+        int direction = 0;
+        double distFromEdge = zone;
+        if (y >= 0 && y < zone)
+        {
+            direction = -1;
+            distFromEdge = y;
+        }
+        else if (y <= height && y > height - zone)
+        {
+            direction = 1;
+            distFromEdge = height - y;
+        }
+
+        if (direction == 0)
+            return;
+
+        long now = Environment.TickCount64;
+        long intervalMs = distFromEdge < 14.0 ? 55 : 120;
+        if (now - _lastDragAutoScrollTick < intervalMs)
+            return;
+
+        _lastDragAutoScrollTick = now;
+        if (sv.CanContentScroll)
+        {
+            if (direction < 0) sv.LineUp();
+            else sv.LineDown();
+        }
+        else
+        {
+            sv.ScrollToVerticalOffset(Math.Clamp(sv.VerticalOffset + direction * 24.0, 0, sv.ScrollableHeight));
+        }
     }
 
     private static T? FindAncestor<T>(DependencyObject? current) where T : DependencyObject
@@ -1941,6 +2297,20 @@ public partial class MainWindow : Window
         {
             if (current is T match) return match;
             current = VisualTreeHelper.GetParent(current);
+        }
+        return null;
+    }
+
+    private static T? FindDescendant<T>(DependencyObject? root) where T : DependencyObject
+    {
+        if (root == null) return null;
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T match) return match;
+            var nested = FindDescendant<T>(child);
+            if (nested != null) return nested;
         }
         return null;
     }
@@ -2289,9 +2659,43 @@ public partial class MainWindow : Window
 
         bool shift = (Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift;
         bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control;
+        bool alt = (Keyboard.Modifiers & ModifierKeys.Alt) == ModifierKeys.Alt;
+        Key key = e.Key == Key.System ? e.SystemKey : e.Key;
 
-        switch (e.Key)
+        switch (key)
         {
+            case Key.Up when alt:
+                if (PlaylistView.SelectedItems.Count > 0)
+                {
+                    MoveSelectedTracksUp_Click(this, new RoutedEventArgs());
+                    e.Handled = true;
+                }
+                break;
+
+            case Key.Down when alt:
+                if (PlaylistView.SelectedItems.Count > 0)
+                {
+                    MoveSelectedTracksDown_Click(this, new RoutedEventArgs());
+                    e.Handled = true;
+                }
+                break;
+
+            case Key.Home when alt:
+                if (PlaylistView.SelectedItems.Count > 0)
+                {
+                    MoveSelectedTracksTop_Click(this, new RoutedEventArgs());
+                    e.Handled = true;
+                }
+                break;
+
+            case Key.End when alt:
+                if (PlaylistView.SelectedItems.Count > 0)
+                {
+                    MoveSelectedTracksBottom_Click(this, new RoutedEventArgs());
+                    e.Handled = true;
+                }
+                break;
+
             case Key.Space:
                 PlayPause_Click(this, new RoutedEventArgs());
                 e.Handled = true;
@@ -2315,7 +2719,7 @@ public partial class MainWindow : Window
                 break;
 
             case Key.G:
-            case Key.Home:
+            case Key.Home when !alt:
                 JumpToStartCue_Click(this, new RoutedEventArgs());
                 e.Handled = true;
                 break;

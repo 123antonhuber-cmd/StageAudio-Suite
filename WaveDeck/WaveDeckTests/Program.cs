@@ -357,5 +357,120 @@ await RunTest("RemoteWebUi contains collapsible Pause/Set Ende section and Stage
     return Task.CompletedTask;
 });
 
+await RunTest("PlaylistReorderHelper moves single and multiple items accurately", () =>
+{
+    List<string> MakeList() => ["A", "B", "C", "D", "E"];
+
+    // Single item forward (B before E -> index 4 means after D, so final index 3)
+    var l1 = MakeList();
+    var r1 = PlaylistReorderHelper.MoveItemsToIndex(l1, [l1[1]], 4);
+    Assert(r1.Changed && r1.NewStartIndex == 3 && r1.MovedCount == 1, $"Unexpected r1: {r1}");
+    Assert(string.Join(",", l1) == "A,C,D,B,E", $"Unexpected l1: {string.Join(",", l1)}");
+
+    // Single item to very end (insertBeforeIndex == list.Count)
+    var l2 = MakeList();
+    var r2 = PlaylistReorderHelper.MoveItemsToIndex(l2, [l2[0]], l2.Count);
+    Assert(r2.Changed && r2.NewStartIndex == 4 && r2.MovedCount == 1, $"Unexpected r2: {r2}");
+    Assert(string.Join(",", l2) == "B,C,D,E,A", $"Unexpected l2: {string.Join(",", l2)}");
+
+    // Single item backward
+    var l3 = MakeList();
+    var r3 = PlaylistReorderHelper.MoveItemsToIndex(l3, [l3[4]], 1);
+    Assert(r3.Changed && r3.NewStartIndex == 1 && r3.MovedCount == 1, $"Unexpected r3: {r3}");
+    Assert(string.Join(",", l3) == "A,E,B,C,D", $"Unexpected l3: {string.Join(",", l3)}");
+
+    // No-op when dropped before itself or immediately after itself
+    var l4 = MakeList();
+    var r4a = PlaylistReorderHelper.MoveItemsToIndex(l4, [l4[2]], 2);
+    var r4b = PlaylistReorderHelper.MoveItemsToIndex(l4, [l4[2]], 3);
+    Assert(!r4a.Changed && !r4b.Changed, "Dropping item at its own position should be a no-op");
+    Assert(string.Join(",", l4) == "A,B,C,D,E", "List changed on no-op");
+
+    // Multi-item non-contiguous drag preserving relative order
+    var l5 = MakeList();
+    var r5 = PlaylistReorderHelper.MoveItemsToIndex(l5, [l5[4], l5[1]], 3);
+    Assert(r5.Changed && r5.NewStartIndex == 2 && r5.MovedCount == 2, $"Unexpected r5: {r5}");
+    Assert(string.Join(",", l5) == "A,C,B,E,D", $"Unexpected l5: {string.Join(",", l5)}");
+
+    // MoveItemsByOffset up & down with boundary clamping & non-contiguous selection
+    var l6 = MakeList();
+    var r6up = PlaylistReorderHelper.MoveItemsByOffset(l6, [l6[0], l6[2]], -1);
+    Assert(r6up.Changed, "Expected non-contiguous move up to change list");
+    Assert(string.Join(",", l6) == "A,C,B,D,E", $"Unexpected l6 up: {string.Join(",", l6)}");
+
+    var r6down = PlaylistReorderHelper.MoveItemsByOffset(l6, [l6[1], l6[4]], +1);
+    Assert(r6down.Changed, "Expected non-contiguous move down to change list");
+    Assert(string.Join(",", l6) == "A,B,C,D,E", $"Unexpected l6 down: {string.Join(",", l6)}");
+
+    // MoveItemsToTop / MoveItemsToBottom
+    var l7 = MakeList();
+    var rTop = PlaylistReorderHelper.MoveItemsToTop(l7, [l7[2], l7[4]]);
+    Assert(rTop.Changed && rTop.NewStartIndex == 0 && string.Join(",", l7) == "C,E,A,B,D", $"Unexpected l7 top: {string.Join(",", l7)}");
+    var rBot = PlaylistReorderHelper.MoveItemsToBottom(l7, [l7[0], l7[1]]);
+    Assert(rBot.Changed && rBot.NewStartIndex == 3 && string.Join(",", l7) == "A,B,D,C,E", $"Unexpected l7 bottom: {string.Join(",", l7)}");
+
+    // MoveItemsAfterReference (including reference inside selection and null reference)
+    var l8 = MakeList();
+    var rAfter = PlaylistReorderHelper.MoveItemsAfterReference(l8, [l8[1], l8[4]], l8[1]);
+    Assert(rAfter.Changed && string.Join(",", l8) == "A,B,E,C,D", $"Unexpected l8 after ref: {string.Join(",", l8)}");
+    var rAfterNull = PlaylistReorderHelper.MoveItemsAfterReference(l8, [l8[3]], null);
+    Assert(rAfterNull.Changed && string.Join(",", l8) == "C,A,B,E,D", $"Unexpected l8 after null: {string.Join(",", l8)}");
+
+    return Task.CompletedTask;
+});
+
+await RunTest("App.xaml ContextMenu, MenuItem and Separator styles override Aero2 defaults", () =>
+{
+    Exception? staError = null;
+    var thread = new Thread(() =>
+    {
+        try
+        {
+            var app = System.Windows.Application.Current as WaveDeck.App;
+            if (app == null)
+            {
+                app = new WaveDeck.App();
+                app.InitializeComponent();
+            }
+
+            var cmStyle = app.Resources[typeof(System.Windows.Controls.ContextMenu)] as System.Windows.Style;
+            Assert(cmStyle != null, "ContextMenu style missing from App.Resources");
+            var cmOverride = cmStyle!.Setters.OfType<System.Windows.Setter>()
+                .FirstOrDefault(s => s.Property == System.Windows.FrameworkElement.OverridesDefaultStyleProperty);
+            Assert(cmOverride?.Value is true, "ContextMenu style must set OverridesDefaultStyle = True");
+            var cmTemplate = cmStyle.Setters.OfType<System.Windows.Setter>()
+                .FirstOrDefault(s => s.Property == System.Windows.Controls.Control.TemplateProperty);
+            Assert(cmTemplate?.Value is System.Windows.Controls.ControlTemplate, "ContextMenu style must define a custom ControlTemplate");
+
+            var sepStyle = app.Resources[System.Windows.Controls.MenuItem.SeparatorStyleKey] as System.Windows.Style;
+            Assert(sepStyle != null, "MenuItem.SeparatorStyleKey style missing from App.Resources");
+            var sepOverride = sepStyle!.Setters.OfType<System.Windows.Setter>()
+                .FirstOrDefault(s => s.Property == System.Windows.FrameworkElement.OverridesDefaultStyleProperty);
+            Assert(sepOverride?.Value is true, "Separator style must set OverridesDefaultStyle = True");
+            var sepTemplate = sepStyle.Setters.OfType<System.Windows.Setter>()
+                .FirstOrDefault(s => s.Property == System.Windows.Controls.Control.TemplateProperty);
+            Assert(sepTemplate?.Value is System.Windows.Controls.ControlTemplate, "Separator style must define a custom ControlTemplate");
+
+            var miStyle = app.Resources[typeof(System.Windows.Controls.MenuItem)] as System.Windows.Style;
+            Assert(miStyle != null, "MenuItem style missing from App.Resources");
+            var miOverride = miStyle!.Setters.OfType<System.Windows.Setter>()
+                .FirstOrDefault(s => s.Property == System.Windows.FrameworkElement.OverridesDefaultStyleProperty);
+            Assert(miOverride?.Value is true, "MenuItem style must set OverridesDefaultStyle = True");
+        }
+        catch (Exception ex)
+        {
+            staError = ex;
+        }
+    });
+    thread.SetApartmentState(ApartmentState.STA);
+    thread.Start();
+    thread.Join();
+
+    if (staError != null)
+        throw staError;
+
+    return Task.CompletedTask;
+});
+
 Console.WriteLine($"WaveDeckTests finished: {passed} passed, {failed} failed.");
 return failed == 0 ? 0 : 1;

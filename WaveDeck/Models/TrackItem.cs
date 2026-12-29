@@ -67,6 +67,7 @@ public sealed class TrackItem : INotifyPropertyChanged
     private string _album = string.Empty;
     private TimeSpan _duration;
     private bool _isPlaying;
+    private bool _isDragging;
     private string _format = string.Empty;
     private int _bitrateKbps;
     private BitmapImage? _albumArt;
@@ -194,6 +195,12 @@ public sealed class TrackItem : INotifyPropertyChanged
     {
         get => _isPlaying;
         set { if (_isPlaying != value) { _isPlaying = value; OnPropertyChanged(); } }
+    }
+
+    public bool IsDragging
+    {
+        get => _isDragging;
+        set { if (_isDragging != value) { _isDragging = value; OnPropertyChanged(); } }
     }
 
     public string Format
