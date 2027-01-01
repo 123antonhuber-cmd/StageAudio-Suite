@@ -136,6 +136,11 @@ inline const char* getStageWebAppHtml()
     background: #16a34a; border: 3.5px solid #bbf7d0 !important; color: #041d12;
     box-shadow: 0 0 24px rgba(34,197,94,0.78);
   }
+  .btn-start.armed {
+    background: #16a34a; border: 3.5px solid #fef08a !important; color: #041d12;
+    box-shadow: 0 0 24px rgba(34,197,94,0.85);
+    animation: pulseStop 0.6s infinite alternate;
+  }
   .btn-stop {
     background: #3f1218; border: 3.5px solid #ff3b3b !important; color: #fef2f2;
     font-size: 1.28rem; min-height: 64px;
@@ -649,8 +654,11 @@ inline const char* getStageWebAppHtml()
   let ws = null;
   let state = null;
   let viewTab = 'playlist';
+  let startArmedUntil = 0;
+  let startArmTimer = null;
   let stopArmedUntil = 0;
   let stopArmTimer = null;
+  let lastWebSongTitle = '';
   let draggingTrimTrackId = null;
   let mixerOpen = false;
   let songMixOpen = false;
@@ -1205,8 +1213,27 @@ inline const char* getStageWebAppHtml()
     updateScrollTopButton();
   }
 
+  function disarmWebStart() {
+    startArmedUntil = 0;
+    if (startArmTimer) {
+      clearTimeout(startArmTimer);
+      startArmTimer = null;
+    }
+    const b = $('btnStart');
+    if (b) {
+      b.className = 'btn btn-start' + (state && state.playing ? ' active' : '');
+      b.textContent = 'START';
+    }
+  }
+
   function applyFullState(newState) {
+    const nextTitle = newState.songTitle || '';
+    const songChanged = (lastWebSongTitle !== '' && lastWebSongTitle !== nextTitle);
+    lastWebSongTitle = nextTitle;
     state = newState;
+    if (state.playing || !state.liveLock || songChanged) {
+      disarmWebStart();
+    }
     $('ledAudio').className = 'led ' + (state.audioActive ? 'on-green' : 'on-red');
     $('lblAudio').textContent = state.audioSummary || 'Audio';
     const lockPill = $('pillLiveLock');
@@ -1252,7 +1279,10 @@ inline const char* getStageWebAppHtml()
     if (state.hasStartCue) badges.innerHTML += `<span class="mini-badge">IN ${state.startCue.toFixed(2)}s</span>`;
     if (state.hasEndCue)   badges.innerHTML += `<span class="mini-badge">OUT ${state.endCue.toFixed(2)}s</span>`;
 
-    $('btnStart').className = 'btn btn-start' + (state.playing ? ' active' : '');
+    if (Date.now() > startArmedUntil) {
+      $('btnStart').className = 'btn btn-start' + (state.playing ? ' active' : '');
+      $('btnStart').textContent = 'START';
+    }
     if (Date.now() > stopArmedUntil) {
       $('btnStop').className = 'btn btn-stop';
       $('btnStop').textContent = state.hasStartCue ? 'STOPP (IN)' : 'STOPP (00:00)';
@@ -1296,7 +1326,12 @@ inline const char* getStageWebAppHtml()
     $('timeElapsed').textContent = fmtTime(t.pos, false);
     $('timeRem').textContent = fmtTime(t.rem, true);
     $('heroCard').classList.toggle('playing', !!t.playing);
-    $('btnStart').className = 'btn btn-start' + (t.playing ? ' active' : '');
+    if (t.playing && startArmedUntil > 0) {
+      disarmWebStart();
+    }
+    if (Date.now() > startArmedUntil) {
+      $('btnStart').className = 'btn btn-start' + (t.playing ? ' active' : '');
+    }
 
     $('ledMidiIn').className  = 'led ' + (t.midiIn  > 0.15 ? 'on-cyan'  : '');
     $('ledMidiOut').className = 'led ' + (t.midiOut > 0.15 ? 'on-green' : '');
@@ -1349,8 +1384,25 @@ inline const char* getStageWebAppHtml()
     drawWaveform(t.pos);
   }
 
-  $('btnStart').onclick = () => sendCmd({ cmd: 'start' });
+  $('btnStart').onclick = () => {
+    if (state && state.liveLock && !state.playing) {
+      const now = Date.now();
+      if (now > startArmedUntil) {
+        startArmedUntil = now + 2600;
+        $('btnStart').className = 'btn btn-start armed';
+        $('btnStart').textContent = 'TIPPE ZUM STARTEN!';
+        clearTimeout(startArmTimer);
+        startArmTimer = setTimeout(() => {
+          disarmWebStart();
+        }, 2650);
+        return;
+      }
+    }
+    disarmWebStart();
+    sendCmd({ cmd: 'start' });
+  };
   $('btnStop').onclick = () => {
+    disarmWebStart();
     if (state && state.playing) {
       const now = Date.now();
       if (now > stopArmedUntil) {

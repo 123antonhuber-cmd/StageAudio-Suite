@@ -29,7 +29,7 @@ MainComponent::MainComponent(const RuntimeHardening::StartupRecoveryInfo& recove
     addAndMakeVisible(micBoostBtn);
     updateMicBoostButtonAppearance();
 
-    liveLockBtn.setTooltip(utf8("Live-Lock (Bühnenschutz): Sperrt Setup, Routing, Lautstärke-Fader, Cues & Playlist-Bearbeitung und schützt STOPP/Leertaste per 5s-Doppel-Trigger (Entsperren per Rückfrage oder Umschalt+Klick)"));
+    liveLockBtn.setTooltip(utf8("Live-Lock (Bühnenschutz): Sperrt Setup, Routing, Lautstärke-Fader, Cues & Playlist-Bearbeitung und schützt START-Button, STOPP & Leertaste-Stopp per 5s-Doppel-Trigger (MIDI/OSC/Tastatur-Start bleibt 1×; Entsperren per Rückfrage oder Umschalt+Klick)"));
     liveLockBtn.onClick = [this]() { handleLiveLockButtonClick(); };
     addAndMakeVisible(liveLockBtn);
     updateLiveLockButtonAppearance();
@@ -269,6 +269,13 @@ MainComponent::MainComponent(const RuntimeHardening::StartupRecoveryInfo& recove
     transportHeader.onOpenSongMixPopup = [this](juce::Component* targetButton)
     {
         openSongMixPopover(targetButton);
+    };
+    transportHeader.onStartRequested = [this]()
+    {
+        if (liveLockActive && !engine.isPlaying())
+            midiRemote.triggerDoubleStartOnly("START-Button");
+        else
+            engine.startPlayback();
     };
     transportHeader.onStopRequested = [this]()
     {
@@ -1175,6 +1182,7 @@ bool MainComponent::requestLoadSongFolder(const juce::File& folder,
     applySongTrackTrimsToEngine(savedSettings);
 
     engine.setSong(res.song, fallbackPrg);
+    midiRemote.resetStartArmState();
 
     transportHeader.syncFromSongSettings(savedSettings);
     mixerPanel.refreshSongMetadata();
@@ -1440,8 +1448,10 @@ void MainComponent::timerCallback()
         commitPendingQueuedSong();
 
     const double midiStopArmRem = midiRemote.getStopArmedRemainingSeconds();
+    const double startArmRem    = midiRemote.getStartArmedRemainingSeconds();
     transportHeader.refreshFromEngine();
     transportHeader.setStopArmedState(midiStopArmRem, static_cast<int>(midiRemote.getStopArmSource()));
+    transportHeader.setStartArmedState(startArmRem);
     timelineComponent.refreshFromEngine();
     mixerPanel.updateLiveTelemetry();
 
@@ -2913,6 +2923,8 @@ void MainComponent::setLiveLockEnabled(bool locked)
         return;
 
     liveLockActive = locked;
+    if (!locked)
+        midiRemote.resetStartArmState();
     libraryPanel.setLiveLockEnabled(locked);
     transportHeader.setLiveLockEnabled(locked);
     timelineComponent.setLiveLockEnabled(locked);
@@ -2923,13 +2935,13 @@ void MainComponent::setLiveLockEnabled(bool locked)
 
     ShowBlackboxLog::instance().log(BlackboxLevel::Info,
                                     "LIVE-LOCK",
-                                    locked ? utf8("Live-Lock AKTIVIERT (Setup, Routing, Lautstärke, Cues, Timeline, Playlist & 2x-Stopp-Schutz).")
+                                    locked ? utf8("Live-Lock AKTIVIERT (Setup, Routing, Lautstärke, Cues, Timeline, Playlist & 2x-Start/Stopp-Schutz).")
                                            : utf8("Live-Lock DEAKTIVIERT."));
     if (locked)
     {
         footerStatusText = appConfig.data.liveLockSpacebarTransportEnabled
-            ? utf8("LIVE-LOCK AKTIV: Setup, Routing, Mixer, Timeline & Playlist gesperrt • STOPP/Leertaste nur per 2x-Bestätigung (5s).")
-            : utf8("LIVE-LOCK AKTIV: Setup, Routing, Mixer, Timeline, Playlist & Leertaste gesperrt • STOPP nur per 2x-Bestätigung (5s).");
+            ? utf8("LIVE-LOCK AKTIV: Setup, Routing, Mixer, Timeline & Playlist gesperrt • START-Button & STOPP/Leertaste-Stopp nur per 2x-Bestätigung (5s).")
+            : utf8("LIVE-LOCK AKTIV: Setup, Routing, Mixer, Timeline, Playlist & Leertaste gesperrt • START/STOPP-Buttons nur per 2x-Bestätigung (5s).");
     }
     else
     {
@@ -2955,7 +2967,7 @@ void MainComponent::handleLiveLockButtonClick()
 
     auto* aw = new juce::AlertWindow(
         utf8("Live-Lock aufheben?"),
-        utf8("Der Live-Lock schützt während des Gigs vor versehentlichen Setup-, Routing-, Lautstärke-, Cue- oder Playlist-Änderungen sowie vor versehentlichem Stoppen.\n\nWirklich entsperren?"),
+        utf8("Der Live-Lock schützt während des Gigs vor versehentlichen Setup-, Routing-, Lautstärke-, Cue- oder Playlist-Änderungen sowie vor versehentlichem Starten/Stoppen.\n\nWirklich entsperren?"),
         juce::MessageBoxIconType::QuestionIcon,
         this);
     aw->addButton("Gesperrt lassen", 0, juce::KeyPress(juce::KeyPress::escapeKey));

@@ -129,6 +129,7 @@ struct MidiRemoteConfig
     int bankSelectCcNumber { 32 };
     int songSelectCcNumber { 20 };
     bool songSelectTargetsActivePlaylist { false };
+    bool startStopCcOnly { false };                    // Start/Stopp 1 & 2 akzeptieren bei MIDI Learn & Betrieb nur CC-Befehle
 };
 
 enum class PlaybackSwitchMode : int

@@ -189,8 +189,60 @@ double MidiRemoteController::getStopArmedRemainingSeconds() const noexcept
     return (remainingMs > 0.0) ? (remainingMs / 1000.0) : 0.0;
 }
 
+double MidiRemoteController::getStartArmedRemainingSeconds() const noexcept
+{
+    if (engine.isPlaying())
+        return 0.0;
+
+    const double armedUntilMs = startArmedUntilMsAtom.load(std::memory_order_acquire);
+    if (armedUntilMs <= 0.0)
+        return 0.0;
+
+    const double remainingMs = armedUntilMs - getNowMs();
+    return (remainingMs > 0.0) ? (remainingMs / 1000.0) : 0.0;
+}
+
+void MidiRemoteController::resetStartArmState() noexcept
+{
+    startArmedUntilMsAtom.store(0.0, std::memory_order_release);
+    startDebounceUntilMsAtom.store(0.0, std::memory_order_release);
+}
+
+void MidiRemoteController::triggerDoubleStartOnly(const juce::String& sourceLabel)
+{
+    if (engine.isPlaying() || engine.getCurrentSong() == nullptr)
+    {
+        startArmedUntilMsAtom.store(0.0, std::memory_order_release);
+        return;
+    }
+
+    const double nowMs = getNowMs();
+    const double debounceUntilMs = startDebounceUntilMsAtom.load(std::memory_order_acquire);
+    if (nowMs < debounceUntilMs)
+        return;
+
+    const double armedUntilMs = startArmedUntilMsAtom.load(std::memory_order_acquire);
+    if (armedUntilMs > 0.0 && nowMs <= armedUntilMs)
+    {
+        startArmedUntilMsAtom.store(0.0, std::memory_order_release);
+        stopArmedUntilMsAtom.store(0.0, std::memory_order_release);
+        stopArmedStartGenAtom.store(0, std::memory_order_release);
+        startDebounceUntilMsAtom.store(nowMs + kTriggerDebounceMs, std::memory_order_release);
+        triggerDebounceUntilMsAtom.store(nowMs + kTriggerDebounceMs, std::memory_order_release);
+        engine.startPlayback();
+        appendInputLogEntry(sourceLabel, "Start", utf8("Wiedergabe gestartet (bestätigt)"), true, false);
+    }
+    else
+    {
+        startArmedUntilMsAtom.store(nowMs + kStartDoubleTriggerWindowMs, std::memory_order_release);
+        startDebounceUntilMsAtom.store(nowMs + kTriggerDebounceMs, std::memory_order_release);
+        appendInputLogEntry(sourceLabel, "Start", utf8("Start-Bestätigung (5s) angefordert"), true, false);
+    }
+}
+
 void MidiRemoteController::resetStopArmState() noexcept
 {
+    resetStartArmState();
     stopArmedUntilMsAtom.store(0.0, std::memory_order_release);
     stopArmedStartGenAtom.store(0, std::memory_order_release);
     stopArmSourceAtom.store(StopArmSource::Midi, std::memory_order_release);
@@ -207,6 +259,7 @@ void MidiRemoteController::triggerDoubleStopToggle(StopArmSource source, const j
 
     if (!engine.isPlaying())
     {
+        startArmedUntilMsAtom.store(0.0, std::memory_order_release);
         stopArmedUntilMsAtom.store(0.0, std::memory_order_release);
         stopArmedStartGenAtom.store(0, std::memory_order_release);
         stopArmSourceAtom.store(source, std::memory_order_release);
@@ -638,6 +691,15 @@ void MidiRemoteController::processIncomingMidiInternal(const juce::MidiMessage& 
         if (msg.isNoteOff())
             return;
 
+        const bool isStartStopLearn = (learnTarget == MidiLearnTarget::StartStopToggle
+                                    || learnTarget == MidiLearnTarget::StartStopToggle2);
+        if (cfgSnapshot.startStopCcOnly && isStartStopLearn && !msg.isController())
+        {
+            appendInputLogEntry(sourcePortName, rawMsgText,
+                                utf8("MIDI-Learn ignoriert (Start/Stopp: nur CC erlaubt)"), false, false);
+            return;
+        }
+
         MidiTriggerBinding captured;
         captured.channel = msg.getChannel();
 
@@ -699,10 +761,17 @@ void MidiRemoteController::processIncomingMidiInternal(const juce::MidiMessage& 
     // - Im Lauf:  1. Trigger schaltet 5-Sekunden-Stopp-Fenster scharf;
     //             erst ein 2. Trigger innerhalb von 5 Sekunden stoppt den Song.
     // - Prellschutz (250 ms) filtert Drum-Pad-Bounces nach Start, 1. Stopp-Trigger und Stopp.
+    const bool toggle1CcAllowed = !cfgSnapshot.startStopCcOnly
+        || (cfgSnapshot.toggleTrigger.type == MidiTriggerType::ControlChange && msg.isController());
+    const bool toggle2CcAllowed = !cfgSnapshot.startStopCcOnly
+        || (cfgSnapshot.toggleTrigger2.type == MidiTriggerType::ControlChange && msg.isController());
+
     const bool matchedToggle1 = allowTransport
+        && toggle1CcAllowed
         && cfgSnapshot.toggleTrigger.isValid()
         && cfgSnapshot.toggleTrigger.matchesMessage(msg, activeBank);
     const bool matchedToggle2 = (allowTransport || allowSongSelect)
+        && toggle2CcAllowed
         && cfgSnapshot.toggleTrigger2.isValid()
         && cfgSnapshot.toggleTrigger2.matchesMessage(msg, activeBank);
 
@@ -728,6 +797,7 @@ void MidiRemoteController::processIncomingMidiInternal(const juce::MidiMessage& 
         {
             if (!engine.isPlaying())
             {
+                startArmedUntilMsAtom.store(0.0, std::memory_order_release);
                 stopArmedUntilMsAtom.store(0.0, std::memory_order_release);
                 stopArmedStartGenAtom.store(0, std::memory_order_release);
                 engine.startPlayback();

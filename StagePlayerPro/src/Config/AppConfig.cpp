@@ -538,6 +538,7 @@ void AppConfig::writeShowDataProperties(juce::DynamicObject& root) const
     mrShow->setProperty("bankSelectCcNumber", data.midiRemote.bankSelectCcNumber);
     mrShow->setProperty("songSelectCcNumber", data.midiRemote.songSelectCcNumber);
     mrShow->setProperty("songSelectTargetsActivePlaylist", data.midiRemote.songSelectTargetsActivePlaylist);
+    mrShow->setProperty("startStopCcOnly", data.midiRemote.startStopCcOnly);
     root.setProperty("midiRemoteShow", juce::var(mrShow.get()));
 }
 
@@ -773,6 +774,8 @@ void AppConfig::readShowDataProperties(const juce::DynamicObject& obj)
         if (mrObj->hasProperty("songSelectCcNumber"))
             data.midiRemote.songSelectCcNumber = juce::jlimit(0, 127, static_cast<int>(mrObj->getProperty("songSelectCcNumber")));
         data.midiRemote.songSelectTargetsActivePlaylist = static_cast<bool>(mrObj->getProperty("songSelectTargetsActivePlaylist"));
+        data.midiRemote.startStopCcOnly = mrObj->hasProperty("startStopCcOnly")
+            && static_cast<bool>(mrObj->getProperty("startStopCcOnly"));
     }
 }
 
@@ -820,6 +823,7 @@ void AppConfig::writeHardwareProperties(juce::DynamicObject& root) const
     mrObj->setProperty("bankSelectCcNumber", data.midiRemote.bankSelectCcNumber);
     mrObj->setProperty("songSelectCcNumber", data.midiRemote.songSelectCcNumber);
     mrObj->setProperty("songSelectTargetsActivePlaylist", data.midiRemote.songSelectTargetsActivePlaylist);
+    mrObj->setProperty("startStopCcOnly", data.midiRemote.startStopCcOnly);
     root.setProperty("midiRemote", juce::var(mrObj.get()));
 
     root.setProperty("webServerPort",             data.webServerPort);
@@ -983,6 +987,8 @@ void AppConfig::readHardwareProperties(const juce::DynamicObject& obj, int saved
         if (mrObj->hasProperty("songSelectCcNumber"))
             data.midiRemote.songSelectCcNumber = juce::jlimit(0, 127, static_cast<int>(mrObj->getProperty("songSelectCcNumber")));
         data.midiRemote.songSelectTargetsActivePlaylist = static_cast<bool>(mrObj->getProperty("songSelectTargetsActivePlaylist"));
+        data.midiRemote.startStopCcOnly = mrObj->hasProperty("startStopCcOnly")
+            && static_cast<bool>(mrObj->getProperty("startStopCcOnly"));
     }
 
     if (obj.hasProperty("webServerPort"))

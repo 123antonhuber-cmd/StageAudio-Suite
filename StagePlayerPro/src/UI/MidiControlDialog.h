@@ -53,6 +53,7 @@ private:
     std::vector<juce::String> songSelectPortIds;
 
     std::array<LearnRow, 6> learnRows;
+    juce::ToggleButton startStopCcOnlyToggle { utf8("Start / Stopp (1 & 2): Nur MIDI CC-Befehle akzeptieren (Learn & Betrieb)") };
 
     juce::ComboBox songModeBox;
     juce::ComboBox songChannelBox;

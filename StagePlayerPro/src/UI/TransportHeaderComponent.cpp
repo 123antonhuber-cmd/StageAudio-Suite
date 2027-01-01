@@ -9,7 +9,13 @@ TransportHeaderComponent::TransportHeaderComponent(StageEngine& engineRef)
 {
     startButton.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff0c2f24));
     startButton.setColour(juce::TextButton::textColourOffId, juce::Colour(0xffdcfce7));
-    startButton.onClick = [this]() { engine.startPlayback(); };
+    startButton.onClick = [this]()
+    {
+        if (onStartRequested)
+            onStartRequested();
+        else
+            engine.startPlayback();
+    };
     addAndMakeVisible(startButton);
 
     stopButton.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff311217));
@@ -118,11 +124,7 @@ TransportHeaderComponent::TransportHeaderComponent(StageEngine& engineRef)
 
 void TransportHeaderComponent::applyThemeColours()
 {
-    startButton.setColour(juce::TextButton::buttonColourId,
-                          cachedPlaying ? StageColours::startGreen : StageColours::startBtnBg);
-    startButton.setColour(juce::TextButton::textColourOffId,
-                          cachedPlaying ? juce::Colour(0xff052319) : StageColours::startBtnText);
-
+    updateStartButtonAppearance();
     updateStopButtonAppearance();
 
     panicButton.setColour(juce::TextButton::buttonColourId, StageColours::bgCardHover);
@@ -253,6 +255,25 @@ void TransportHeaderComponent::updateSongMixButtonAppearance()
     }
 }
 
+void TransportHeaderComponent::updateStartButtonAppearance()
+{
+    const bool startArmed = (cachedStartArmRemainingSec > 0.0 && !cachedPlaying);
+    if (startArmed)
+    {
+        startButton.setButtonText(utf8("BESTÄTIGEN (") + juce::String(cachedStartArmRemainingSec, 1) + "s)");
+        startButton.setColour(juce::TextButton::buttonColourId, StageColours::startGreen);
+        startButton.setColour(juce::TextButton::textColourOffId, juce::Colour(0xff052319));
+    }
+    else
+    {
+        startButton.setButtonText("START");
+        startButton.setColour(juce::TextButton::buttonColourId,
+                              cachedPlaying ? StageColours::startGreen : StageColours::startBtnBg);
+        startButton.setColour(juce::TextButton::textColourOffId,
+                              cachedPlaying ? juce::Colour(0xff052319) : StageColours::startBtnText);
+    }
+}
+
 void TransportHeaderComponent::updateStopButtonAppearance()
 {
     const bool stopArmed = (cachedStopArmRemainingSec > 0.0 && cachedPlaying);
@@ -287,8 +308,25 @@ void TransportHeaderComponent::setStopArmedState(double remainingSeconds, int so
     {
         cachedStopArmRemainingSec = nowArmed ? clamped : 0.0;
         cachedStopArmSource = nowArmed ? sourceKind : 0;
-        cancelQueueBtn.setVisible(!nowArmed && queuedBannerText.isNotEmpty());
+        const bool startArmed = (cachedStartArmRemainingSec > 0.0 && !cachedPlaying);
+        cancelQueueBtn.setVisible(!nowArmed && !startArmed && queuedBannerText.isNotEmpty());
         updateStopButtonAppearance();
+        repaint();
+    }
+}
+
+void TransportHeaderComponent::setStartArmedState(double remainingSeconds)
+{
+    const double clamped = std::max(0.0, remainingSeconds);
+    const bool wasArmed = (cachedStartArmRemainingSec > 0.0);
+    const bool nowArmed = (clamped > 0.0 && !cachedPlaying);
+
+    if (wasArmed != nowArmed || (nowArmed && std::abs(clamped - cachedStartArmRemainingSec) >= 0.04))
+    {
+        cachedStartArmRemainingSec = nowArmed ? clamped : 0.0;
+        const bool stopArmed = (cachedStopArmRemainingSec > 0.0 && cachedPlaying);
+        cancelQueueBtn.setVisible(!stopArmed && !nowArmed && queuedBannerText.isNotEmpty());
+        updateStartButtonAppearance();
         repaint();
     }
 }
@@ -298,8 +336,9 @@ void TransportHeaderComponent::setQueuedSongInfo(const juce::String& queuedDispl
     if (queuedBannerText != queuedDisplayText)
     {
         queuedBannerText = queuedDisplayText;
-        const bool midiStopArmed = (cachedStopArmRemainingSec > 0.0 && cachedPlaying);
-        cancelQueueBtn.setVisible(!midiStopArmed && queuedBannerText.isNotEmpty());
+        const bool anyArm = (cachedStopArmRemainingSec > 0.0 && cachedPlaying)
+                         || (cachedStartArmRemainingSec > 0.0 && !cachedPlaying);
+        cancelQueueBtn.setVisible(!anyArm && queuedBannerText.isNotEmpty());
         resized();
         repaint();
     }
@@ -326,7 +365,7 @@ void TransportHeaderComponent::refreshFromEngine()
         if (!playing && cachedStopArmRemainingSec > 0.0)
         {
             cachedStopArmRemainingSec = 0.0;
-            cancelQueueBtn.setVisible(queuedBannerText.isNotEmpty());
+            cancelQueueBtn.setVisible(cachedStartArmRemainingSec <= 0.0 && queuedBannerText.isNotEmpty());
             updateStopButtonAppearance();
         }
         else if (playingChanged)
@@ -334,10 +373,16 @@ void TransportHeaderComponent::refreshFromEngine()
             updateStopButtonAppearance();
         }
 
-        startButton.setColour(juce::TextButton::buttonColourId,
-                              playing ? StageColours::startGreen : StageColours::startBtnBg);
-        startButton.setColour(juce::TextButton::textColourOffId,
-                              playing ? juce::Colour(0xff052319) : StageColours::startBtnText);
+        if (playing && cachedStartArmRemainingSec > 0.0)
+        {
+            cachedStartArmRemainingSec = 0.0;
+            cancelQueueBtn.setVisible(cachedStopArmRemainingSec <= 0.0 && queuedBannerText.isNotEmpty());
+            updateStartButtonAppearance();
+        }
+        else if (playingChanged)
+        {
+            updateStartButtonAppearance();
+        }
         repaint();
     }
 }
@@ -573,6 +618,24 @@ void TransportHeaderComponent::paint(juce::Graphics& g)
         g.drawText(armText + juce::String(cachedStopArmRemainingSec, 1) + " s)",
                    armRect.reduced(8.0f, 0.0f), juce::Justification::centredLeft, true);
     }
+    else if (cachedStartArmRemainingSec > 0.0 && !cachedPlaying)
+    {
+        auto armRect = topArea.reduced(0, 1).toFloat();
+        g.setColour(StageColours::startGreen.withAlpha(0.22f));
+        g.fillRoundedRectangle(armRect, 5.0f);
+
+        const float frac = static_cast<float>(juce::jlimit(0.0, 1.0, cachedStartArmRemainingSec / 5.0));
+        auto progRect = armRect.withWidth(armRect.getWidth() * frac);
+        g.setColour(StageColours::startGreen.withAlpha(0.50f));
+        g.fillRoundedRectangle(progRect, 5.0f);
+
+        g.setColour(StageColours::warningAmber);
+        g.drawRoundedRectangle(armRect, 5.0f, 1.6f);
+        g.setColour(juce::Colours::white);
+        g.setFont(juce::Font(juce::FontOptions(std::max(12.5f, subFontSz)).withStyle("Bold")));
+        g.drawText(utf8("START BESTÄTIGEN – NOCHMAL KLICKEN (") + juce::String(cachedStartArmRemainingSec, 1) + " s)",
+                   armRect.reduced(8.0f, 0.0f), juce::Justification::centredLeft, true);
+    }
     else if (queuedBannerText.isNotEmpty())
     {
         auto qRect = topArea.reduced(0, 1).withTrimmedRight(30).toFloat();
@@ -605,10 +668,23 @@ void TransportHeaderComponent::paintOverChildren(juce::Graphics& g)
     if (!startButton.getBounds().isEmpty())
     {
         auto r = startButton.getBounds().toFloat().reduced(1.5f);
-        g.setColour(juce::Colour(0xff22c55e).withAlpha(cachedPlaying ? 0.45f : 0.25f));
-        g.drawRoundedRectangle(r.expanded(1.0f), 7.0f, 2.0f);
-        g.setColour(cachedPlaying ? juce::Colour(0xffbbf7d0) : juce::Colour(0xff22c55e));
-        g.drawRoundedRectangle(r, 6.0f, 3.5f);
+        const bool startArmed = (cachedStartArmRemainingSec > 0.0 && !cachedPlaying);
+        if (startArmed)
+        {
+            const float pulse = 0.5f + 0.5f * static_cast<float>(std::sin(cachedStartArmRemainingSec * 12.0));
+            const auto borderCol = juce::Colour(0xff22c55e).interpolatedWith(juce::Colour(0xfffef08a), pulse);
+            g.setColour(borderCol.withAlpha(0.55f));
+            g.drawRoundedRectangle(r.expanded(1.5f), 7.0f, 2.5f);
+            g.setColour(borderCol);
+            g.drawRoundedRectangle(r, 6.0f, 4.0f);
+        }
+        else
+        {
+            g.setColour(juce::Colour(0xff22c55e).withAlpha(cachedPlaying ? 0.45f : 0.25f));
+            g.drawRoundedRectangle(r.expanded(1.0f), 7.0f, 2.0f);
+            g.setColour(cachedPlaying ? juce::Colour(0xffbbf7d0) : juce::Colour(0xff22c55e));
+            g.drawRoundedRectangle(r, 6.0f, 3.5f);
+        }
     }
     if (!stopButton.getBounds().isEmpty())
     {
