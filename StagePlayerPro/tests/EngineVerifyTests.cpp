@@ -1604,7 +1604,7 @@ int main()
                        && midiStartSrc.contains("MIDI (")
                        && midiStartSrc.contains("CC #64")
                        && midiStopSrc.contains("MIDI (")
-                       && midiStopSrc.contains(utf8("2× bestätigt")),
+                       && midiStopSrc.contains(stage::utf8("2× bestätigt")),
                        "MidiRemoteController übermittelt Port, Rohbefehl und Doppel-Stopp-Hinweis ans Show-Log");
 
             // Doppel-Start markiert [2× bestätigt]
@@ -1616,7 +1616,7 @@ int main()
             engine.stopPlayback();
             engine.consumeLastTransportCommandSource(false);
             expectTrue(dblStartSrc.contains("App (START-Button)")
-                       && dblStartSrc.contains(utf8("2× bestätigt")),
+                       && dblStartSrc.contains(stage::utf8("2× bestätigt")),
                        "triggerDoubleStartOnly markiert bestätigten Start im Show-Log");
 
             // Web-Client Beschreibung (User-Agent + IPv4-mapped IPv6 bereinigen)
