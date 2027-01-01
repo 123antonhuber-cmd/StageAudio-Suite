@@ -324,38 +324,56 @@ MainComponent::MainComponent(int instanceNumber)
     addAndMakeVisible(playlistHeaderLabel_);
 
     addFilesBtn_.onClick = [this] { addAudioFiles(); };
+    moveUpBtn_.setButtonText(u8("\xe2\x96\xb2"));
+    moveUpBtn_.setTooltip(u8("Ausgew\xc3\xa4hlte Tracks nach oben (Alt+\xe2\x86\x91)"));
+    moveUpBtn_.onClick = [this] { moveSelectedTracksByOffset(-1); };
+    moveDownBtn_.setButtonText(u8("\xe2\x96\xbc"));
+    moveDownBtn_.setTooltip(u8("Ausgew\xc3\xa4hlte Tracks nach unten (Alt+\xe2\x86\x93)"));
+    moveDownBtn_.onClick = [this] { moveSelectedTracksByOffset(+1); };
     loadM3uBtn_.onClick = [this] { loadPlaylistDialog(); };
     saveM3uBtn_.onClick = [this] { savePlaylistDialog(); };
-    removeBtn_.onClick = [this]
-    {
-        const int sel = playlistBox_.getSelectedRow();
-        if (sel >= 0)
-        {
-            playlist_.removeAt(sel);
-            if (currentIndex_ == sel) { currentIndex_ = -1; waveform_.clear(); }
-            else if (currentIndex_ > sel) --currentIndex_;
-            playlistBox_.updateContent();
-        }
-    };
+    removeBtn_.onClick = [this] { removeSelectedTracks(); };
     clearBtn_.onClick = [this]
     {
         playlist_.clear();
         currentIndex_ = -1;
         waveform_.clear();
-        playlistBox_.updateContent();
+        playlistComp_.clearDraggingState();
+        playlistComp_.updateContent();
     };
     addAndMakeVisible(addFilesBtn_);
+    addAndMakeVisible(moveUpBtn_);
+    addAndMakeVisible(moveDownBtn_);
     addAndMakeVisible(loadM3uBtn_);
     addAndMakeVisible(saveM3uBtn_);
     addAndMakeVisible(removeBtn_);
     addAndMakeVisible(clearBtn_);
 
-    playlistBox_.setModel(this);
-    playlistBox_.setRowHeight(26);
-    addAndMakeVisible(playlistBox_);
+    playlistComp_.onTrackDoubleClicked = [this](int row) { loadTrackAtIndex(row, true); };
+    playlistComp_.onPlayCrossfade = [this](int row) { loadTrackAtIndex(row, true, true); };
+    playlistComp_.onQueueNext = [this] { queueSelectedTracksNext(); };
+    playlistComp_.onMoveUp = [this] { moveSelectedTracksByOffset(-1); };
+    playlistComp_.onMoveDown = [this] { moveSelectedTracksByOffset(+1); };
+    playlistComp_.onMoveTop = [this] { moveSelectedTracksToTop(); };
+    playlistComp_.onMoveBottom = [this] { moveSelectedTracksToBottom(); };
+    playlistComp_.onResetCue = [this] { resetCuesForSelectedTracks(); };
+    playlistComp_.onRemoveSelected = [this] { removeSelectedTracks(); };
+    playlistComp_.onInternalReorder = [this](const std::vector<int>& indices, int insertIdx)
+    {
+        reorderTracksToIndex(indices, insertIdx);
+    };
+    playlistComp_.onFilesDroppedAt = [this](const juce::Array<juce::File>& files, int insertIdx)
+    {
+        insertDroppedFilesAt(files, insertIdx);
+    };
+    addAndMakeVisible(playlistComp_);
 
     playlistBrowser_.onFileActivated = [this](const juce::File& f) { loadPlaylistFile(f, true); };
     playlistBrowser_.onFileAddRequested = [this](const juce::File& f) { loadPlaylistFile(f, false); };
+    playlistBrowser_.onFilesAddRequested = [this](const juce::Array<juce::File>& files)
+    {
+        insertDroppedFilesAt(files, playlist_.size());
+    };
     playlistBrowser_.onSavePlaylistHere = [this](const juce::File& dir) { savePlaylistIntoDir(dir); };
     playlistBrowser_.onDirectoryChanged = [this](const juce::File& d) { config_.playlistBrowserPath = d.getFullPathName(); };
     playlistBrowser_.navigateTo(config_.playlistBrowserPath.isNotEmpty()
@@ -378,15 +396,22 @@ MainComponent::MainComponent(int instanceNumber)
         const int idx = playlist_.size() - 1;
         if (auto* t = playlist_.getMutable(idx))
             t->durationSeconds = audio_.getFileDurationSeconds(f);
-        playlistBox_.updateContent();
+        playlistComp_.updateContent();
         loadTrackAtIndex(idx, true);
     };
     leftBrowser_.onFileAddRequested = [this](const juce::File& f)
     {
-        playlist_.addFile(f);
-        if (auto* t = playlist_.getMutable(playlist_.size() - 1))
-            t->durationSeconds = audio_.getFileDurationSeconds(f);
-        playlistBox_.updateContent();
+        juce::Array<juce::File> arr;
+        arr.add(f);
+        insertDroppedFilesAt(arr, playlist_.size());
+    };
+    leftBrowser_.onFilesAddRequested = [this](const juce::Array<juce::File>& files)
+    {
+        insertDroppedFilesAt(files, playlist_.size());
+    };
+    leftBrowser_.onFilesQueueNextRequested = [this](const juce::Array<juce::File>& files)
+    {
+        queueBrowserFilesNext(files);
     };
     leftBrowser_.onDirectoryChanged = [this](const juce::File& d) { config_.leftBrowserPath = d.getFullPathName(); };
     leftBrowser_.navigateTo(config_.leftBrowserPath.isNotEmpty()
@@ -396,6 +421,8 @@ MainComponent::MainComponent(int instanceNumber)
 
     rightBrowser_.onFileActivated = leftBrowser_.onFileActivated;
     rightBrowser_.onFileAddRequested = leftBrowser_.onFileAddRequested;
+    rightBrowser_.onFilesAddRequested = leftBrowser_.onFilesAddRequested;
+    rightBrowser_.onFilesQueueNextRequested = leftBrowser_.onFilesQueueNextRequested;
     rightBrowser_.onDirectoryChanged = [this](const juce::File& d) { config_.rightBrowserPath = d.getFullPathName(); };
     rightBrowser_.navigateTo(config_.rightBrowserPath.isNotEmpty()
         ? juce::File(config_.rightBrowserPath)
@@ -476,11 +503,11 @@ void MainComponent::applyTheme(const juce::String& themeKey)
     zoomValueLabel_.setColour(juce::Label::textColourId, theme_.getAccent());
     playlistHeaderLabel_.setColour(juce::Label::textColourId, theme_.getAccent());
     remoteQrBtn_.setColour(juce::TextButton::textColourOffId, theme_.getAccent());
-    playlistBox_.setColour(juce::ListBox::backgroundColourId, theme_.getBgInset());
 
     vuMeter_.setTheme(theme_);
     waveform_.setTheme(theme_);
     mixerPanel_.setTheme(theme_);
+    playlistComp_.setTheme(theme_);
     playlistBrowser_.setTheme(theme_);
     leftBrowser_.setTheme(theme_);
     rightBrowser_.setTheme(theme_);
@@ -489,7 +516,7 @@ void MainComponent::applyTheme(const juce::String& themeKey)
 
     updateHeroButtonStyles();
     repaint();
-    playlistBox_.repaint();
+    playlistComp_.repaint();
 }
 
 void MainComponent::updateHeroButtonStyles()
@@ -734,14 +761,28 @@ void MainComponent::resized()
     removeBtn_.setBounds(plTop.removeFromRight(72)); plTop.removeFromRight(3);
     saveM3uBtn_.setBounds(plTop.removeFromRight(72)); plTop.removeFromRight(3);
     loadM3uBtn_.setBounds(plTop.removeFromRight(56)); plTop.removeFromRight(3);
+    moveDownBtn_.setBounds(plTop.removeFromRight(28)); plTop.removeFromRight(2);
+    moveUpBtn_.setBounds(plTop.removeFromRight(28)); plTop.removeFromRight(3);
     addFilesBtn_.setBounds(plTop.removeFromRight(74)); plTop.removeFromRight(6);
     playlistHeaderLabel_.setBounds(plTop);
     r.removeFromTop(3);
-    playlistBox_.setBounds(r);
+    playlistComp_.setBounds(r);
 }
 
 bool MainComponent::keyPressed(const juce::KeyPress& key)
 {
+    if (key.getModifiers().isAltDown())
+    {
+        if (key.isKeyCode(juce::KeyPress::upKey))   { moveSelectedTracksByOffset(-1); return true; }
+        if (key.isKeyCode(juce::KeyPress::downKey)) { moveSelectedTracksByOffset(+1); return true; }
+        if (key.isKeyCode(juce::KeyPress::homeKey)) { moveSelectedTracksToTop(); return true; }
+        if (key.isKeyCode(juce::KeyPress::endKey))  { moveSelectedTracksToBottom(); return true; }
+    }
+    if (key.isKeyCode(juce::KeyPress::deleteKey) || key.isKeyCode(juce::KeyPress::backspaceKey))
+    {
+        removeSelectedTracks();
+        return true;
+    }
     if (key == juce::KeyPress::spaceKey) { playPauseBtn_.onClick(); return true; }
     if (key == juce::KeyPress::leftKey)  { audio_.seek(juce::jmax(0.0, audio_.getPositionSeconds() - 5.0)); return true; }
     if (key == juce::KeyPress::rightKey) { audio_.seek(audio_.getPositionSeconds() + 5.0); return true; }
@@ -755,37 +796,23 @@ bool MainComponent::keyPressed(const juce::KeyPress& key)
     return false;
 }
 
-int MainComponent::getNumRows()
+bool MainComponent::isInterestedInFileDrag(const juce::StringArray& files)
 {
-    return playlist_.size();
+    for (const auto& p : files)
+    {
+        const juce::File f(p);
+        if (f.isDirectory() || PlaylistModel::isSupportedAudioFile(f) || PlaylistModel::isSupportedPlaylistFile(f))
+            return true;
+    }
+    return false;
 }
 
-void MainComponent::paintListBoxItem(int rowNumber, juce::Graphics& g, int width, int height, bool rowIsSelected)
+void MainComponent::filesDropped(const juce::StringArray& files, int, int)
 {
-    const auto* t = playlist_.get(rowNumber);
-    if (t == nullptr) return;
-
-    if (rowIsSelected) g.fillAll(theme_.getAccentSoft());
-    else if (t->isPlaying) g.fillAll(theme_.getAccentSoft().withAlpha(0.65f));
-    else g.fillAll((rowNumber % 2 == 0) ? theme_.getBgInset() : theme_.getBgPanel());
-
-    if (t->isPlaying)
-        drawVectorIcon(g, VectorIcon::Play, { 6.0f, (height - 10.0f) * 0.5f, 10.0f, 10.0f }, theme_.getAccent(), 1.5f);
-
-    g.setColour(t->isPlaying ? theme_.getAccent() : juce::Colour(0xffe2e8f0));
-    g.setFont(juce::FontOptions(12.5f, t->isPlaying ? juce::Font::bold : juce::Font::plain));
-    g.drawText(juce::String(rowNumber + 1) + ". " + t->getDisplayTitle(),
-               22, 0, width - 160, height, juce::Justification::centredLeft, true);
-
-    g.setColour(juce::Colour(0xff94a3b8));
-    g.setFont(juce::FontOptions(10.5f));
-    const juce::String meta = t->formatLabel + "  " + TrackItem::formatTime(t->durationSeconds);
-    g.drawText(meta, width - 134, 0, 126, height, juce::Justification::centredRight);
-}
-
-void MainComponent::listBoxItemDoubleClicked(int row, const juce::MouseEvent&)
-{
-    loadTrackAtIndex(row, true);
+    juce::Array<juce::File> fileArr;
+    for (const auto& p : files)
+        fileArr.add(juce::File(p));
+    insertDroppedFilesAt(fileArr, playlist_.size());
 }
 
 void MainComponent::loadTrackAtIndex(int index, bool autoPlay, bool crossfade, double fadeInSeconds)
@@ -812,8 +839,8 @@ void MainComponent::loadTrackAtIndex(int index, bool autoPlay, bool crossfade, d
             t->durationSeconds = audio_.getDurationSeconds();
         nowPlayingTitleLabel_.setText(t->title, juce::dontSendNotification);
         nowPlayingSubLabel_.setText((t->artist.isNotEmpty() ? (t->artist + "  |  ") : juce::String()) + t->formatLabel, juce::dontSendNotification);
-        playlistBox_.selectRow(index);
-        playlistBox_.repaint();
+        playlistComp_.selectSingleRow(index);
+        playlistComp_.repaint();
         statusBarLabel_.setText((autoPlay ? "Spielt: " : "Geladen: ") + t->getDisplayTitle(), juce::dontSendNotification);
         extractWaveformAsync(f, ++waveformReqId_);
     }
@@ -1128,14 +1155,157 @@ void MainComponent::addAudioFiles()
     fileChooser_->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectMultipleItems,
                               [this](const juce::FileChooser& fc)
                               {
-                                  for (const auto& f : fc.getResults())
-                                  {
-                                      playlist_.addFile(f);
-                                      if (auto* t = playlist_.getMutable(playlist_.size() - 1))
-                                          t->durationSeconds = audio_.getFileDurationSeconds(f);
-                                  }
-                                  playlistBox_.updateContent();
+                                  insertDroppedFilesAt(fc.getResults(), playlist_.size());
                               });
+}
+
+void MainComponent::insertDroppedFilesAt(const juce::Array<juce::File>& files, int insertIndex)
+{
+    const int clampedInsert = juce::jlimit(0, playlist_.size(), insertIndex);
+    const int inserted = playlist_.insertFilesAt(clampedInsert, files, currentIndex_);
+    if (inserted <= 0)
+        return;
+
+    for (int i = clampedInsert; i < clampedInsert + inserted; ++i)
+    {
+        if (auto* t = playlist_.getMutable(i))
+        {
+            if (t->durationSeconds <= 0.0)
+                t->durationSeconds = audio_.getFileDurationSeconds(juce::File(t->filePath));
+        }
+    }
+
+    playlistComp_.updateContent();
+    playlistComp_.selectRows(clampedInsert, inserted);
+    statusBarLabel_.setText(
+        juce::String(inserted) + (inserted == 1 ? " Track bei Pos. #" : " Tracks bei Pos. #")
+            + juce::String(clampedInsert + 1) + u8(" eingef\xc3\xbcgt."),
+        juce::dontSendNotification);
+}
+
+void MainComponent::reorderTracksToIndex(const std::vector<int>& indices, int insertIndex)
+{
+    const auto res = playlist_.moveIndicesToIndex(indices, insertIndex, currentIndex_);
+    if (!res.changed)
+        return;
+    currentIndex_ = res.newCurrentIndex;
+    playlistComp_.updateContent();
+    playlistComp_.selectRows(res.newStartIndex, res.movedCount);
+    statusBarLabel_.setText(
+        juce::String(res.movedCount) + (res.movedCount == 1 ? " Track nach Pos. #" : " Tracks nach Pos. #")
+            + juce::String(res.newStartIndex + 1) + " verschoben.",
+        juce::dontSendNotification);
+}
+
+void MainComponent::moveSelectedTracksByOffset(int delta)
+{
+    const auto selected = playlistComp_.getSelectedIndices();
+    if (selected.empty())
+        return;
+
+    const auto res = playlist_.moveIndicesByOffset(selected, delta, currentIndex_);
+    if (!res.changed)
+        return;
+
+    const int n = playlist_.size();
+    auto ordered = selected;
+    std::sort(ordered.begin(), ordered.end());
+    if (delta < 0)
+    {
+        for (size_t i = 0; i < ordered.size(); ++i)
+        {
+            const int target = ordered[i] - 1;
+            if (target >= 0 && !(i > 0 && ordered[i - 1] == target))
+                ordered[i] = target;
+        }
+    }
+    else
+    {
+        for (int i = static_cast<int>(ordered.size()) - 1; i >= 0; --i)
+        {
+            const size_t ui = static_cast<size_t>(i);
+            const int target = ordered[ui] + 1;
+            if (target < n && !(ui + 1 < ordered.size() && ordered[ui + 1] == target))
+                ordered[ui] = target;
+        }
+    }
+
+    currentIndex_ = res.newCurrentIndex;
+    playlistComp_.updateContent();
+    playlistComp_.setSelectedIndices(ordered);
+}
+
+void MainComponent::moveSelectedTracksToTop()
+{
+    const auto selected = playlistComp_.getSelectedIndices();
+    if (selected.empty()) return;
+    const auto res = playlist_.moveIndicesToTop(selected, currentIndex_);
+    if (!res.changed) return;
+    currentIndex_ = res.newCurrentIndex;
+    playlistComp_.updateContent();
+    playlistComp_.selectRows(res.newStartIndex, res.movedCount);
+}
+
+void MainComponent::moveSelectedTracksToBottom()
+{
+    const auto selected = playlistComp_.getSelectedIndices();
+    if (selected.empty()) return;
+    const auto res = playlist_.moveIndicesToBottom(selected, currentIndex_);
+    if (!res.changed) return;
+    currentIndex_ = res.newCurrentIndex;
+    playlistComp_.updateContent();
+    playlistComp_.selectRows(res.newStartIndex, res.movedCount);
+}
+
+void MainComponent::queueSelectedTracksNext()
+{
+    const auto selected = playlistComp_.getSelectedIndices();
+    if (selected.empty()) return;
+    const auto res = playlist_.moveIndicesAfterReference(selected, currentIndex_, currentIndex_);
+    if (!res.changed) return;
+    currentIndex_ = res.newCurrentIndex;
+    playlistComp_.updateContent();
+    playlistComp_.selectRows(res.newStartIndex, res.movedCount);
+    statusBarLabel_.setText(
+        juce::String(res.movedCount) + u8(" Track(s) als N\xc3\xa4" "chstes eingereiht."),
+        juce::dontSendNotification);
+}
+
+void MainComponent::queueBrowserFilesNext(const juce::Array<juce::File>& files)
+{
+    const int insertPos = (currentIndex_ >= 0 && currentIndex_ < playlist_.size()) ? (currentIndex_ + 1) : 0;
+    insertDroppedFilesAt(files, insertPos);
+}
+
+void MainComponent::resetCuesForSelectedTracks()
+{
+    const auto selected = playlistComp_.getSelectedIndices();
+    for (int idx : selected)
+    {
+        if (auto* t = playlist_.getMutable(idx))
+            t->clearCues();
+    }
+    playlistComp_.repaint();
+    waveform_.repaint();
+    statusBarLabel_.setText(u8("Start-/Cue-Punkte f\xc3\xbcr Auswahl zur\xc3\xbcckgesetzt."), juce::dontSendNotification);
+}
+
+void MainComponent::removeSelectedTracks()
+{
+    const auto selected = playlistComp_.getSelectedIndices();
+    if (selected.empty())
+        return;
+
+    const int oldCurrent = currentIndex_;
+    const int removed = playlist_.removeIndices(selected, currentIndex_);
+    if (removed > 0)
+    {
+        if (oldCurrent >= 0 && currentIndex_ == -1)
+            waveform_.clear();
+        playlistComp_.clearDraggingState();
+        playlistComp_.updateContent();
+        statusBarLabel_.setText(juce::String(removed) + " Track(s) aus Playlist entfernt.", juce::dontSendNotification);
+    }
 }
 
 void MainComponent::loadPlaylistFile(const juce::File& f, bool replace)
@@ -1143,7 +1313,8 @@ void MainComponent::loadPlaylistFile(const juce::File& f, bool replace)
     if (f.existsAsFile() && playlist_.loadPlaylist(f, replace))
     {
         if (replace) { currentIndex_ = -1; waveform_.clear(); }
-        playlistBox_.updateContent();
+        playlistComp_.clearDraggingState();
+        playlistComp_.updateContent();
         statusBarLabel_.setText("Playlist geladen: " + f.getFileName(), juce::dontSendNotification);
     }
 }

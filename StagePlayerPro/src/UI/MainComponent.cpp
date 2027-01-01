@@ -273,16 +273,16 @@ MainComponent::MainComponent(const RuntimeHardening::StartupRecoveryInfo& recove
     transportHeader.onStartRequested = [this]()
     {
         if (liveLockActive && !engine.isPlaying())
-            midiRemote.triggerDoubleStartOnly("START-Button");
+            midiRemote.triggerDoubleStartOnly("App (START-Button)");
         else
-            engine.startPlayback();
+            engine.startPlayback("App (START-Button)");
     };
     transportHeader.onStopRequested = [this]()
     {
         if (liveLockActive && engine.isPlaying())
-            midiRemote.triggerDoubleStopOnly(MidiRemoteController::StopArmSource::StopButton, "STOPP-Button");
+            midiRemote.triggerDoubleStopOnly(MidiRemoteController::StopArmSource::StopButton, "App (STOPP-Button)");
         else
-            engine.stopPlayback();
+            engine.stopPlayback("App (STOPP-Button)");
     };
     addAndMakeVisible(transportHeader);
 
@@ -479,8 +479,10 @@ MainComponent::MainComponent(const RuntimeHardening::StartupRecoveryInfo& recove
     oscRemote.onRequestStartStopToggle = [this](const juce::String& senderIp)
     {
         const auto who = oscRemote.resolveSenderDisplayName(senderIp);
-        midiRemote.triggerDoubleStopToggle(MidiRemoteController::StopArmSource::Osc,
-                                           "OSC (" + who + ")");
+        const juce::String oscSource = (who.isNotEmpty() && who != senderIp && senderIp.isNotEmpty())
+            ? ("OSC (" + who + " / " + senderIp + ")")
+            : ("OSC (" + (who.isNotEmpty() ? who : senderIp) + ")");
+        midiRemote.triggerDoubleStopToggle(MidiRemoteController::StopArmSource::Osc, oscSource);
     };
     oscRemote.onRequestHavarieMuteToggle = [this](const juce::String& senderIp)
     {
@@ -1369,7 +1371,9 @@ void MainComponent::timerCallback()
             pendingMicBoostActivateAtMs = 0;
             syncWingDelayTempoForCurrentSong(true);
             lastObservedDeviceDropStopCount = dropStopNow;
-            ShowBlackboxLog::instance().log(BlackboxLevel::Info, "TRANSPORT", "Wiedergabe START: \"" + title + "\"");
+            const juce::String startSrc = engine.consumeLastTransportCommandSource(true);
+            ShowBlackboxLog::instance().log(BlackboxLevel::Info, "TRANSPORT",
+                "Wiedergabe START: \"" + title + "\" [Quelle: " + (startSrc.isNotEmpty() ? startSrc : juce::String("App/System")) + "]");
             broadcastMasterSyncState("start", true);
             if (appConfig.data.wingOscEnabled
                 && appConfig.data.wingMicBoostAutoEnabled
@@ -1398,7 +1402,9 @@ void MainComponent::timerCallback()
             wingDelayTempoTracker.reset();
             wingOscClient.resetSongAutomationStates();
             lastObservedAutoStopCount = autoStopNow;
-            ShowBlackboxLog::instance().log(BlackboxLevel::Info, "TRANSPORT", "Wiedergabe AUTO-STOPP (Ende/Cue): \"" + title + "\"");
+            engine.consumeLastTransportCommandSource(false);
+            ShowBlackboxLog::instance().log(BlackboxLevel::Info, "TRANSPORT",
+                "Wiedergabe AUTO-STOPP (Ende/Cue): \"" + title + "\" [Quelle: Auto-Stopp (Song-Ende/Cue)]");
             broadcastMasterSyncState("stop", true);
             if (appConfig.data.wingOscEnabled
                 && appConfig.data.wingMicBoostAutoEnabled
@@ -1412,7 +1418,9 @@ void MainComponent::timerCallback()
             wingCueScheduler.reset();
             wingDelayTempoTracker.reset();
             wingOscClient.resetSongAutomationStates();
-            ShowBlackboxLog::instance().log(BlackboxLevel::Info, "TRANSPORT", "Wiedergabe STOPP: \"" + title + "\"");
+            const juce::String stopSrc = engine.consumeLastTransportCommandSource(false);
+            ShowBlackboxLog::instance().log(BlackboxLevel::Info, "TRANSPORT",
+                "Wiedergabe STOPP: \"" + title + "\" [Quelle: " + (stopSrc.isNotEmpty() ? stopSrc : juce::String("App/System")) + "]");
             broadcastMasterSyncState("stop", true);
             if (appConfig.data.wingOscEnabled
                 && appConfig.data.wingMicBoostAutoEnabled
@@ -1632,7 +1640,7 @@ bool MainComponent::keyPressed(const juce::KeyPress& key)
             midiRemote.triggerDoubleStopToggle(MidiRemoteController::StopArmSource::Keyboard, "Tastatur (Leertaste)");
             return true;
         }
-        engine.toggleStartStop();
+        engine.toggleStartStop("Tastatur (Leertaste)");
         return true;
     }
     if (key == juce::KeyPress::escapeKey)
@@ -1645,12 +1653,12 @@ bool MainComponent::keyPressed(const juce::KeyPress& key)
             midiRemote.triggerDoubleStopOnly(MidiRemoteController::StopArmSource::Keyboard, "Tastatur (Esc)");
             return true;
         }
-        engine.stopPlayback();
+        engine.stopPlayback("Tastatur (Esc)");
         return true;
     }
     if (key == juce::KeyPress::returnKey)
     {
-        engine.startPlayback();
+        engine.startPlayback("Tastatur (Enter)");
         return true;
     }
     return false;
@@ -2437,12 +2445,22 @@ void MainComponent::setupWebServerCallbacks()
     WebServerCallbacks cb;
     cb.onStart = [this]()
     {
-        engine.startPlayback();
+        engine.startPlayback("Web-Remote");
         publishWebFullState();
     };
     cb.onStop = [this]()
     {
-        engine.stopPlayback();
+        engine.stopPlayback("Web-Remote");
+        publishWebFullState();
+    };
+    cb.onStartFromClient = [this](const juce::String& client)
+    {
+        engine.startPlayback(client.isNotEmpty() ? client : juce::String("Web-Remote"));
+        publishWebFullState();
+    };
+    cb.onStopFromClient = [this](const juce::String& client)
+    {
+        engine.stopPlayback(client.isNotEmpty() ? client : juce::String("Web-Remote"));
         publishWebFullState();
     };
     cb.onPanic = [this]()
@@ -3018,7 +3036,7 @@ void MainComponent::requestApplicationQuit(std::function<void()> onConfirmedQuit
         quitConfirmDialogOpen = false;
         if (res == 1)
         {
-            engine.stopPlayback();
+            engine.stopPlayback("App (Programm beenden)");
             if (cb)
                 cb();
         }
@@ -3335,11 +3353,11 @@ void MainComponent::handleIncomingMasterSyncState(const MasterSyncPayload& paylo
     {
         if (payload.positionSeconds > 0.05)
             engine.seekToSeconds(payload.positionSeconds);
-        engine.startPlayback();
+        engine.startPlayback("Redundanz (Master-Sync)");
     }
     else if (!payload.playing && localPlaying)
     {
-        engine.stopPlayback();
+        engine.stopPlayback("Redundanz (Master-Sync)");
     }
     else if (payload.playing && localPlaying)
     {
@@ -3392,13 +3410,29 @@ void MainComponent::handleIncomingBackupSyncState(const BackupSyncPayload& paylo
     {
         if (payload.positionSeconds > 0.05)
             engine.seekToSeconds(payload.positionSeconds);
-        engine.startPlayback();
+        engine.startPlayback("Redundanz (Master-Sync)");
         lastObservedEnginePlaying = engine.isPlaying();
+        if (lastObservedEnginePlaying)
+        {
+            engine.consumeLastTransportCommandSource(true);
+            const auto* curSong = engine.getCurrentSong();
+            const juce::String title = (curSong != nullptr) ? curSong->title : juce::String("Kein Song");
+            ShowBlackboxLog::instance().log(BlackboxLevel::Info, "TRANSPORT",
+                "Wiedergabe START: \"" + title + "\" [Quelle: Redundanz (Master-Sync)]");
+        }
     }
     else if (!payload.playing && localPlaying)
     {
-        engine.stopPlayback();
+        engine.stopPlayback("Redundanz (Master-Sync)");
         lastObservedEnginePlaying = engine.isPlaying();
+        if (!lastObservedEnginePlaying)
+        {
+            engine.consumeLastTransportCommandSource(false);
+            const auto* curSong = engine.getCurrentSong();
+            const juce::String title = (curSong != nullptr) ? curSong->title : juce::String("Kein Song");
+            ShowBlackboxLog::instance().log(BlackboxLevel::Info, "TRANSPORT",
+                "Wiedergabe STOPP: \"" + title + "\" [Quelle: Redundanz (Master-Sync)]");
+        }
     }
     else if (payload.playing && localPlaying)
     {
@@ -3452,7 +3486,15 @@ void MainComponent::reclaimMasterFromBackup(const BackupSyncPayload* preferredBa
                     if (!engine.isPlaying())
                     {
                         engine.seekToSeconds(targetPos);
-                        engine.startPlayback();
+                        engine.startPlayback("Redundanz (Master-Sync)");
+                        if (engine.isPlaying())
+                        {
+                            engine.consumeLastTransportCommandSource(true);
+                            const auto* curSong = engine.getCurrentSong();
+                            const juce::String title = (curSong != nullptr) ? curSong->title : juce::String("Kein Song");
+                            ShowBlackboxLog::instance().log(BlackboxLevel::Info, "TRANSPORT",
+                                "Wiedergabe START: \"" + title + "\" [Quelle: Redundanz (Master-Sync)]");
+                        }
                     }
                     else if (std::abs(engine.getCurrentPositionSeconds() - targetPos) > 0.065)
                     {

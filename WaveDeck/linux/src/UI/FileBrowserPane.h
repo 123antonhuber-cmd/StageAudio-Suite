@@ -15,7 +15,9 @@ public:
     enum class Mode { AudioFiles, Playlists };
 
     std::function<void(const juce::File&)> onFileActivated; // Double click: play audio or load playlist
-    std::function<void(const juce::File&)> onFileAddRequested; // Add button
+    std::function<void(const juce::File&)> onFileAddRequested; // Add button (single)
+    std::function<void(const juce::Array<juce::File>&)> onFilesAddRequested; // Add button / context menu (multi)
+    std::function<void(const juce::Array<juce::File>&)> onFilesQueueNextRequested; // Context menu: queue next
     std::function<void(const juce::File&)> onSavePlaylistHere; // Playlist mode only
     std::function<void(const juce::File&)> onDirectoryChanged;
 
@@ -30,9 +32,12 @@ public:
 
     int getNumRows() override;
     void paintListBoxItem(int rowNumber, juce::Graphics& g, int width, int height, bool rowIsSelected) override;
+    void listBoxItemClicked(int row, const juce::MouseEvent& e) override;
     void listBoxItemDoubleClicked(int row, const juce::MouseEvent&) override;
+    juce::var getDragSourceDescription(const juce::SparseSet<int>& selectedRows) override;
 
 private:
+    juce::Array<juce::File> collectSelectedFiles(bool includeDirectories) const;
     struct Entry
     {
         juce::File file;

@@ -229,7 +229,7 @@ void MidiRemoteController::triggerDoubleStartOnly(const juce::String& sourceLabe
         stopArmedStartGenAtom.store(0, std::memory_order_release);
         startDebounceUntilMsAtom.store(nowMs + kTriggerDebounceMs, std::memory_order_release);
         triggerDebounceUntilMsAtom.store(nowMs + kTriggerDebounceMs, std::memory_order_release);
-        engine.startPlayback();
+        engine.startPlayback(sourceLabel + utf8(" [2× bestätigt]"));
         appendInputLogEntry(sourceLabel, "Start", utf8("Wiedergabe gestartet (bestätigt)"), true, false);
     }
     else
@@ -263,7 +263,7 @@ void MidiRemoteController::triggerDoubleStopToggle(StopArmSource source, const j
         stopArmedUntilMsAtom.store(0.0, std::memory_order_release);
         stopArmedStartGenAtom.store(0, std::memory_order_release);
         stopArmSourceAtom.store(source, std::memory_order_release);
-        engine.startPlayback();
+        engine.startPlayback(sourceLabel);
         if (engine.isPlaying())
             triggerDebounceUntilMsAtom.store(nowMs + kTriggerDebounceMs, std::memory_order_release);
         appendInputLogEntry(sourceLabel, "Start/Stopp", utf8("Wiedergabe gestartet (Toggle)"), true, false);
@@ -280,7 +280,7 @@ void MidiRemoteController::triggerDoubleStopToggle(StopArmSource source, const j
         stopArmedStartGenAtom.store(0, std::memory_order_release);
         stopArmSourceAtom.store(source, std::memory_order_release);
         triggerDebounceUntilMsAtom.store(nowMs + kTriggerDebounceMs, std::memory_order_release);
-        engine.stopPlayback();
+        engine.stopPlayback(sourceLabel + utf8(" [2× bestätigt]"));
         appendInputLogEntry(sourceLabel, "Start/Stopp", utf8("Wiedergabe gestoppt (2. Trigger)"), true, false);
     }
     else
@@ -299,7 +299,7 @@ void MidiRemoteController::triggerDoubleStopOnly(StopArmSource source, const juc
     {
         stopArmedUntilMsAtom.store(0.0, std::memory_order_release);
         stopArmedStartGenAtom.store(0, std::memory_order_release);
-        engine.stopPlayback();
+        engine.stopPlayback(sourceLabel);
         return;
     }
 
@@ -318,7 +318,7 @@ void MidiRemoteController::triggerDoubleStopOnly(StopArmSource source, const juc
         stopArmedStartGenAtom.store(0, std::memory_order_release);
         stopArmSourceAtom.store(source, std::memory_order_release);
         triggerDebounceUntilMsAtom.store(nowMs + kTriggerDebounceMs, std::memory_order_release);
-        engine.stopPlayback();
+        engine.stopPlayback(sourceLabel + utf8(" [2× bestätigt]"));
         appendInputLogEntry(sourceLabel, "Stopp", utf8("Wiedergabe gestoppt (bestätigt)"), true, false);
     }
     else
@@ -795,12 +795,13 @@ void MidiRemoteController::processIncomingMidiInternal(const juce::MidiMessage& 
 
         if (nowMs >= debounceUntilMs)
         {
+            const juce::String midiSource = "MIDI (" + sourcePortName + utf8(" • ") + rawMsgText + ")";
             if (!engine.isPlaying())
             {
                 startArmedUntilMsAtom.store(0.0, std::memory_order_release);
                 stopArmedUntilMsAtom.store(0.0, std::memory_order_release);
                 stopArmedStartGenAtom.store(0, std::memory_order_release);
-                engine.startPlayback();
+                engine.startPlayback(midiSource);
                 if (engine.isPlaying())
                     triggerDebounceUntilMsAtom.store(nowMs + kTriggerDebounceMs, std::memory_order_release);
                 appendInputLogEntry(sourcePortName, rawMsgText, utf8("Wiedergabe gestartet (Toggle)"), true, false);
@@ -817,7 +818,7 @@ void MidiRemoteController::processIncomingMidiInternal(const juce::MidiMessage& 
                     stopArmedUntilMsAtom.store(0.0, std::memory_order_release);
                     stopArmedStartGenAtom.store(0, std::memory_order_release);
                     triggerDebounceUntilMsAtom.store(nowMs + kTriggerDebounceMs, std::memory_order_release);
-                    engine.stopPlayback();
+                    engine.stopPlayback(midiSource + utf8(" [2× bestätigt]"));
                     appendInputLogEntry(sourcePortName, rawMsgText, utf8("Wiedergabe gestoppt (2. Trigger)"), true, false);
                 }
                 else

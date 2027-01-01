@@ -44,15 +44,18 @@ FileBrowserPane::FileBrowserPane(const juce::String& title, Mode mode)
     actionBtn_.setButtonText(mode_ == Mode::AudioFiles ? "+ Playlist" : "Laden");
     actionBtn_.onClick = [this]
     {
-        const int sel = listBox_.getSelectedRow();
-        if (sel >= 0 && sel < static_cast<int>(entries_.size()))
+        const auto files = collectSelectedFiles(mode_ == Mode::AudioFiles);
+        if (files.isEmpty())
+            return;
+
+        if (onFilesAddRequested)
         {
-            const auto& e = entries_[static_cast<size_t>(sel)];
-            if (!e.isDirectory && !e.isParent)
-            {
-                if (onFileAddRequested) onFileAddRequested(e.file);
-                else if (onFileActivated) onFileActivated(e.file);
-            }
+            onFilesAddRequested(files);
+        }
+        else if (files.size() == 1)
+        {
+            if (onFileAddRequested) onFileAddRequested(files[0]);
+            else if (onFileActivated) onFileActivated(files[0]);
         }
     };
     addAndMakeVisible(actionBtn_);
@@ -68,6 +71,7 @@ FileBrowserPane::FileBrowserPane(const juce::String& title, Mode mode)
 
     listBox_.setModel(this);
     listBox_.setRowHeight(22);
+    listBox_.setMultipleSelectionEnabled(true);
     addAndMakeVisible(listBox_);
 
     footerLabel_.setFont(juce::FontOptions(10.5f));
@@ -143,7 +147,7 @@ void FileBrowserPane::reloadEntries()
     listBox_.repaint();
     footerLabel_.setText(
         juce::String(fileCount) + (mode_ == Mode::AudioFiles ? " Audiodatei(en)" : " Playlist(s)") +
-        u8("  \xc2\xb7  Doppelklick zum ") + (mode_ == Mode::AudioFiles ? "Abspielen" : "Laden"),
+        u8("  \xc2\xb7  Drag & Drop oder Doppelklick"),
         juce::dontSendNotification);
 }
 
@@ -208,6 +212,100 @@ void FileBrowserPane::paintListBoxItem(int rowNumber, juce::Graphics& g, int wid
     g.setColour(juce::Colour(0xff94a3b8));
     g.setFont(juce::FontOptions(10.5f));
     g.drawText(e.meta, width - 104, 0, 98, height, juce::Justification::centredRight);
+}
+
+juce::Array<juce::File> FileBrowserPane::collectSelectedFiles(bool includeDirectories) const
+{
+    juce::Array<juce::File> out;
+    const auto selected = listBox_.getSelectedRows();
+    for (int i = 0; i < selected.size(); ++i)
+    {
+        const int row = selected[i];
+        if (row < 0 || row >= static_cast<int>(entries_.size()))
+            continue;
+        const auto& e = entries_[static_cast<size_t>(row)];
+        if (e.isParent)
+            continue;
+        if (e.isDirectory && !includeDirectories)
+            continue;
+        out.add(e.file);
+    }
+    return out;
+}
+
+juce::var FileBrowserPane::getDragSourceDescription(const juce::SparseSet<int>& selectedRows)
+{
+    juce::Array<juce::var> pathArr;
+    for (int i = 0; i < selectedRows.size(); ++i)
+    {
+        const int row = selectedRows[i];
+        if (row < 0 || row >= static_cast<int>(entries_.size()))
+            continue;
+        const auto& e = entries_[static_cast<size_t>(row)];
+        if (e.isParent)
+            continue;
+        pathArr.add(e.file.getFullPathName());
+    }
+    if (pathArr.isEmpty())
+        return {};
+    return juce::String("wavedeck-browser-files:") + juce::JSON::toString(juce::var(pathArr), true);
+}
+
+void FileBrowserPane::listBoxItemClicked(int row, const juce::MouseEvent& e)
+{
+    if (!e.mods.isPopupMenu() || row < 0 || row >= static_cast<int>(entries_.size()))
+        return;
+
+    if (!listBox_.isRowSelected(row))
+        listBox_.selectRow(row, false, true);
+
+    const auto& clicked = entries_[static_cast<size_t>(row)];
+    if (clicked.isParent)
+        return;
+
+    juce::PopupMenu menu;
+    if (mode_ == Mode::AudioFiles)
+    {
+        const auto files = collectSelectedFiles(true);
+        const bool canPlaySingle = (!clicked.isDirectory && listBox_.getNumSelectedRows() <= 1);
+        menu.addItem(1, "Jetzt abspielen", canPlaySingle);
+        menu.addItem(2, u8("Zur Playlist hinzuf\xc3\xbcgen"), !files.isEmpty());
+        menu.addItem(3, u8("Als N\xc3\xa4" "chstes einreihen"), !files.isEmpty() && static_cast<bool>(onFilesQueueNextRequested));
+
+        menu.showMenuAsync(juce::PopupMenu::Options().withTargetScreenArea({ e.getScreenX(), e.getScreenY(), 1, 1 }),
+            [this, clickedFile = clicked.file, files](int choice)
+            {
+                if (choice == 1 && onFileActivated)
+                    onFileActivated(clickedFile);
+                else if (choice == 2)
+                {
+                    if (onFilesAddRequested) onFilesAddRequested(files);
+                    else if (files.size() == 1 && onFileAddRequested) onFileAddRequested(files[0]);
+                }
+                else if (choice == 3 && onFilesQueueNextRequested)
+                {
+                    onFilesQueueNextRequested(files);
+                }
+            });
+    }
+    else
+    {
+        const auto files = collectSelectedFiles(false);
+        menu.addItem(1, "Playlist laden (ersetzen)", !clicked.isDirectory);
+        menu.addItem(2, u8("Tracks an Playlist anh\xc3\xa4ngen"), !files.isEmpty());
+
+        menu.showMenuAsync(juce::PopupMenu::Options().withTargetScreenArea({ e.getScreenX(), e.getScreenY(), 1, 1 }),
+            [this, clickedFile = clicked.file, files](int choice)
+            {
+                if (choice == 1 && onFileActivated)
+                    onFileActivated(clickedFile);
+                else if (choice == 2)
+                {
+                    if (onFilesAddRequested) onFilesAddRequested(files);
+                    else if (files.size() == 1 && onFileAddRequested) onFileAddRequested(files[0]);
+                }
+            });
+    }
 }
 
 void FileBrowserPane::listBoxItemDoubleClicked(int row, const juce::MouseEvent&)

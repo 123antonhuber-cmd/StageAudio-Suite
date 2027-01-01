@@ -14,7 +14,7 @@ TransportHeaderComponent::TransportHeaderComponent(StageEngine& engineRef)
         if (onStartRequested)
             onStartRequested();
         else
-            engine.startPlayback();
+            engine.startPlayback("App (START-Button)");
     };
     addAndMakeVisible(startButton);
 
@@ -25,7 +25,7 @@ TransportHeaderComponent::TransportHeaderComponent(StageEngine& engineRef)
         if (onStopRequested)
             onStopRequested();
         else
-            engine.stopPlayback();
+            engine.stopPlayback("App (STOPP-Button)");
     };
     addAndMakeVisible(stopButton);
 

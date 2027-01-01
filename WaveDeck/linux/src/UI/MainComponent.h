@@ -8,6 +8,7 @@
 #include "Net/RemoteServer.h"
 #include "UI/FileBrowserPane.h"
 #include "UI/MixerPanelComponent.h"
+#include "UI/PlaylistComponent.h"
 #include "UI/TransportDockWindow.h"
 #include "UI/VuMeterComponent.h"
 #include "UI/WaveDeckLookAndFeel.h"
@@ -22,8 +23,9 @@ namespace wavedeck
 {
 
 class MainComponent : public juce::Component,
-                      private juce::Timer,
-                      private juce::ListBoxModel
+                      public juce::DragAndDropContainer,
+                      public juce::FileDragAndDropTarget,
+                      private juce::Timer
 {
 public:
     explicit MainComponent(int instanceNumber = 1);
@@ -33,9 +35,9 @@ public:
     void resized() override;
     bool keyPressed(const juce::KeyPress& key) override;
 
-    int getNumRows() override;
-    void paintListBoxItem(int rowNumber, juce::Graphics& g, int width, int height, bool rowIsSelected) override;
-    void listBoxItemDoubleClicked(int row, const juce::MouseEvent&) override;
+    // Fallback FileDragAndDropTarget (Drops außerhalb der Playlist hängen ans Ende an)
+    bool isInterestedInFileDrag(const juce::StringArray& files) override;
+    void filesDropped(const juce::StringArray& files, int x, int y) override;
 
 private:
     void timerCallback() override;
@@ -58,6 +60,15 @@ private:
     void openQrDialog();
     void restartRemoteServer();
     void addAudioFiles();
+    void insertDroppedFilesAt(const juce::Array<juce::File>& files, int insertIndex);
+    void reorderTracksToIndex(const std::vector<int>& indices, int insertIndex);
+    void moveSelectedTracksByOffset(int delta);
+    void moveSelectedTracksToTop();
+    void moveSelectedTracksToBottom();
+    void queueSelectedTracksNext();
+    void queueBrowserFilesNext(const juce::Array<juce::File>& files);
+    void resetCuesForSelectedTracks();
+    void removeSelectedTracks();
     void loadPlaylistFile(const juce::File& f, bool replace);
     void loadPlaylistDialog();
     void savePlaylistDialog();
@@ -146,11 +157,13 @@ private:
     // Middle Zone: Playlist + Playlist Browser + Mixer Rack
     juce::Label playlistHeaderLabel_;
     juce::TextButton addFilesBtn_{ "+ Dateien" };
+    juce::TextButton moveUpBtn_{ "^" };
+    juce::TextButton moveDownBtn_{ "v" };
     juce::TextButton loadM3uBtn_{ "Laden" };
     juce::TextButton saveM3uBtn_{ "Speichern" };
     juce::TextButton removeBtn_{ "Entfernen" };
     juce::TextButton clearBtn_{ "Leeren" };
-    juce::ListBox playlistBox_;
+    PlaylistComponent playlistComp_{ playlist_ };
     FileBrowserPane playlistBrowser_{ "Playlists", FileBrowserPane::Mode::Playlists };
     MixerPanelComponent mixerPanel_;
 

@@ -52,6 +52,8 @@ set(WAVEDECK_UI_SOURCES
     src/UI/MixerPanelComponent.cpp
     src/UI/FileBrowserPane.h
     src/UI/FileBrowserPane.cpp
+    src/UI/PlaylistComponent.h
+    src/UI/PlaylistComponent.cpp
     src/UI/QrDialogComponent.h
     src/UI/TransportDockWindow.h
     src/UI/TransportDockWindow.cpp

@@ -208,12 +208,112 @@ void testRemoteServerWebUiAndPauseEnd()
           "Linux RemoteStatusSnapshot serializes StageLight & Cue fields");
 }
 
+void testPlaylistReorderAndInsert()
+{
+    auto makeTrack = [](const juce::String& name)
+    {
+        wavedeck::TrackItem t;
+        t.title = name;
+        t.filePath = "/tmp/" + name + ".wav";
+        return t;
+    };
+
+    // 1. Single & Multi moveIndicesToIndex + currentIndex tracking
+    {
+        wavedeck::PlaylistModel pm;
+        for (const char* name : { "A", "B", "C", "D", "E" })
+            pm.addTrack(makeTrack(name));
+
+        // Nicht zusammenhängend {0(A), 3(D)} vor Index 2(C) -> {B, A, D, C, E}
+        auto r1 = pm.moveIndicesToIndex({ 0, 3 }, 2, 2); // current=C(2) -> 3
+        check(r1.changed && r1.newStartIndex == 1 && r1.movedCount == 2 && r1.newCurrentIndex == 3
+                  && pm.get(0)->title == "B" && pm.get(1)->title == "A"
+                  && pm.get(2)->title == "D" && pm.get(3)->title == "C" && pm.get(4)->title == "E",
+              "moveIndicesToIndex moves non-contiguous multi-selection and tracks currentIndex");
+
+        // No-op check
+        auto rNoOp = pm.moveIndicesToIndex({ 1, 2 }, 3, 3);
+        check(!rNoOp.changed && rNoOp.newStartIndex == 1,
+              "moveIndicesToIndex detects no-op move");
+
+        // moveIndicesByOffset up & boundary clamp
+        auto rUp = pm.moveIndicesByOffset({ 0, 2 }, -1, 3); // B(0) clamped, D(2)->1
+        check(rUp.changed && rUp.newCurrentIndex == 3
+                  && pm.get(0)->title == "B" && pm.get(1)->title == "D" && pm.get(2)->title == "A",
+              "moveIndicesByOffset moves up and clamps at top boundary");
+
+        // moveIndicesByOffset down
+        auto rDown = pm.moveIndicesByOffset({ 1, 3 }, +1, 3); // {D(1), C(3)} -> {2, 4}
+        check(rDown.changed && rDown.newCurrentIndex == 4
+                  && pm.get(2)->title == "D" && pm.get(4)->title == "C",
+              "moveIndicesByOffset moves non-contiguous selection down and tracks currentIndex");
+
+        // moveIndicesToTop & moveIndicesToBottom
+        auto rTop = pm.moveIndicesToTop({ 4 }, 4); // C -> 0
+        check(rTop.changed && rTop.newStartIndex == 0 && rTop.newCurrentIndex == 0 && pm.get(0)->title == "C",
+              "moveIndicesToTop moves track to index 0");
+        auto rBot = pm.moveIndicesToBottom({ 0 }, 0); // C -> 4
+        check(rBot.changed && rBot.newStartIndex == 4 && rBot.newCurrentIndex == 4 && pm.get(4)->title == "C",
+              "moveIndicesToBottom moves track to end");
+
+        // moveIndicesAfterReference (Als Nächstes einreihen)
+        auto rNext = pm.moveIndicesAfterReference({ 3 }, 0, 0);
+        check(rNext.changed && rNext.newStartIndex == 1 && rNext.newCurrentIndex == 0,
+              "moveIndicesAfterReference queues selection right after current track");
+
+        // removeIndices
+        int cur = 2;
+        const int rem = pm.removeIndices({ 0, 2 }, cur);
+        check(rem == 2 && cur == -1 && pm.size() == 3,
+              "removeIndices removes multiple items and resets removed currentIndex");
+        cur = 2;
+        const int rem2 = pm.removeIndices({ 0 }, cur);
+        check(rem2 == 1 && cur == 1 && pm.size() == 2,
+              "removeIndices shifts currentIndex down when earlier track removed");
+    }
+
+    // 2. insertFilesAt (Audio-Datei, Ordner, M3U an exakter Drop-Position)
+    {
+        const auto tmp = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                             .getChildFile("wavedeck_dnd_test_" + juce::String(juce::Random::getSystemRandom().nextInt(999999)));
+        tmp.deleteRecursively();
+        tmp.createDirectory();
+        const auto subDir = tmp.getChildFile("sub");
+        subDir.createDirectory();
+        const auto f1 = tmp.getChildFile("Alpha.wav"); f1.replaceWithText("x");
+        const auto f2 = subDir.getChildFile("Beta.flac"); f2.replaceWithText("x");
+        const auto f3 = tmp.getChildFile("Gamma.mp3"); f3.replaceWithText("x");
+        const auto m3u = tmp.getChildFile("extra.m3u");
+        m3u.replaceWithText("#EXTM3U\n#EXTINF:123,Artist - Gamma\nGamma.mp3\n");
+
+        wavedeck::PlaylistModel pm;
+        pm.addTrack(makeTrack("Start"));
+        pm.addTrack(makeTrack("End"));
+        int cur = 1; // "End"
+        juce::Array<juce::File> dropList;
+        dropList.add(f1);
+        dropList.add(subDir);
+        dropList.add(m3u);
+        const int inserted = pm.insertFilesAt(1, dropList, cur);
+        check(inserted == 3 && cur == 4 && pm.size() == 5
+                  && pm.get(0)->title == "Start"
+                  && pm.get(1)->title == "Alpha"
+                  && pm.get(2)->title == "Beta"
+                  && pm.get(3)->title == "Gamma"
+                  && pm.get(3)->artist == "Artist"
+                  && pm.get(4)->title == "End",
+              "insertFilesAt inserts audio files, directory contents, and m3u tracks at exact drop index");
+        tmp.deleteRecursively();
+    }
+}
+
 } // namespace
 
 int main()
 {
     testConfigRoundtrip();
     testPlaylistM3uPlsAndCues();
+    testPlaylistReorderAndInsert();
     testThemesAndQrAndUtf8();
     testStageLightMockHttp();
     testRemoteServerWebUiAndPauseEnd();

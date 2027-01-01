@@ -164,6 +164,32 @@ juce::String StageWebServer::computeWebSocketAcceptKey(const juce::String& clien
     return juce::Base64::toBase64(digest.data(), digest.size());
 }
 
+juce::String StageWebServer::describeWebClient(const juce::String& peerIp, const juce::String& userAgent)
+{
+    juce::String cleanIp = peerIp.trim();
+    if (cleanIp.startsWithIgnoreCase("::ffff:"))
+        cleanIp = cleanIp.substring(7);
+
+    const juce::String ua = userAgent.toLowerCase();
+    juce::String device = "Browser";
+    if (ua.contains("ipad"))
+        device = "iPad";
+    else if (ua.contains("iphone"))
+        device = "iPhone";
+    else if (ua.contains("android"))
+        device = "Android";
+    else if (ua.contains("macintosh") || ua.contains("mac os x"))
+        device = "macOS";
+    else if (ua.contains("windows"))
+        device = "Windows";
+    else if (ua.contains("linux"))
+        device = "Linux";
+
+    if (cleanIp.isNotEmpty())
+        return "Web-Remote (" + device + " / " + cleanIp + ")";
+    return "Web-Remote (" + device + ")";
+}
+
 juce::StringArray StageWebServer::getLocalIpv4Addresses()
 {
     juce::StringArray privateLan;
@@ -482,6 +508,7 @@ void StageWebServer::handleClientSession(std::shared_ptr<ClientSession> session)
 
     std::string upgradeHeader;
     std::string wsKeyHeader;
+    std::string userAgentHeader;
     if (firstLineEnd != std::string::npos)
     {
         size_t pos = firstLineEnd + 2;
@@ -500,10 +527,16 @@ void StageWebServer::handleClientSession(std::shared_ptr<ClientSession> session)
                     upgradeHeader = toLowerAscii(val);
                 else if (key == "sec-websocket-key")
                     wsKeyHeader = val;
+                else if (key == "user-agent")
+                    userAgentHeader = val;
             }
             pos = next + 2;
         }
     }
+
+    session->clientLabel = describeWebClient(
+        sock->getHostName(),
+        juce::String::fromUTF8(userAgentHeader.data(), static_cast<int>(userAgentHeader.size())));
 
     if (method != "GET")
     {
@@ -757,7 +790,7 @@ void StageWebServer::handleWebSocketLoop(const std::shared_ptr<ClientSession>& s
 
             if (fin && !fragmentedMsg.empty())
             {
-                handleIncomingCommandJson(fragmentedMsg);
+                handleIncomingCommandJson(fragmentedMsg, session->clientLabel);
                 fragmentedMsg.clear();
             }
         }
@@ -781,7 +814,7 @@ void StageWebServer::dispatchAction(std::function<void()> fn)
     fn();
 }
 
-void StageWebServer::handleIncomingCommandJson(const std::string& jsonText)
+void StageWebServer::handleIncomingCommandJson(const std::string& jsonText, const juce::String& clientLabel)
 {
     const juce::var parsed = juce::JSON::parse(juce::String::fromUTF8(jsonText.data(), static_cast<int>(jsonText.size())));
     auto* obj = parsed.getDynamicObject();
@@ -796,13 +829,19 @@ void StageWebServer::handleIncomingCommandJson(const std::string& jsonText)
         cb = callbacks;
     }
 
-    if (cmd == "start" && cb.onStart)
+    if (cmd == "start")
     {
-        dispatchAction(cb.onStart);
+        if (cb.onStartFromClient)
+            dispatchAction([fn = cb.onStartFromClient, clientLabel]() { fn(clientLabel); });
+        else if (cb.onStart)
+            dispatchAction(cb.onStart);
     }
-    else if (cmd == "stop" && cb.onStop)
+    else if (cmd == "stop")
     {
-        dispatchAction(cb.onStop);
+        if (cb.onStopFromClient)
+            dispatchAction([fn = cb.onStopFromClient, clientLabel]() { fn(clientLabel); });
+        else if (cb.onStop)
+            dispatchAction(cb.onStop);
     }
     else if (cmd == "panic" && cb.onPanic)
     {

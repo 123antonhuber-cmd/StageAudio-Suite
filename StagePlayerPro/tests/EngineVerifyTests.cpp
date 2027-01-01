@@ -1570,6 +1570,65 @@ int main()
                        && webHtmlStart.contains("state.liveLock")
                        && webHtmlStart.contains("2600"),
                        "Web-App HTML enthält Live-Lock Doppel-Start-Schutz mit 2,6s-Fenster");
+
+            // M) Show-Log Transport-Quellangaben (StageEngine, MidiRemoteController & StageWebServer)
+            engine.stopPlayback();
+            engine.consumeLastTransportCommandSource(true);
+            engine.consumeLastTransportCommandSource(false);
+
+            engine.startPlayback("App (START-Button)");
+            const juce::String srcStart = engine.consumeLastTransportCommandSource(true);
+            const juce::String srcStartCleared = engine.consumeLastTransportCommandSource(true);
+            engine.stopPlayback("Tastatur (Esc)");
+            const juce::String srcStop = engine.consumeLastTransportCommandSource(false);
+            expectTrue(srcStart == "App (START-Button)"
+                       && srcStartCleared.isEmpty()
+                       && srcStop == "Tastatur (Esc)",
+                       "StageEngine speichert und verbraucht Start/Stopp-Quellangaben korrekt");
+
+            // MIDI-Rohbefehl & Portname landen in der Start-/Stopp-Quelle
+            dsCtrl.resetStopArmState();
+            stage::MidiRemoteConfig srcMidiCfg;
+            srcMidiCfg.midiInputPortId = "";
+            srcMidiCfg.toggleTrigger = { stage::MidiTriggerType::ControlChange, 1, 64, 127, -1 };
+            dsCtrl.applyConfig(srcMidiCfg);
+            dsCtrl.setTestClockMs(50000.0);
+            dsCtrl.processIncomingMidi(juce::MidiMessage::controllerEvent(1, 64, 127));
+            const juce::String midiStartSrc = engine.consumeLastTransportCommandSource(true);
+            dsCtrl.setTestClockMs(51000.0);
+            dsCtrl.processIncomingMidi(juce::MidiMessage::controllerEvent(1, 64, 127));
+            dsCtrl.setTestClockMs(51500.0);
+            dsCtrl.processIncomingMidi(juce::MidiMessage::controllerEvent(1, 64, 127));
+            const juce::String midiStopSrc = engine.consumeLastTransportCommandSource(false);
+            expectTrue(engine.isPlaying() == false
+                       && midiStartSrc.contains("MIDI (")
+                       && midiStartSrc.contains("CC #64")
+                       && midiStopSrc.contains("MIDI (")
+                       && midiStopSrc.contains(utf8("2× bestätigt")),
+                       "MidiRemoteController übermittelt Port, Rohbefehl und Doppel-Stopp-Hinweis ans Show-Log");
+
+            // Doppel-Start markiert [2× bestätigt]
+            dsCtrl.setTestClockMs(55000.0);
+            dsCtrl.triggerDoubleStartOnly("App (START-Button)");
+            dsCtrl.setTestClockMs(55400.0);
+            dsCtrl.triggerDoubleStartOnly("App (START-Button)");
+            const juce::String dblStartSrc = engine.consumeLastTransportCommandSource(true);
+            engine.stopPlayback();
+            engine.consumeLastTransportCommandSource(false);
+            expectTrue(dblStartSrc.contains("App (START-Button)")
+                       && dblStartSrc.contains(utf8("2× bestätigt")),
+                       "triggerDoubleStartOnly markiert bestätigten Start im Show-Log");
+
+            // Web-Client Beschreibung (User-Agent + IPv4-mapped IPv6 bereinigen)
+            const auto ipadLabel = stage::StageWebServer::describeWebClient(
+                "::ffff:192.168.1.42",
+                "Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15");
+            const auto androidLabel = stage::StageWebServer::describeWebClient(
+                "10.0.0.12",
+                "Mozilla/5.0 (Linux; Android 14; Pixel 8)");
+            expectTrue(ipadLabel == "Web-Remote (iPad / 192.168.1.42)"
+                       && androidLabel == "Web-Remote (Android / 10.0.0.12)",
+                       "StageWebServer::describeWebClient erkennt Gerätetyp und bereinigt IP-Adresse");
         }
     }
 
