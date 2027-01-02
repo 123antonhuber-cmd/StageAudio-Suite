@@ -493,6 +493,10 @@ await RunTest("UsbDriveService helpers, cache copy & AppSettings.UsbAliases roun
 
     var settings = new AppSettings
     {
+        WindowLeft = 100,
+        WindowTop = 100,
+        TransportFloatLeft = 150,
+        TransportFloatTop = 150,
         UsbAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             ["vol:1234ABCD"] = "Funkenmariechen",
