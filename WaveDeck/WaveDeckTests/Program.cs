@@ -472,5 +472,68 @@ await RunTest("App.xaml ContextMenu, MenuItem and Separator styles override Aero
     return Task.CompletedTask;
 });
 
+await RunTest("UsbDriveService helpers, cache copy & AppSettings.UsbAliases roundtrip", () =>
+{
+    Assert(UsbDriveService.NormalizeDriveRoot("E:") == @"E:\", "NormalizeDriveRoot should add trailing backslash");
+    Assert(UsbDriveService.BuildDisplayName("Prinzengarde", "INTENSO", @"E:\") == "Prinzengarde", "Alias takes precedence");
+    Assert(UsbDriveService.BuildDisplayName("", "INTENSO", @"E:\") == "INTENSO", "Volume label used when alias empty");
+    Assert(UsbDriveService.BuildDisplayName("", "", @"E:\") == "USB E:", "Fallback uses drive letter");
+    Assert(UsbDriveService.IsPathOnDrive(@"E:\Einmarsch\track.mp3", @"E:\"), "IsPathOnDrive matches child path");
+    Assert(!UsbDriveService.IsPathOnDrive(@"F:\track.mp3", @"E:\"), "IsPathOnDrive rejects other drive");
+
+    var playlist = new List<TrackItem>
+    {
+        new() { FilePath = @"E:\01.mp3", Title = "One" },
+        new() { FilePath = @"C:\Music\02.wav", Title = "Two" },
+        new() { FilePath = @"E:\Sub\03.flac", Title = "Three" }
+    };
+    var affected = UsbDriveService.FindAffectedTrackIndices(playlist, @"E:\");
+    Assert(affected.Count == 2 && affected[0] == 0 && affected[1] == 2, "FindAffectedTrackIndices finds matching tracks");
+
+    var settings = new AppSettings
+    {
+        UsbAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["vol:1234ABCD"] = "Funkenmariechen",
+            ["vol:5678EF01"] = "Elferrat"
+        }
+    };
+    var json = JsonSerializer.Serialize(settings);
+    var loaded = JsonSerializer.Deserialize<AppSettings>(json)!;
+    Assert(loaded.UsbAliases != null && loaded.UsbAliases.Count == 2 && loaded.UsbAliases["vol:1234ABCD"] == "Funkenmariechen",
+        "AppSettings.UsbAliases roundtrips via JSON");
+
+    var tmp = Path.Combine(Path.GetTempPath(), "wavedeck_usb_test_" + Guid.NewGuid().ToString("N"));
+    var stickDir = Path.Combine(tmp, "stick");
+    var cacheDir = Path.Combine(tmp, "cache");
+    var subDir = Path.Combine(stickDir, "Show");
+    Directory.CreateDirectory(subDir);
+    try
+    {
+        var f1 = Path.Combine(stickDir, "01_Intro.mp3");
+        var f2 = Path.Combine(subDir, "02_Main.wav");
+        var m3u = Path.Combine(stickDir, "set.m3u");
+        File.WriteAllText(f1, "mp3");
+        File.WriteAllText(f2, "wav");
+        File.WriteAllText(m3u, "#EXTM3U");
+
+        UsbDriveService.ScanDriveMediaCounts(stickDir, out int audioCnt, out int plCnt);
+        Assert(audioCnt == 2 && plCnt == 1, $"Expected 2 audio & 1 playlist, got {audioCnt}/{plCnt}");
+
+        var drive = new UsbDriveInfo { Id = "vol:TEST", RootPath = stickDir, Alias = "Garde Mix" };
+        var res = UsbDriveService.CopyStickAudioToCache(drive, cacheDir);
+        Assert(res.Ok && res.CopiedAudioFiles.Count == 2, "CopyStickAudioToCache copies both audio files");
+        Assert(res.OriginalToCachedPath.ContainsKey(f1) && File.Exists(res.OriginalToCachedPath[f1]), "Copied file 1 exists");
+        Assert(res.OriginalToCachedPath.ContainsKey(f2) && File.Exists(res.OriginalToCachedPath[f2]), "Copied file 2 exists");
+    }
+    finally
+    {
+        if (Directory.Exists(tmp))
+            Directory.Delete(tmp, recursive: true);
+    }
+
+    return Task.CompletedTask;
+});
+
 Console.WriteLine($"WaveDeckTests finished: {passed} passed, {failed} failed.");
 return failed == 0 ? 0 : 1;

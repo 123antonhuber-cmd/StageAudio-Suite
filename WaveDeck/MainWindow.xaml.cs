@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Win32;
@@ -25,9 +26,13 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<TrackItem> _playlist = [];
     private readonly DispatcherTimer _uiTimer;
     private readonly DispatcherTimer _stageLightTimer;
+    private readonly DispatcherTimer _usbTimer;
     private readonly StageLightClient _stageLight = new();
     private bool _stageLightConnected;
     private bool _stageLightPollBusy;
+    private bool _usbScanBusy;
+    private List<UsbDriveInfo> _connectedUsbDrives = [];
+    private readonly HashSet<string> _cachedUsbStickIds = new(StringComparer.OrdinalIgnoreCase);
     private readonly Random _rng = new();
     private readonly TransportBarControl _transportBar = new();
     private RemoteApiServer? _remoteApi;
@@ -93,11 +98,18 @@ public partial class MainWindow : Window
         _stageLightTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
         _stageLightTimer.Tick += async (_, _) => await PollStageLightAsync();
 
+        // USB-Stick live detection (fallback polling every 2 s + instant WM_DEVICECHANGE)
+        _usbTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        _usbTimer.Tick += async (_, _) => await RefreshUsbDrivesAsync();
+        WireUsbStickBarEvents();
+
         LoadSettingsAndInit();
         _isInitializing = false;
         _uiTimer.Start();
         _stageLightTimer.Start();
+        _usbTimer.Start();
         _ = PollStageLightAsync(forceLoadScenes: true);
+        _ = RefreshUsbDrivesAsync();
 
         // Start built-in Remote API & Tablet Web Remote (Instanz 1 -> 18401, Instanz 2 -> 18402, ...)
         UpdateRemoteSnapshot();
@@ -312,6 +324,7 @@ public partial class MainWindow : Window
         LeftBrowser.ApplyTheme(theme);
         RightBrowser.ApplyTheme(theme);
         PlaylistBrowser.ApplyTheme(theme);
+        UsbStickBar.ApplyTheme(theme);
         if (!_isInitializing)
             UpdateDspLabelsAndVisualState();
         return theme;
@@ -2798,6 +2811,7 @@ public partial class MainWindow : Window
     {
         _uiTimer.Stop();
         _stageLightTimer.Stop();
+        _usbTimer.Stop();
         _waveformCts?.Cancel();
 
         _settings.TransportUndocked = _floatingTransportWindow != null;
@@ -2859,5 +2873,269 @@ public partial class MainWindow : Window
         _remoteApi?.Dispose();
         _stageLight.Dispose();
         _audio.Dispose();
+    }
+
+    // ==================== USB-STICK VERWALTUNG (TANZGRUPPEN / FASCHINGSGARDEN) ====================
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        if (PresentationSource.FromVisual(this) is HwndSource source)
+            source.AddHook(WndProcDeviceChange);
+    }
+
+    private IntPtr WndProcDeviceChange(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        const int WM_DEVICECHANGE = 0x0219;
+        const int DBT_DEVICEARRIVAL = 0x8000;
+        const int DBT_DEVICEREMOVECOMPLETE = 0x8004;
+        if (msg == WM_DEVICECHANGE && (wParam.ToInt32() == DBT_DEVICEARRIVAL || wParam.ToInt32() == DBT_DEVICEREMOVECOMPLETE))
+        {
+            _ = Dispatcher.BeginInvoke(async () => await RefreshUsbDrivesAsync());
+        }
+        return IntPtr.Zero;
+    }
+
+    private void WireUsbStickBarEvents()
+    {
+        UsbStickBar.RefreshRequested += () => _ = RefreshUsbDrivesAsync();
+        UsbStickBar.OpenInLeftBrowserRequested += d => OpenUsbDriveInBrowser(d, targetRight: false);
+        UsbStickBar.OpenInRightBrowserRequested += d => OpenUsbDriveInBrowser(d, targetRight: true);
+        UsbStickBar.AddAllToPlaylistRequested += d => _ = AddAllUsbTracksToPlaylistAsync(d);
+        UsbStickBar.SafeCopyToPlaylistRequested += d => _ = SafeCopyUsbStickToPlaylistAsync(d, ejectAfterCopy: false);
+        UsbStickBar.RenameAliasRequested += RenameUsbAlias;
+        UsbStickBar.ResetAliasRequested += ResetUsbAlias;
+        UsbStickBar.SafeEjectRequested += d => _ = SafeEjectUsbDriveAsync(d);
+    }
+
+    private void RefreshUsbBarVisualState()
+    {
+        var refCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        string? playingRoot = null;
+        foreach (var d in _connectedUsbDrives)
+        {
+            var affected = UsbDriveService.FindAffectedTrackIndices(_playlist, d.RootPath);
+            if (affected.Count > 0)
+                refCounts[d.RootPath] = affected.Count;
+            if (_currentTrack != null && UsbDriveService.IsPathOnDrive(_currentTrack.FilePath, d.RootPath))
+                playingRoot = d.RootPath;
+        }
+        UsbStickBar.UpdateDrives(_connectedUsbDrives, _cachedUsbStickIds, refCounts, playingRoot, LeftBrowser.CurrentPath);
+    }
+
+    private async Task RefreshUsbDrivesAsync()
+    {
+        if (_usbScanBusy)
+            return;
+        _usbScanBusy = true;
+        try
+        {
+            var aliasesSnapshot = _settings.UsbAliases != null
+                ? new Dictionary<string, string>(_settings.UsbAliases, StringComparer.OrdinalIgnoreCase)
+                : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+            var scanned = await Task.Run(() => UsbDriveService.ScanConnectedDrives(aliasesSnapshot));
+            var prev = _connectedUsbDrives;
+
+            // Abgezogene Sticks prüfen
+            foreach (var oldDrive in prev)
+            {
+                bool stillPresent = scanned.Any(d => string.Equals(d.RootPath, oldDrive.RootPath, StringComparison.OrdinalIgnoreCase));
+                if (!stillPresent)
+                {
+                    var affected = UsbDriveService.FindAffectedTrackIndices(_playlist, oldDrive.RootPath);
+                    bool playingRemoved = _currentTrack != null && UsbDriveService.IsPathOnDrive(_currentTrack.FilePath, oldDrive.RootPath);
+                    if (affected.Count > 0 || playingRemoved)
+                    {
+                        var warn = $"ACHTUNG: USB-Stick \"{oldDrive.DisplayName}\" wurde abgezogen! ";
+                        if (playingRemoved)
+                            warn += "Der aktuell geladene Track lag auf diesem Stick! ";
+                        warn += $"{affected.Count} Playlist-Track(s) betroffen.";
+                        UsbStickBar.ShowUnplugWarning(warn);
+                        StatusBarText.Text = warn;
+                    }
+
+                    var musicDir = Environment.GetFolderPath(Environment.SpecialFolder.MyMusic);
+                    if (UsbDriveService.IsPathOnDrive(LeftBrowser.CurrentPath, oldDrive.RootPath))
+                        LeftBrowser.NavigateTo(musicDir);
+                    if (UsbDriveService.IsPathOnDrive(RightBrowser.CurrentPath, oldDrive.RootPath))
+                        RightBrowser.NavigateTo(musicDir);
+                }
+            }
+
+            // Neu eingesteckte Sticks melden
+            if (prev.Count > 0 || scanned.Count == 1)
+            {
+                foreach (var nd in scanned)
+                {
+                    bool wasThere = prev.Any(d => string.Equals(d.RootPath, nd.RootPath, StringComparison.OrdinalIgnoreCase));
+                    if (!wasThere)
+                        StatusBarText.Text = $"USB-Stick erkannt: \"{nd.DisplayName}\" ({nd.AudioFileCount} Audio-Datei(en))";
+                }
+            }
+
+            _connectedUsbDrives = scanned;
+            RefreshUsbBarVisualState();
+        }
+        finally
+        {
+            _usbScanBusy = false;
+        }
+    }
+
+    private void OpenUsbDriveInBrowser(UsbDriveInfo drive, bool targetRight)
+    {
+        if (!Directory.Exists(drive.RootPath))
+        {
+            StatusBarText.Text = $"USB-Stick nicht mehr erreichbar: {drive.DisplayName}";
+            _ = RefreshUsbDrivesAsync();
+            return;
+        }
+
+        if (targetRight)
+        {
+            if (ToggleRightBrowserBtn.IsChecked != true)
+            {
+                ToggleRightBrowserBtn.IsChecked = true;
+                ApplyBrowserPaneVisibility();
+            }
+            RightBrowser.NavigateTo(drive.RootPath);
+            StatusBarText.Text = $"USB-Stick \"{drive.DisplayName}\" in Dateifenster 2 geöffnet.";
+        }
+        else
+        {
+            if (ToggleLeftBrowserBtn.IsChecked != true)
+            {
+                ToggleLeftBrowserBtn.IsChecked = true;
+                ApplyBrowserPaneVisibility();
+            }
+            LeftBrowser.NavigateTo(drive.RootPath);
+            StatusBarText.Text = $"USB-Stick \"{drive.DisplayName}\" in Dateifenster 1 geöffnet.";
+        }
+        RefreshUsbBarVisualState();
+    }
+
+    private async Task AddAllUsbTracksToPlaylistAsync(UsbDriveInfo drive)
+    {
+        var files = new List<string>();
+        await Task.Run(() => UsbDriveService.ScanDriveMediaCounts(drive.RootPath, out _, out _, files));
+        if (files.Count == 0)
+        {
+            StatusBarText.Text = $"Keine Audio-Dateien auf \"{drive.DisplayName}\" gefunden.";
+            return;
+        }
+        await AddPathsToPlaylistAsync(files);
+        RefreshUsbBarVisualState();
+    }
+
+    private async Task SafeCopyUsbStickToPlaylistAsync(UsbDriveInfo drive, bool ejectAfterCopy)
+    {
+        StatusBarText.Text = $"Kopiere Tracks von \"{drive.DisplayName}\" sicher lokal …";
+        var copyRes = await Task.Run(() => UsbDriveService.CopyStickAudioToCache(drive));
+        if (!copyRes.Ok)
+        {
+            StatusBarText.Text = $"Lokale Sicherung fehlgeschlagen: {copyRes.ErrorMessage}";
+            return;
+        }
+
+        int rewritten = 0;
+        var presentPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in _playlist)
+        {
+            if (copyRes.OriginalToCachedPath.TryGetValue(item.FilePath, out var cachedPath))
+            {
+                item.FilePath = cachedPath;
+                rewritten++;
+            }
+            presentPaths.Add(item.FilePath);
+        }
+
+        var toAppend = copyRes.CopiedAudioFiles.Where(p => !presentPaths.Contains(p)).ToList();
+        if (toAppend.Count > 0)
+            await AddPathsToPlaylistAsync(toAppend);
+
+        _cachedUsbStickIds.Add(drive.Id);
+        RefreshUsbBarVisualState();
+        StatusBarText.Text = $"\"{drive.DisplayName}\" sicher lokal gesichert ({copyRes.CopiedAudioFiles.Count} Tracks, {rewritten} verknüpft) — Stick kann abgezogen werden.";
+
+        if (ejectAfterCopy)
+            await PerformUsbEjectAsync(drive);
+    }
+
+    private void RenameUsbAlias(UsbDriveInfo drive)
+    {
+        var newName = UsbStickBarControl.PromptAlias(this, drive);
+        if (newName == null)
+            return;
+
+        _settings.UsbAliases ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (string.IsNullOrWhiteSpace(newName))
+            _settings.UsbAliases.Remove(drive.Id);
+        else
+            _settings.UsbAliases[drive.Id] = newName;
+
+        _settings.Save(App.InstanceNumber);
+        foreach (var d in _connectedUsbDrives)
+        {
+            if (string.Equals(d.Id, drive.Id, StringComparison.OrdinalIgnoreCase))
+                d.Alias = newName;
+        }
+        RefreshUsbBarVisualState();
+        StatusBarText.Text = $"USB-Stick umbenannt: \"{(string.IsNullOrWhiteSpace(newName) ? drive.VolumeLabel : newName)}\"";
+    }
+
+    private void ResetUsbAlias(UsbDriveInfo drive)
+    {
+        _settings.UsbAliases?.Remove(drive.Id);
+        _settings.Save(App.InstanceNumber);
+        foreach (var d in _connectedUsbDrives)
+        {
+            if (string.Equals(d.Id, drive.Id, StringComparison.OrdinalIgnoreCase))
+                d.Alias = string.Empty;
+        }
+        RefreshUsbBarVisualState();
+        StatusBarText.Text = $"Alias zurückgesetzt: \"{drive.VolumeLabel}\"";
+    }
+
+    private async Task SafeEjectUsbDriveAsync(UsbDriveInfo drive)
+    {
+        var affected = UsbDriveService.FindAffectedTrackIndices(_playlist, drive.RootPath);
+        if (affected.Count > 0)
+        {
+            var res = MessageBox.Show(
+                this,
+                $"Es liegen noch {affected.Count} ungesicherte Track(s) vom Stick \"{drive.DisplayName}\" in der Playlist.\n\n"
+                    + "Ja = Erst lokal kopieren & auswerfen\n"
+                    + "Nein = Trotzdem auswerfen\n"
+                    + "Abbrechen = Stick verbunden lassen",
+                "USB-Stick wird noch verwendet",
+                MessageBoxButton.YesNoCancel,
+                MessageBoxImage.Warning);
+
+            if (res == MessageBoxResult.Cancel)
+                return;
+            if (res == MessageBoxResult.Yes)
+            {
+                await SafeCopyUsbStickToPlaylistAsync(drive, ejectAfterCopy: true);
+                return;
+            }
+        }
+
+        await PerformUsbEjectAsync(drive);
+    }
+
+    private async Task PerformUsbEjectAsync(UsbDriveInfo drive)
+    {
+        var musicDir = Environment.GetFolderPath(Environment.SpecialFolder.MyMusic);
+        if (UsbDriveService.IsPathOnDrive(LeftBrowser.CurrentPath, drive.RootPath))
+            LeftBrowser.NavigateTo(musicDir);
+        if (UsbDriveService.IsPathOnDrive(RightBrowser.CurrentPath, drive.RootPath))
+            RightBrowser.NavigateTo(musicDir);
+
+        StatusBarText.Text = $"Werfe \"{drive.DisplayName}\" sicher aus …";
+        var (ok, msg) = await UsbDriveService.EjectDriveAsync(drive);
+        StatusBarText.Text = msg;
+        if (ok)
+            await RefreshUsbDrivesAsync();
     }
 }

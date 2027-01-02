@@ -58,6 +58,9 @@ public sealed class AppSettings
     public bool ShowMixerPanel { get; set; } = false;
     public double UiScale { get; set; } = 1.0;
 
+    // USB-Stick Tanzgruppen-Aliase (stabile Volume-ID -> Anzeigename)
+    public Dictionary<string, string>? UsbAliases { get; set; }
+
     // Scalable & dockable transport bar
     public double TransportScale { get; set; } = 1.0;
     public bool TransportUndocked { get; set; } = false;

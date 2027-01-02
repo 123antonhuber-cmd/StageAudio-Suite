@@ -1,6 +1,7 @@
 #include "UI/MainComponent.h"
 #include "UI/QrDialogComponent.h"
 
+#include <algorithm>
 #include <thread>
 
 namespace wavedeck
@@ -413,7 +414,11 @@ MainComponent::MainComponent(int instanceNumber)
     {
         queueBrowserFilesNext(files);
     };
-    leftBrowser_.onDirectoryChanged = [this](const juce::File& d) { config_.leftBrowserPath = d.getFullPathName(); };
+    leftBrowser_.onDirectoryChanged = [this](const juce::File& d)
+    {
+        config_.leftBrowserPath = d.getFullPathName();
+        refreshUsbBarVisualState();
+    };
     leftBrowser_.navigateTo(config_.leftBrowserPath.isNotEmpty()
         ? juce::File(config_.leftBrowserPath)
         : juce::File::getSpecialLocation(juce::File::userMusicDirectory));
@@ -428,6 +433,18 @@ MainComponent::MainComponent(int instanceNumber)
         ? juce::File(config_.rightBrowserPath)
         : juce::File::getSpecialLocation(juce::File::userHomeDirectory));
     addAndMakeVisible(rightBrowser_);
+
+    // USB-Stick-Schnellzugriff (Tanzgruppen / Faschingsgarden)
+    usbBar_.onRefreshRequested = [this] { refreshUsbDrivesAsync(); };
+    usbBar_.onOpenInLeftBrowser = [this](const UsbDriveInfo& d) { openUsbDriveInBrowser(d, false); };
+    usbBar_.onOpenInRightBrowser = [this](const UsbDriveInfo& d) { openUsbDriveInBrowser(d, true); };
+    usbBar_.onAddAllToPlaylist = [this](const UsbDriveInfo& d) { addAllUsbTracksToPlaylist(d); };
+    usbBar_.onSafeCopyToPlaylist = [this](const UsbDriveInfo& d) { safeCopyUsbStickToPlaylist(d, false); };
+    usbBar_.onRenameAlias = [this](const UsbDriveInfo& d) { promptRenameUsbAlias(d); };
+    usbBar_.onResetAlias = [this](const UsbDriveInfo& d) { resetUsbAlias(d); };
+    usbBar_.onSafeEject = [this](const UsbDriveInfo& d) { safeEjectUsbDrive(d); };
+    usbBar_.onWarningVisibilityChanged = [this] { resized(); };
+    addAndMakeVisible(usbBar_);
 
     // Footer
     statusBarLabel_.setText(audioErr.isEmpty()
@@ -476,6 +493,7 @@ MainComponent::MainComponent(int instanceNumber)
     applyTheme(config_.themeKey);
     restartRemoteServer();
     updateStatusUi();
+    refreshUsbDrivesAsync();
 
     setSize(1280, 820);
     startTimer(66);
@@ -508,6 +526,7 @@ void MainComponent::applyTheme(const juce::String& themeKey)
     waveform_.setTheme(theme_);
     mixerPanel_.setTheme(theme_);
     playlistComp_.setTheme(theme_);
+    usbBar_.setTheme(theme_);
     playlistBrowser_.setTheme(theme_);
     leftBrowser_.setTheme(theme_);
     rightBrowser_.setTheme(theme_);
@@ -720,14 +739,14 @@ void MainComponent::resized()
 
     r.removeFromBottom(6);
 
-    // 4. Bottom 2 Audio Browsers (if visible)
+    // 4. Bottom 2 Audio Browsers (if visible) + USB-Stick Bar directly above them
     const bool anyBottom = config_.showLeftBrowser || config_.showRightBrowser;
     leftBrowser_.setVisible(config_.showLeftBrowser);
     rightBrowser_.setVisible(config_.showRightBrowser);
     if (anyBottom)
     {
         auto bArea = r.removeFromBottom(juce::jmax(135, r.getHeight() * 44 / 100));
-        r.removeFromBottom(6);
+        r.removeFromBottom(5);
         if (config_.showLeftBrowser && config_.showRightBrowser)
         {
             const int bw = (bArea.getWidth() - 6) / 2;
@@ -740,6 +759,9 @@ void MainComponent::resized()
         else
             rightBrowser_.setBounds(bArea);
     }
+
+    usbBar_.setBounds(r.removeFromBottom(usbBar_.getPreferredHeight()));
+    r.removeFromBottom(6);
 
     // Middle Zone: Playlist + PlaylistBrowser + Mixer Rack
     mixerPanel_.setVisible(config_.showMixerPanel);
@@ -1544,6 +1566,311 @@ void MainComponent::timerCallback()
         pollTickCounter_ = 0;
         refreshStageLightAsync(false);
     }
+    if (++usbPollTickCounter_ >= 60)
+    {
+        usbPollTickCounter_ = 0;
+        refreshUsbDrivesAsync();
+    }
+}
+
+void MainComponent::refreshUsbBarVisualState()
+{
+    std::map<juce::String, int> refCounts;
+    juce::String playingMount;
+    const auto* curTrack = playlist_.get(currentIndex_);
+    for (const auto& d : connectedUsbDrives_)
+    {
+        const auto affected = UsbDriveService::findAffectedPlaylistIndices(playlist_, d.mountPath);
+        if (!affected.empty())
+            refCounts[d.mountPath] = static_cast<int>(affected.size());
+        if (curTrack != nullptr && UsbDriveService::isPathOnMount(curTrack->filePath, d.mountPath))
+            playingMount = d.mountPath;
+    }
+    usbBar_.updateDrives(connectedUsbDrives_,
+                         cachedUsbStickIds_,
+                         refCounts,
+                         playingMount,
+                         leftBrowser_.getCurrentDirectory().getFullPathName());
+}
+
+void MainComponent::refreshUsbDrivesAsync()
+{
+    if (usbScanBusy_.exchange(true))
+        return;
+
+    const auto aliasesSnapshot = config_.usbAliases;
+    juce::Component::SafePointer<MainComponent> safeThis(this);
+    std::thread([safeThis, aliasesSnapshot]
+    {
+        auto scanned = UsbDriveService::scanConnectedDrives(aliasesSnapshot);
+        juce::MessageManager::callAsync([safeThis, scanned = std::move(scanned)]() mutable
+        {
+            if (safeThis == nullptr)
+                return;
+            safeThis->usbScanBusy_.store(false);
+
+            const auto prev = safeThis->connectedUsbDrives_;
+            // Auf abgezogene Sticks prüfen
+            for (const auto& oldDrive : prev)
+            {
+                const bool stillThere = std::any_of(scanned.begin(), scanned.end(), [&](const UsbDriveInfo& d)
+                {
+                    return d.mountPath == oldDrive.mountPath;
+                });
+                if (!stillThere)
+                {
+                    const auto affected = UsbDriveService::findAffectedPlaylistIndices(safeThis->playlist_, oldDrive.mountPath);
+                    const auto* curTrack = safeThis->playlist_.get(safeThis->currentIndex_);
+                    const bool playingRemoved = (curTrack != nullptr
+                        && UsbDriveService::isPathOnMount(curTrack->filePath, oldDrive.mountPath));
+
+                    if (!affected.empty() || playingRemoved)
+                    {
+                        juce::String warn = u8("ACHTUNG: USB-Stick \"") + oldDrive.getDisplayName() + u8("\" wurde abgezogen! ");
+                        if (playingRemoved)
+                            warn += "Der aktuell geladene Track lag auf diesem Stick! ";
+                        warn += juce::String(static_cast<int>(affected.size())) + " Playlist-Track(s) betroffen.";
+                        safeThis->usbBar_.showUnplugWarning(warn);
+                        safeThis->statusBarLabel_.setText(warn, juce::dontSendNotification);
+                    }
+
+                    const auto musicDir = juce::File::getSpecialLocation(juce::File::userMusicDirectory);
+                    if (UsbDriveService::isPathOnMount(safeThis->leftBrowser_.getCurrentDirectory().getFullPathName(), oldDrive.mountPath))
+                        safeThis->leftBrowser_.navigateTo(musicDir);
+                    if (UsbDriveService::isPathOnMount(safeThis->rightBrowser_.getCurrentDirectory().getFullPathName(), oldDrive.mountPath))
+                        safeThis->rightBrowser_.navigateTo(musicDir);
+                }
+            }
+
+            // Neu eingesteckte Sticks melden (nicht beim allerersten Start-Scan)
+            if (!prev.empty() || scanned.size() == 1)
+            {
+                for (const auto& newDrive : scanned)
+                {
+                    const bool wasThere = std::any_of(prev.begin(), prev.end(), [&](const UsbDriveInfo& d)
+                    {
+                        return d.mountPath == newDrive.mountPath;
+                    });
+                    if (!wasThere)
+                    {
+                        safeThis->statusBarLabel_.setText(
+                            "USB-Stick erkannt: \"" + newDrive.getDisplayName() + "\" ("
+                                + juce::String(newDrive.audioFileCount) + " Audio-Datei(en))",
+                            juce::dontSendNotification);
+                    }
+                }
+            }
+
+            safeThis->connectedUsbDrives_ = std::move(scanned);
+            safeThis->refreshUsbBarVisualState();
+        });
+    }).detach();
+}
+
+void MainComponent::openUsbDriveInBrowser(const UsbDriveInfo& drive, bool targetRightBrowser)
+{
+    const juce::File mountDir(drive.mountPath);
+    if (!mountDir.isDirectory())
+    {
+        statusBarLabel_.setText("USB-Stick nicht mehr erreichbar: " + drive.getDisplayName(), juce::dontSendNotification);
+        refreshUsbDrivesAsync();
+        return;
+    }
+
+    if (targetRightBrowser)
+    {
+        if (!config_.showRightBrowser)
+        {
+            config_.showRightBrowser = true;
+            showRightBrowserToggle_.setToggleState(true, juce::dontSendNotification);
+            resized();
+            config_.save();
+        }
+        rightBrowser_.navigateTo(mountDir);
+        statusBarLabel_.setText(u8("USB-Stick \"") + drive.getDisplayName() + u8("\" in Dateifenster 2 ge\xc3\xb6ffnet."), juce::dontSendNotification);
+    }
+    else
+    {
+        if (!config_.showLeftBrowser)
+        {
+            config_.showLeftBrowser = true;
+            showLeftBrowserToggle_.setToggleState(true, juce::dontSendNotification);
+            resized();
+            config_.save();
+        }
+        leftBrowser_.navigateTo(mountDir);
+        statusBarLabel_.setText(u8("USB-Stick \"") + drive.getDisplayName() + u8("\" in Dateifenster 1 ge\xc3\xb6ffnet."), juce::dontSendNotification);
+    }
+    refreshUsbBarVisualState();
+}
+
+void MainComponent::addAllUsbTracksToPlaylist(const UsbDriveInfo& drive)
+{
+    int audioCnt = 0;
+    int plCnt = 0;
+    juce::Array<juce::File> files;
+    UsbDriveService::scanDriveMediaCounts(juce::File(drive.mountPath), audioCnt, plCnt, &files);
+    if (files.isEmpty())
+    {
+        statusBarLabel_.setText("Keine Audio-Dateien auf \"" + drive.getDisplayName() + "\" gefunden.", juce::dontSendNotification);
+        return;
+    }
+    insertDroppedFilesAt(files, playlist_.size());
+    refreshUsbBarVisualState();
+}
+
+void MainComponent::safeCopyUsbStickToPlaylist(const UsbDriveInfo& drive, bool ejectAfterCopy)
+{
+    statusBarLabel_.setText("Kopiere Tracks von \"" + drive.getDisplayName() + "\" sicher lokal ...", juce::dontSendNotification);
+    juce::Component::SafePointer<MainComponent> safeThis(this);
+    std::thread([safeThis, drive, ejectAfterCopy]
+    {
+        const auto copyRes = UsbDriveService::copyStickTracksToCache(drive);
+        juce::MessageManager::callAsync([safeThis, drive, ejectAfterCopy, copyRes]
+        {
+            if (safeThis == nullptr)
+                return;
+            if (!copyRes.ok)
+            {
+                safeThis->statusBarLabel_.setText("Lokale Sicherung fehlgeschlagen: " + copyRes.errorMessage, juce::dontSendNotification);
+                return;
+            }
+
+            // Vorhandene Playlist-Einträge von diesem Stick auf lokale Kopie umbiegen (Cues bleiben erhalten!)
+            int rewritten = 0;
+            std::set<juce::String> presentPaths;
+            for (auto& item : safeThis->playlist_.items())
+            {
+                const auto it = copyRes.originalToCachedPath.find(item.filePath);
+                if (it != copyRes.originalToCachedPath.end())
+                {
+                    item.filePath = it->second;
+                    ++rewritten;
+                }
+                presentPaths.insert(item.filePath);
+            }
+
+            // Noch nicht in der Playlist vorhandene Tracks vom Stick anhängen
+            juce::Array<juce::File> toAppend;
+            for (const auto& f : copyRes.copiedAudioFiles)
+            {
+                if (presentPaths.count(f.getFullPathName()) == 0)
+                    toAppend.add(f);
+            }
+            if (!toAppend.isEmpty())
+                safeThis->insertDroppedFilesAt(toAppend, safeThis->playlist_.size());
+            else
+                safeThis->playlistComp_.updateContent();
+
+            safeThis->cachedUsbStickIds_.insert(drive.id);
+            safeThis->refreshUsbBarVisualState();
+
+            const juce::String summary = u8("\"") + drive.getDisplayName() + u8("\" sicher lokal gesichert (")
+                + juce::String(copyRes.copiedAudioFiles.size()) + " Tracks, "
+                + juce::String(rewritten) + u8(" verkn\xc3\xbcpft) \xe2\x80\x94 Stick kann abgezogen werden.");
+            safeThis->statusBarLabel_.setText(summary, juce::dontSendNotification);
+
+            if (ejectAfterCopy)
+                safeThis->performUsbEjectAsync(drive);
+        });
+    }).detach();
+}
+
+void MainComponent::promptRenameUsbAlias(const UsbDriveInfo& drive)
+{
+    auto* aw = new juce::AlertWindow(
+        "Tanzgruppen-Name / Alias vergeben",
+        "Gib einen eindeutigen Namen fuer den USB-Stick \"" + drive.volumeLabel + "\" ein (z. B. Prinzengarde, Funkenmariechen):",
+        juce::MessageBoxIconType::QuestionIcon,
+        this);
+    aw->addTextEditor("alias", drive.alias.isNotEmpty() ? drive.alias : drive.volumeLabel, "Name:");
+    aw->addButton("Speichern", 1, juce::KeyPress(juce::KeyPress::returnKey));
+    aw->addButton("Abbrechen", 0, juce::KeyPress(juce::KeyPress::escapeKey));
+
+    aw->enterModalState(true, juce::ModalCallbackFunction::create([this, aw, drive](int result)
+    {
+        if (result == 1)
+        {
+            const juce::String newName = aw->getTextEditorContents("alias").trim();
+            if (newName.isNotEmpty())
+                config_.usbAliases[drive.id] = newName;
+            else
+                config_.usbAliases.erase(drive.id);
+            config_.save();
+            for (auto& d : connectedUsbDrives_)
+            {
+                if (d.id == drive.id)
+                    d.alias = newName;
+            }
+            refreshUsbBarVisualState();
+            statusBarLabel_.setText("USB-Stick umbenannt: \"" + (newName.isNotEmpty() ? newName : drive.volumeLabel) + "\"",
+                                    juce::dontSendNotification);
+        }
+    }), true);
+}
+
+void MainComponent::resetUsbAlias(const UsbDriveInfo& drive)
+{
+    config_.usbAliases.erase(drive.id);
+    config_.save();
+    for (auto& d : connectedUsbDrives_)
+    {
+        if (d.id == drive.id)
+            d.alias.clear();
+    }
+    refreshUsbBarVisualState();
+    statusBarLabel_.setText(u8("Alias zur\xc3\xbcckgesetzt: \"") + drive.volumeLabel + "\"", juce::dontSendNotification);
+}
+
+void MainComponent::safeEjectUsbDrive(const UsbDriveInfo& drive)
+{
+    const auto affected = UsbDriveService::findAffectedPlaylistIndices(playlist_, drive.mountPath);
+    if (!affected.empty())
+    {
+        auto* aw = new juce::AlertWindow(
+            "USB-Stick wird noch verwendet",
+            "Es liegen noch " + juce::String(static_cast<int>(affected.size()))
+                + " ungesicherte Track(s) vom Stick \"" + drive.getDisplayName()
+                + "\" in der Playlist.\n\nWie moechtest du vorgehen?",
+            juce::MessageBoxIconType::WarningIcon,
+            this);
+        aw->addButton("Erst lokal kopieren & auswerfen", 1, juce::KeyPress(juce::KeyPress::returnKey));
+        aw->addButton("Trotzdem auswerfen", 2);
+        aw->addButton("Abbrechen", 0, juce::KeyPress(juce::KeyPress::escapeKey));
+        aw->enterModalState(true, juce::ModalCallbackFunction::create([this, drive](int res)
+        {
+            if (res == 1)
+                safeCopyUsbStickToPlaylist(drive, true);
+            else if (res == 2)
+                performUsbEjectAsync(drive);
+        }), true);
+        return;
+    }
+
+    performUsbEjectAsync(drive);
+}
+
+void MainComponent::performUsbEjectAsync(const UsbDriveInfo& drive)
+{
+    const auto musicDir = juce::File::getSpecialLocation(juce::File::userMusicDirectory);
+    if (UsbDriveService::isPathOnMount(leftBrowser_.getCurrentDirectory().getFullPathName(), drive.mountPath))
+        leftBrowser_.navigateTo(musicDir);
+    if (UsbDriveService::isPathOnMount(rightBrowser_.getCurrentDirectory().getFullPathName(), drive.mountPath))
+        rightBrowser_.navigateTo(musicDir);
+
+    statusBarLabel_.setText("Werfe \"" + drive.getDisplayName() + "\" sicher aus ...", juce::dontSendNotification);
+    juce::Component::SafePointer<MainComponent> safeThis(this);
+    std::thread([safeThis, drive]
+    {
+        const auto res = UsbDriveService::ejectDrive(drive);
+        juce::MessageManager::callAsync([safeThis, res]
+        {
+            if (safeThis == nullptr)
+                return;
+            safeThis->statusBarLabel_.setText(res.message, juce::dontSendNotification);
+            safeThis->refreshUsbDrivesAsync();
+        });
+    }).detach();
 }
 
 } // namespace wavedeck

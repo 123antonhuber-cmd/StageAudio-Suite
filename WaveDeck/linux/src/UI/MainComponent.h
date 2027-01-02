@@ -4,12 +4,14 @@
 #include "Core/PlaylistModel.h"
 #include "Core/StageLightClient.h"
 #include "Core/ThemePalette.h"
+#include "Core/UsbDriveService.h"
 #include "Core/WaveDeckConfig.h"
 #include "Net/RemoteServer.h"
 #include "UI/FileBrowserPane.h"
 #include "UI/MixerPanelComponent.h"
 #include "UI/PlaylistComponent.h"
 #include "UI/TransportDockWindow.h"
+#include "UI/UsbStickBarComponent.h"
 #include "UI/VuMeterComponent.h"
 #include "UI/WaveDeckLookAndFeel.h"
 #include "UI/WaveformComponent.h"
@@ -17,7 +19,10 @@
 #include <juce_gui_extra/juce_gui_extra.h>
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <atomic>
+#include <map>
 #include <mutex>
+#include <set>
+#include <vector>
 
 namespace wavedeck
 {
@@ -55,6 +60,15 @@ private:
     void executeSetEnd();
     void refreshStageLightAsync(bool forceLoadScenes);
     void populateSceneCombos(const std::vector<StageLightSceneItem>& scenes);
+    void refreshUsbDrivesAsync();
+    void refreshUsbBarVisualState();
+    void openUsbDriveInBrowser(const UsbDriveInfo& drive, bool targetRightBrowser);
+    void addAllUsbTracksToPlaylist(const UsbDriveInfo& drive);
+    void safeCopyUsbStickToPlaylist(const UsbDriveInfo& drive, bool ejectAfterCopy = false);
+    void promptRenameUsbAlias(const UsbDriveInfo& drive);
+    void resetUsbAlias(const UsbDriveInfo& drive);
+    void safeEjectUsbDrive(const UsbDriveInfo& drive);
+    void performUsbEjectAsync(const UsbDriveInfo& drive);
     void toggleTransportDock();
     void openAudioSettings();
     void openQrDialog();
@@ -95,6 +109,11 @@ private:
     std::atomic<bool> stageLightConnected_{ false };
     std::atomic<bool> stageLightPollBusy_{ false };
     int pollTickCounter_ = 0;
+
+    std::atomic<bool> usbScanBusy_{ false };
+    int usbPollTickCounter_ = 0;
+    std::vector<UsbDriveInfo> connectedUsbDrives_;
+    std::set<juce::String> cachedUsbStickIds_;
 
     std::mutex snapshotMutex_;
     RemoteStatusSnapshot latestSnapshot_;
@@ -167,7 +186,8 @@ private:
     FileBrowserPane playlistBrowser_{ "Playlists", FileBrowserPane::Mode::Playlists };
     MixerPanelComponent mixerPanel_;
 
-    // Bottom Zone: 2 Audio File Browsers
+    // Bottom Zone: USB-Stick Bar + 2 Audio File Browsers
+    UsbStickBarComponent usbBar_;
     FileBrowserPane leftBrowser_{ "Dateifenster 1", FileBrowserPane::Mode::AudioFiles };
     FileBrowserPane rightBrowser_{ "Dateifenster 2", FileBrowserPane::Mode::AudioFiles };
 
