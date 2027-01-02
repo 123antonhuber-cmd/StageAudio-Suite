@@ -29,6 +29,7 @@ public:
     std::function<void()> onWarningVisibilityChanged;
 
     UsbStickBarComponent();
+    ~UsbStickBarComponent() override;
 
     void setTheme(const ThemeDefinition& theme);
     void updateDrives(const std::vector<UsbDriveInfo>& drives,

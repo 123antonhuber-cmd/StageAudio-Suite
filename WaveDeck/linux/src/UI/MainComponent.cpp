@@ -1309,7 +1309,7 @@ void MainComponent::resetCuesForSelectedTracks()
     }
     playlistComp_.repaint();
     waveform_.repaint();
-    statusBarLabel_.setText(u8("Start-/Cue-Punkte f\xc3\xbcr Auswahl zur\xc3\xbcckgesetzt."), juce::dontSendNotification);
+    statusBarLabel_.setText(u8("Start-/Cue-Punkte f\xc3\xbcr Auswahl zur\xc3\xbc" "ckgesetzt."), juce::dontSendNotification);
 }
 
 void MainComponent::removeSelectedTracks()
@@ -1687,7 +1687,7 @@ void MainComponent::openUsbDriveInBrowser(const UsbDriveInfo& drive, bool target
             config_.save();
         }
         rightBrowser_.navigateTo(mountDir);
-        statusBarLabel_.setText(u8("USB-Stick \"") + drive.getDisplayName() + u8("\" in Dateifenster 2 ge\xc3\xb6ffnet."), juce::dontSendNotification);
+        statusBarLabel_.setText(u8("USB-Stick \"") + drive.getDisplayName() + u8("\" in Dateifenster 2 ge\xc3\xb6" "ffnet."), juce::dontSendNotification);
     }
     else
     {
@@ -1699,7 +1699,7 @@ void MainComponent::openUsbDriveInBrowser(const UsbDriveInfo& drive, bool target
             config_.save();
         }
         leftBrowser_.navigateTo(mountDir);
-        statusBarLabel_.setText(u8("USB-Stick \"") + drive.getDisplayName() + u8("\" in Dateifenster 1 ge\xc3\xb6ffnet."), juce::dontSendNotification);
+        statusBarLabel_.setText(u8("USB-Stick \"") + drive.getDisplayName() + u8("\" in Dateifenster 1 ge\xc3\xb6" "ffnet."), juce::dontSendNotification);
     }
     refreshUsbBarVisualState();
 }
@@ -1819,7 +1819,7 @@ void MainComponent::resetUsbAlias(const UsbDriveInfo& drive)
             d.alias.clear();
     }
     refreshUsbBarVisualState();
-    statusBarLabel_.setText(u8("Alias zur\xc3\xbcckgesetzt: \"") + drive.volumeLabel + "\"", juce::dontSendNotification);
+    statusBarLabel_.setText(u8("Alias zur\xc3\xbc" "ckgesetzt: \"") + drive.volumeLabel + "\"", juce::dontSendNotification);
 }
 
 void MainComponent::safeEjectUsbDrive(const UsbDriveInfo& drive)

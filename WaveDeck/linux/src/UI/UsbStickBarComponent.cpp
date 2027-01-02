@@ -71,7 +71,7 @@ public:
             tip << u8("\nStatus: \xe2\x9c\x93 Lokal gesichert (Stick kann abgezogen werden)");
         if (playlistRefs_ > 0)
             tip << "\nIn Playlist: " << juce::String(playlistRefs_) << " Track(s)";
-        tip << u8("\n\nLinksklick: In Dateifenster 1 \xc3\xb6ffnen\nRechtsklick: Fenster 2 / Playlist / Kopieren / Alias / Auswerfen");
+        tip << u8("\n\nLinksklick: In Dateifenster 1 \xc3\xb6" "ffnen\nRechtsklick: Fenster 2 / Playlist / Kopieren / Alias / Auswerfen");
         setTooltip(tip);
     }
 
@@ -203,6 +203,8 @@ UsbStickBarComponent::UsbStickBarComponent()
     addChildComponent(dismissWarningBtn_);
 }
 
+UsbStickBarComponent::~UsbStickBarComponent() = default;
+
 void UsbStickBarComponent::setTheme(const ThemeDefinition& theme)
 {
     theme_ = theme;
@@ -290,16 +292,16 @@ void UsbStickBarComponent::layoutChips()
 void UsbStickBarComponent::showChipContextMenu(const UsbDriveInfo& drive, juce::Point<int> screenPos)
 {
     juce::PopupMenu menu;
-    menu.addItem(1, u8("In Dateifenster 1 \xc3\xb6ffnen"));
-    menu.addItem(2, u8("In Dateifenster 2 \xc3\xb6ffnen"));
+    menu.addItem(1, u8("In Dateifenster 1 \xc3\xb6" "ffnen"));
+    menu.addItem(2, u8("In Dateifenster 2 \xc3\xb6" "ffnen"));
     menu.addSeparator();
     menu.addItem(3, u8("Alle Audio-Tracks in Playlist hinzuf\xc3\xbcgen"), drive.audioFileCount != 0);
-    menu.addItem(4, u8("Sicher lokal kopieren & in Playlist \xc3\xbcbernehmen"), drive.audioFileCount != 0);
+    menu.addItem(4, u8("Sicher lokal kopieren & in Playlist \xc3\xbc" "bernehmen"), drive.audioFileCount != 0);
     menu.addSeparator();
     menu.addItem(5, "Tanzgruppen-Name / Alias vergeben...");
     const juce::String resetTxt = drive.volumeLabel.isNotEmpty()
-        ? (u8("Alias zur\xc3\xbccksetzen (") + drive.volumeLabel + ")")
-        : juce::String(u8("Alias zur\xc3\xbccksetzen"));
+        ? (u8("Alias zur\xc3\xbc" "cksetzen (") + drive.volumeLabel + ")")
+        : juce::String(u8("Alias zur\xc3\xbc" "cksetzen"));
     menu.addItem(6, resetTxt, drive.alias.isNotEmpty());
     menu.addSeparator();
     menu.addItem(7, "Sicher auswerfen");

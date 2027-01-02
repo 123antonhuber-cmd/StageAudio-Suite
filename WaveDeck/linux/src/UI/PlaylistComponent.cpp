@@ -500,7 +500,7 @@ void PlaylistComponent::showContextMenu(int rowIndex, juce::Point<int> screenPos
     menu.addItem(6, "An den Anfang  (Alt+Pos1)", hasSelection);
     menu.addItem(7, "Ans Ende  (Alt+Ende)", hasSelection);
     menu.addSeparator();
-    menu.addItem(8, u8("Start-/Cue-Punkt zur\xc3\xbccksetzen"), hasSelection);
+    menu.addItem(8, u8("Start-/Cue-Punkt zur\xc3\xbc" "cksetzen"), hasSelection);
     menu.addItem(9, "Aus Playlist entfernen  (Entf)", hasSelection);
 
     menu.showMenuAsync(juce::PopupMenu::Options().withTargetScreenArea({ screenPos.x, screenPos.y, 1, 1 }),
