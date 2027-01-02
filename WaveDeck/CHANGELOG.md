@@ -1,5 +1,16 @@
 # Changelog — WaveDeck
 
+## v1.5.0 (2027-01-02)
+- **USB-Stick-Manager-Leiste (Linux & Windows)**:
+  - Automatische Erkennung angeschlossener USB-Sticks mit Track-/Playlist-Zähler und konfigurierbaren **Tanzgruppen-Namen / Aliassen**.
+  - Warnung vor dem Abziehen, wenn noch ungesicherte Tracks vom Stick in der Playlist liegen.
+  - **Sicher lokal kopieren & in Playlist übernehmen**: Hintergrund-Kopie nach `UsbCache` mit erhaltener Ordnerstruktur; bereits vorhandene Playlist-Einträge werden auf die lokale Kopie umgebogen (Cue-Punkte bleiben erhalten), fehlende Tracks werden angehängt.
+  - **Sicher auswerfen** inkl. Option *Erst lokal kopieren & auswerfen*.
+- **WaveDeck Linux Playlist-Bearbeitung & Drag-and-Drop**:
+  - Komfortable Playlist-Bearbeitung und Drag-and-Drop-Reihenfolge unter Linux (Parität zu Windows v1.4.0).
+- **Tests & Stabilität**:
+  - Destruktor-Fix für `UsbStickBarComponent`, saubere UTF-8-Hex-Escapes in C++ sowie `System.IO`- und JSON-Roundtrip-Fixes in `WaveDeckTests`.
+
 ## v1.4.0 (2026-12-29)
 - **Komfortable Playlist-Bearbeitung (Windows WPF)**:
   - Deutlicher **6-Punkt-Drag-Handle** in eigener `⇅`-Spalte inklusive Hover-Highlight und direkter Reaktion (`2 px`-Schwelle am Griff).

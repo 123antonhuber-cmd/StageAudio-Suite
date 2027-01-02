@@ -2,6 +2,13 @@
 
 Alle relevanten Änderungen für die Produktiv-Veröffentlichung von **StagePlayer Pro**.
 
+## [2.5.0] – 2027-01-02
+### Live-Lock 2×-Start, MIDI CC-only, Show Log & Linux-Build-Fix
+- **Live-Lock Doppelklick-Start (App & Web-Remote):** Im Live-Lock lässt sich ein Song bewusst per Doppelklick/2×-Trigger starten.
+- **MIDI CC-only Start/Stop:** Option, Transport-Start/Stop ausschließlich über MIDI-Control-Change auszulösen.
+- **Show Log Transport-Tracking:** Erfassung von Auslösequelle und Gerät bei Transport-Aktionen (inkl. `EngineVerifyTests`).
+- **Linux-Build-Fix (`BandHelperImporter`):** Eindeutiger `int64_t`-Cast für `juce::var` unter Linux.
+
 ## [2.4.0] – 2026-12-29
 ### BandHelper Setlisten-Import (`.json`)
 - **BandHelper Setlisten-Import (`.json`):** Direkter Import von BandHelper-Projektexporten (inkl. `set_list`, `set_list_set_name`, `set_list_pause_name`, `song` und `midi_preset`; PHP-typische leere Arrays `[]` werden sicher verarbeitet).
