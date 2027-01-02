@@ -173,7 +173,7 @@ if ($HasStagePlayerStd) {
 $Apps += @(
     @{
         Name       = 'StagePlayerPro'
-        Version    = '2.4.0'
+        Version    = '2.5.0'
         Dir        = Join-Path $ScratchRoot 'StagePlayerPro'
         Exe        = Join-Path $ScratchRoot 'StagePlayerPro\build\StagePlayerPro_artefacts\Release\StagePlayerPro.exe'
         TestExe    = Join-Path $ScratchRoot 'StagePlayerPro\build\StagePlayerProTests_artefacts\Release\StagePlayerProTests.exe'
@@ -217,7 +217,7 @@ if (Test-Path (Join-Path $ScratchRoot 'StageRec\CMakeLists.txt')) {
 if (Test-Path (Join-Path $ScratchRoot 'WaveDeck\WaveDeck.csproj')) {
     $Apps += @{
         Name       = 'WaveDeck'
-        Version    = '1.4.0'
+        Version    = '1.5.0'
         Dir        = Join-Path $ScratchRoot 'WaveDeck'
         Exe        = Join-Path $ScratchRoot 'WaveDeck\publish\WaveDeck.exe'
         TestExe    = Join-Path $ScratchRoot 'WaveDeck\WaveDeckTests\out\WaveDeckTests.exe'
@@ -321,11 +321,11 @@ StageAudio Suite — Produktiv-Release (2026-12-29)
 
 Enthaltene Pakete:
 - StagePlayer v1.0.0     (Standard Audio-/MIDI-Player)
-- StagePlayer Pro v2.4.0 (Audio/MIDI + BandHelper Setlisten-Import & OSC :9000 + StageLight-Bridge + StageRec ASIO-Bridge + WING OSC & Ansage-Boost)
+- StagePlayer Pro v2.5.0 (Audio/MIDI + BandHelper Setlisten-Import & OSC :9000 + StageLight-Bridge + StageRec ASIO-Bridge + WING OSC & Ansage-Boost)
 - StageLight v1.0.0      (FX5 USB-DMX Controller & WebSocket-Bridge Port 8090)
 - StageSync v1.1.0       (3-2-1 Live-System Sync, NTFS-Snapshots, Offline USB -> Backup-PC Sync & Wiederherstellung)
 - StageRec v1.0.0        (Multitrack-Recorder & Virtual Soundcheck + WING OSC ALT-Schutz)
-- WaveDeck v1.4.0        (Pausen-/Zuspiel-Mediaplayer mit StageLight HTTP-Bridge: Pause Ende / Set Ende & Web-Remote)
+- WaveDeck v1.5.0        (Pausen-/Zuspiel-Mediaplayer mit StageLight HTTP-Bridge: Pause Ende / Set Ende & Web-Remote)
 
 Dokumentation:
 Die vollstaendigen interaktiven HTML-Handbuecher liegen in den jeweiligen Paketen unter docs\*_Handbuch.html
