@@ -3,9 +3,27 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
+#include <set>
 
 namespace wavedeck
 {
+
+namespace
+{
+
+std::vector<int> normalizeUniqueSortedIndices(const std::vector<int>& raw, int listSize)
+{
+    std::set<int> unique;
+    for (int idx : raw)
+    {
+        if (idx >= 0 && idx < listSize)
+            unique.insert(idx);
+    }
+    return { unique.begin(), unique.end() };
+}
+
+} // namespace
 
 juce::String TrackItem::formatTime(double seconds)
 {
@@ -127,7 +145,7 @@ void PlaylistModel::addTrack(const TrackItem& track)
     tracks_.push_back(track);
 }
 
-void PlaylistModel::addFile(const juce::File& file)
+TrackItem PlaylistModel::makeTrackFromFile(const juce::File& file)
 {
     TrackItem item;
     item.filePath = file.getFullPathName();
@@ -143,13 +161,251 @@ void PlaylistModel::addFile(const juce::File& file)
     {
         item.title = base;
     }
-    tracks_.push_back(std::move(item));
+    return item;
+}
+
+void PlaylistModel::addFile(const juce::File& file)
+{
+    tracks_.push_back(makeTrackFromFile(file));
+}
+
+int PlaylistModel::insertFileAt(int insertIndex, const juce::File& file)
+{
+    const int clamped = juce::jlimit(0, size(), insertIndex);
+    tracks_.insert(tracks_.begin() + clamped, makeTrackFromFile(file));
+    return 1;
+}
+
+int PlaylistModel::insertFilesAt(int insertIndex, const juce::Array<juce::File>& files, int& currentIndexInOut)
+{
+    std::vector<TrackItem> collected;
+    for (const auto& f : files)
+    {
+        if (!f.exists())
+            continue;
+
+        if (f.isDirectory())
+        {
+            juce::Array<juce::File> children;
+            f.findChildFiles(children, juce::File::findFiles, true);
+            children.sort();
+            for (const auto& child : children)
+            {
+                if (isSupportedAudioFile(child))
+                    collected.push_back(makeTrackFromFile(child));
+            }
+        }
+        else if (isSupportedPlaylistFile(f))
+        {
+            auto parsed = parsePlaylistTracks(f);
+            for (auto& item : parsed)
+                collected.push_back(std::move(item));
+        }
+        else if (isSupportedAudioFile(f))
+        {
+            collected.push_back(makeTrackFromFile(f));
+        }
+    }
+
+    if (collected.empty())
+        return 0;
+
+    const int clamped = juce::jlimit(0, size(), insertIndex);
+    const int count = static_cast<int>(collected.size());
+    tracks_.insert(tracks_.begin() + clamped,
+                   std::make_move_iterator(collected.begin()),
+                   std::make_move_iterator(collected.end()));
+
+    if (currentIndexInOut >= clamped)
+        currentIndexInOut += count;
+
+    return count;
 }
 
 void PlaylistModel::removeAt(int index)
 {
     if (index >= 0 && index < static_cast<int>(tracks_.size()))
         tracks_.erase(tracks_.begin() + index);
+}
+
+int PlaylistModel::removeIndices(const std::vector<int>& selectedIndices, int& currentIndexInOut)
+{
+    const auto ordered = normalizeUniqueSortedIndices(selectedIndices, size());
+    if (ordered.empty())
+        return 0;
+
+    int removedBeforeCurrent = 0;
+    bool currentRemoved = false;
+    for (int idx : ordered)
+    {
+        if (idx == currentIndexInOut)
+            currentRemoved = true;
+        else if (idx < currentIndexInOut)
+            ++removedBeforeCurrent;
+    }
+
+    for (auto it = ordered.rbegin(); it != ordered.rend(); ++it)
+        tracks_.erase(tracks_.begin() + *it);
+
+    if (currentRemoved)
+        currentIndexInOut = -1;
+    else if (currentIndexInOut >= 0)
+        currentIndexInOut -= removedBeforeCurrent;
+
+    return static_cast<int>(ordered.size());
+}
+
+ReorderResult PlaylistModel::moveIndicesToIndex(const std::vector<int>& selectedIndices,
+                                                int insertBeforeIndex,
+                                                int currentIndex)
+{
+    const int n = size();
+    if (n == 0)
+        return { false, 0, 0, currentIndex };
+
+    const auto ordered = normalizeUniqueSortedIndices(selectedIndices, n);
+    if (ordered.empty())
+        return { false, 0, 0, currentIndex };
+
+    const int clampedInsert = juce::jlimit(0, n, insertBeforeIndex);
+    int removedBefore = 0;
+    for (int idx : ordered)
+    {
+        if (idx < clampedInsert)
+            ++removedBefore;
+    }
+
+    const int destIndex = clampedInsert - removedBefore;
+    bool alreadyInPlace = true;
+    for (size_t i = 0; i < ordered.size(); ++i)
+    {
+        if (ordered[i] != destIndex + static_cast<int>(i))
+        {
+            alreadyInPlace = false;
+            break;
+        }
+    }
+
+    if (alreadyInPlace)
+        return { false, destIndex, static_cast<int>(ordered.size()), currentIndex };
+
+    std::set<int> selectedSet(ordered.begin(), ordered.end());
+    std::vector<TrackItem> moved;
+    std::vector<TrackItem> remaining;
+    moved.reserve(ordered.size());
+    remaining.reserve(static_cast<size_t>(n) - ordered.size());
+
+    int newCurrentIndex = -1;
+    for (int i = 0; i < n; ++i)
+    {
+        if (selectedSet.count(i) != 0)
+        {
+            if (i == currentIndex)
+                newCurrentIndex = destIndex + static_cast<int>(moved.size());
+            moved.push_back(std::move(tracks_[static_cast<size_t>(i)]));
+        }
+        else
+        {
+            if (i == currentIndex)
+            {
+                const int remPos = static_cast<int>(remaining.size());
+                newCurrentIndex = (remPos < destIndex) ? remPos : (remPos + static_cast<int>(ordered.size()));
+            }
+            remaining.push_back(std::move(tracks_[static_cast<size_t>(i)]));
+        }
+    }
+
+    remaining.insert(remaining.begin() + destIndex,
+                     std::make_move_iterator(moved.begin()),
+                     std::make_move_iterator(moved.end()));
+    tracks_ = std::move(remaining);
+
+    return { true, destIndex, static_cast<int>(ordered.size()), (currentIndex >= 0 ? newCurrentIndex : -1) };
+}
+
+ReorderResult PlaylistModel::moveIndicesByOffset(const std::vector<int>& selectedIndices,
+                                                 int delta,
+                                                 int currentIndex)
+{
+    const int n = size();
+    if (n == 0 || delta == 0)
+        return { false, 0, 0, currentIndex };
+
+    auto ordered = normalizeUniqueSortedIndices(selectedIndices, n);
+    if (ordered.empty())
+        return { false, 0, 0, currentIndex };
+
+    bool changed = false;
+    int trackedCurrent = currentIndex;
+
+    if (delta < 0)
+    {
+        for (size_t i = 0; i < ordered.size(); ++i)
+        {
+            const int idx = ordered[i];
+            const int target = idx - 1;
+            if (target < 0)
+                continue;
+            if (i > 0 && ordered[i - 1] == target)
+                continue;
+
+            std::swap(tracks_[static_cast<size_t>(target)], tracks_[static_cast<size_t>(idx)]);
+            if (trackedCurrent == idx) trackedCurrent = target;
+            else if (trackedCurrent == target) trackedCurrent = idx;
+            ordered[i] = target;
+            changed = true;
+        }
+    }
+    else
+    {
+        for (int i = static_cast<int>(ordered.size()) - 1; i >= 0; --i)
+        {
+            const size_t ui = static_cast<size_t>(i);
+            const int idx = ordered[ui];
+            const int target = idx + 1;
+            if (target >= n)
+                continue;
+            if (ui + 1 < ordered.size() && ordered[ui + 1] == target)
+                continue;
+
+            std::swap(tracks_[static_cast<size_t>(target)], tracks_[static_cast<size_t>(idx)]);
+            if (trackedCurrent == idx) trackedCurrent = target;
+            else if (trackedCurrent == target) trackedCurrent = idx;
+            ordered[ui] = target;
+            changed = true;
+        }
+    }
+
+    return { changed, ordered.front(), static_cast<int>(ordered.size()), trackedCurrent };
+}
+
+ReorderResult PlaylistModel::moveIndicesToTop(const std::vector<int>& selectedIndices, int currentIndex)
+{
+    return moveIndicesToIndex(selectedIndices, 0, currentIndex);
+}
+
+ReorderResult PlaylistModel::moveIndicesToBottom(const std::vector<int>& selectedIndices, int currentIndex)
+{
+    return moveIndicesToIndex(selectedIndices, size(), currentIndex);
+}
+
+ReorderResult PlaylistModel::moveIndicesAfterReference(const std::vector<int>& selectedIndices,
+                                                       int referenceIndex,
+                                                       int currentIndex)
+{
+    std::vector<int> filtered;
+    filtered.reserve(selectedIndices.size());
+    for (int idx : selectedIndices)
+    {
+        if (idx != referenceIndex)
+            filtered.push_back(idx);
+    }
+
+    if (filtered.empty())
+        return { false, 0, 0, currentIndex };
+
+    const int insertBefore = (referenceIndex >= 0 && referenceIndex < size()) ? (referenceIndex + 1) : 0;
+    return moveIndicesToIndex(filtered, insertBefore, currentIndex);
 }
 
 const TrackItem* PlaylistModel::get(int index) const noexcept
@@ -225,18 +481,56 @@ bool PlaylistModel::loadPlaylist(const juce::File& playlistFile, bool replaceExi
     return loadFromM3u(playlistFile, replaceExisting);
 }
 
-bool PlaylistModel::loadFromM3u(const juce::File& m3uFile, bool replaceExisting)
+std::vector<TrackItem> PlaylistModel::parsePlaylistTracks(const juce::File& playlistFile)
 {
-    if (!m3uFile.existsAsFile())
-        return false;
+    std::vector<TrackItem> result;
+    if (!playlistFile.existsAsFile())
+        return result;
 
     juce::StringArray lines;
-    m3uFile.readLines(lines);
+    playlistFile.readLines(lines);
+    const auto baseDir = playlistFile.getParentDirectory();
 
-    if (replaceExisting)
-        tracks_.clear();
+    if (playlistFile.getFileExtension().equalsIgnoreCase(".pls"))
+    {
+        std::map<int, juce::String> files;
+        std::map<int, juce::String> titles;
+        std::map<int, double> lengths;
 
-    const auto baseDir = m3uFile.getParentDirectory();
+        for (const auto& rawLine : lines)
+        {
+            const auto line = rawLine.trim();
+            const int eq = line.indexOfChar('=');
+            if (eq <= 0) continue;
+            const auto key = line.substring(0, eq).trim();
+            const auto val = line.substring(eq + 1).trim();
+
+            if (key.startsWithIgnoreCase("File"))
+                files[key.substring(4).getIntValue()] = val;
+            else if (key.startsWithIgnoreCase("Title"))
+                titles[key.substring(5).getIntValue()] = val;
+            else if (key.startsWithIgnoreCase("Length"))
+                lengths[key.substring(6).getIntValue()] = juce::jmax(0.0, val.getDoubleValue());
+        }
+
+        for (const auto& [idx, pathStr] : files)
+        {
+            const juce::File resolved = juce::File::isAbsolutePath(pathStr)
+                ? juce::File(pathStr)
+                : baseDir.getChildFile(pathStr);
+
+            TrackItem item;
+            item.filePath = resolved.getFullPathName();
+            item.formatLabel = resolved.getFileExtension().trimCharactersAtStart(".").toUpperCase();
+            const auto tIt = titles.find(idx);
+            item.title = (tIt != titles.end() && tIt->second.isNotEmpty()) ? tIt->second : resolved.getFileNameWithoutExtension();
+            const auto lIt = lengths.find(idx);
+            item.durationSeconds = (lIt != lengths.end()) ? lIt->second : 0.0;
+            result.push_back(std::move(item));
+        }
+        return result;
+    }
+
     juce::String pendingTitle;
     juce::String pendingArtist;
     double pendingDuration = 0.0;
@@ -283,13 +577,27 @@ bool PlaylistModel::loadFromM3u(const juce::File& m3uFile, bool replaceExisting)
         item.title = pendingTitle.isNotEmpty() ? pendingTitle : resolved.getFileNameWithoutExtension();
         item.artist = pendingArtist;
         item.durationSeconds = pendingDuration;
-        tracks_.push_back(std::move(item));
+        result.push_back(std::move(item));
 
         pendingTitle.clear();
         pendingArtist.clear();
         pendingDuration = 0.0;
     }
 
+    return result;
+}
+
+bool PlaylistModel::loadFromM3u(const juce::File& m3uFile, bool replaceExisting)
+{
+    if (!m3uFile.existsAsFile())
+        return false;
+
+    auto parsed = parsePlaylistTracks(m3uFile);
+    if (replaceExisting)
+        tracks_.clear();
+    tracks_.insert(tracks_.end(),
+                   std::make_move_iterator(parsed.begin()),
+                   std::make_move_iterator(parsed.end()));
     return true;
 }
 
@@ -298,48 +606,12 @@ bool PlaylistModel::loadFromPls(const juce::File& plsFile, bool replaceExisting)
     if (!plsFile.existsAsFile())
         return false;
 
-    juce::StringArray lines;
-    plsFile.readLines(lines);
-
+    auto parsed = parsePlaylistTracks(plsFile);
     if (replaceExisting)
         tracks_.clear();
-
-    const auto baseDir = plsFile.getParentDirectory();
-    std::map<int, juce::String> files;
-    std::map<int, juce::String> titles;
-    std::map<int, double> lengths;
-
-    for (const auto& rawLine : lines)
-    {
-        const auto line = rawLine.trim();
-        const int eq = line.indexOfChar('=');
-        if (eq <= 0) continue;
-        const auto key = line.substring(0, eq).trim();
-        const auto val = line.substring(eq + 1).trim();
-
-        if (key.startsWithIgnoreCase("File"))
-            files[key.substring(4).getIntValue()] = val;
-        else if (key.startsWithIgnoreCase("Title"))
-            titles[key.substring(5).getIntValue()] = val;
-        else if (key.startsWithIgnoreCase("Length"))
-            lengths[key.substring(6).getIntValue()] = juce::jmax(0.0, val.getDoubleValue());
-    }
-
-    for (const auto& [idx, pathStr] : files)
-    {
-        const juce::File resolved = juce::File::isAbsolutePath(pathStr)
-            ? juce::File(pathStr)
-            : baseDir.getChildFile(pathStr);
-
-        TrackItem item;
-        item.filePath = resolved.getFullPathName();
-        item.formatLabel = resolved.getFileExtension().trimCharactersAtStart(".").toUpperCase();
-        const auto tIt = titles.find(idx);
-        item.title = (tIt != titles.end() && tIt->second.isNotEmpty()) ? tIt->second : resolved.getFileNameWithoutExtension();
-        const auto lIt = lengths.find(idx);
-        item.durationSeconds = (lIt != lengths.end()) ? lIt->second : 0.0;
-        tracks_.push_back(std::move(item));
-    }
+    tracks_.insert(tracks_.end(),
+                   std::make_move_iterator(parsed.begin()),
+                   std::make_move_iterator(parsed.end()));
     return true;
 }
 

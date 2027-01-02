@@ -1418,6 +1418,217 @@ int main()
 
             expectTrue(armedBtn && rearmedAfterExpiry && stoppedBtnConfirmed,
                        "STOPP-Button im Live-Lock stoppt erst nach Bestätigung im 5s-Fenster");
+
+            // I) Live-Lock Doppel-Klick-START (START-Button) + MIDI/OSC bleiben 1-Klick-Start
+            engine.stopPlayback();
+            dsCtrl.resetStopArmState();
+            dsCtrl.setTestClockMs(20000.0);
+            dsCtrl.triggerDoubleStartOnly("START-Button");
+            const bool startArmed1 = !engine.isPlaying()
+                && dsCtrl.isStartArmed()
+                && dsCtrl.getStartArmedRemainingSeconds() > 4.9;
+
+            dsCtrl.setTestClockMs(20100.0); // im 250ms Prellschutz -> ignoriert
+            dsCtrl.triggerDoubleStartOnly("START-Button");
+            const bool startDebounceIgnored = !engine.isPlaying() && dsCtrl.isStartArmed();
+
+            dsCtrl.setTestClockMs(25500.0); // > 5s abgelaufen -> nur neu scharfgeschaltet
+            dsCtrl.triggerDoubleStartOnly("START-Button");
+            const bool startRearmedAfterExpiry = !engine.isPlaying() && dsCtrl.isStartArmed();
+
+            dsCtrl.setTestClockMs(26000.0); // 2. Klick innerhalb 5s -> startet sofort
+            dsCtrl.triggerDoubleStartOnly("START-Button");
+            const bool startedConfirmed = engine.isPlaying() && !dsCtrl.isStartArmed();
+
+            expectTrue(startArmed1 && startDebounceIgnored && startRearmedAfterExpiry && startedConfirmed,
+                       "START-Button im Live-Lock startet erst nach 2. Klick im 5s-Fenster (inkl. 250ms Prellschutz)");
+
+            // resetStartArmState() verwirft offene Start-Schärfung
+            engine.stopPlayback();
+            dsCtrl.setTestClockMs(30000.0);
+            dsCtrl.triggerDoubleStartOnly("START-Button");
+            const bool armedBeforeReset = dsCtrl.isStartArmed();
+            dsCtrl.resetStartArmState();
+            expectTrue(armedBeforeReset && !dsCtrl.isStartArmed(),
+                       "resetStartArmState() setzt offene Start-Bestätigung zurück");
+
+            // OSC (triggerDoubleStopToggle) startet trotz vorher geschärftem START-Button sofort mit 1 Klick
+            dsCtrl.setTestClockMs(31000.0);
+            dsCtrl.triggerDoubleStartOnly("START-Button");
+            dsCtrl.setTestClockMs(31100.0);
+            dsCtrl.triggerDoubleStopToggle(stage::MidiRemoteController::StopArmSource::Osc, "OSC");
+            const bool oscStartedOneClick = engine.isPlaying() && !dsCtrl.isStartArmed();
+            expectTrue(oscStartedOneClick,
+                       "OSC startet weiterhin mit 1 Klick und löscht offene START-Button-Schärfung");
+
+            // J) MIDI Learn & Betrieb: Start/Stopp 1 & 2 "nur CC-Befehle akzeptieren"
+            engine.stopPlayback();
+            dsCtrl.resetStopArmState();
+            stage::MidiRemoteConfig ccCfg;
+            ccCfg.midiInputPortId = "";
+            ccCfg.startStopCcOnly = true;
+            dsCtrl.applyConfig(ccCfg);
+
+            // Learn Slot 1: NoteOn & PC werden ignoriert (Learn bleibt scharf), CC wird gelernt
+            dsCtrl.armMidiLearn(stage::MidiLearnTarget::StartStopToggle);
+            dsCtrl.processIncomingMidi(juce::MidiMessage::noteOn(10, 36, static_cast<juce::uint8>(100)));
+            const bool slot1IgnoredNote = dsCtrl.getArmedLearnTarget() == stage::MidiLearnTarget::StartStopToggle;
+            dsCtrl.processIncomingMidi(juce::MidiMessage::programChange(1, 5));
+            const bool slot1IgnoredPc = dsCtrl.getArmedLearnTarget() == stage::MidiLearnTarget::StartStopToggle;
+            dsCtrl.processIncomingMidi(juce::MidiMessage::controllerEvent(1, 64, 127));
+            dsCtrl.flushPendingAsyncRequests();
+            const auto afterSlot1Learn = dsCtrl.getConfig();
+            const bool slot1LearnedCc = dsCtrl.getArmedLearnTarget() == stage::MidiLearnTarget::None
+                && afterSlot1Learn.toggleTrigger.type == stage::MidiTriggerType::ControlChange
+                && afterSlot1Learn.toggleTrigger.number == 64;
+
+            // Learn Slot 2: NoteOn & PC werden ignoriert, CC wird gelernt
+            dsCtrl.armMidiLearn(stage::MidiLearnTarget::StartStopToggle2);
+            dsCtrl.processIncomingMidi(juce::MidiMessage::noteOn(1, 48, static_cast<juce::uint8>(100)));
+            const bool slot2IgnoredNote = dsCtrl.getArmedLearnTarget() == stage::MidiLearnTarget::StartStopToggle2;
+            dsCtrl.processIncomingMidi(juce::MidiMessage::programChange(2, 7));
+            const bool slot2IgnoredPc = dsCtrl.getArmedLearnTarget() == stage::MidiLearnTarget::StartStopToggle2;
+            dsCtrl.processIncomingMidi(juce::MidiMessage::controllerEvent(2, 20, 1));
+            dsCtrl.flushPendingAsyncRequests();
+            const auto afterSlot2Learn = dsCtrl.getConfig();
+            const bool slot2LearnedCc = dsCtrl.getArmedLearnTarget() == stage::MidiLearnTarget::None
+                && afterSlot2Learn.toggleTrigger2.type == stage::MidiTriggerType::ControlChange
+                && afterSlot2Learn.toggleTrigger2.number == 20;
+
+            // Andere Learn-Ziele (z. B. HavarieMuteToggle) akzeptieren weiterhin NoteOn
+            dsCtrl.armMidiLearn(stage::MidiLearnTarget::HavarieMuteToggle);
+            dsCtrl.processIncomingMidi(juce::MidiMessage::noteOn(3, 60, static_cast<juce::uint8>(100)));
+            dsCtrl.flushPendingAsyncRequests();
+            const auto afterHavLearn = dsCtrl.getConfig();
+            const bool havarieStillLearnedNote = dsCtrl.getArmedLearnTarget() == stage::MidiLearnTarget::None
+                && afterHavLearn.havarieMuteTrigger.type == stage::MidiTriggerType::NoteOn;
+
+            expectTrue(slot1IgnoredNote && slot1IgnoredPc && slot1LearnedCc
+                       && slot2IgnoredNote && slot2IgnoredPc && slot2LearnedCc
+                       && havarieStillLearnedNote,
+                       "startStopCcOnly blockiert Note/PC bei MIDI Learn für Start/Stopp 1 & 2, nicht aber für andere Ziele");
+
+            // Laufzeit-Filter: gespeicherte Note/PC in Slot 1 & 2 werden mit startStopCcOnly ignoriert
+            ccCfg.toggleTrigger  = { stage::MidiTriggerType::NoteOn, 10, 36, -1, -1 };
+            ccCfg.toggleTrigger2 = { stage::MidiTriggerType::ProgramChange, 1, 5, -1, -1 };
+            ccCfg.startStopCcOnly = true;
+            dsCtrl.applyConfig(ccCfg);
+            dsCtrl.setTestClockMs(40000.0);
+            dsCtrl.processIncomingMidi(juce::MidiMessage::noteOn(10, 36, static_cast<juce::uint8>(110)));
+            const bool runtimeBlockedNote = !engine.isPlaying();
+            dsCtrl.setTestClockMs(41000.0);
+            dsCtrl.processIncomingMidi(juce::MidiMessage::programChange(1, 5));
+            const bool runtimeBlockedPc = !engine.isPlaying();
+
+            // Ohne startStopCcOnly greifen Note/PC wieder mit 1 Klick
+            ccCfg.startStopCcOnly = false;
+            dsCtrl.applyConfig(ccCfg);
+            dsCtrl.setTestClockMs(42000.0);
+            dsCtrl.processIncomingMidi(juce::MidiMessage::noteOn(10, 36, static_cast<juce::uint8>(110)));
+            const bool runtimeAllowedNoteWhenOff = engine.isPlaying();
+            engine.stopPlayback();
+            dsCtrl.resetStopArmState();
+            dsCtrl.setTestClockMs(43000.0);
+            dsCtrl.processIncomingMidi(juce::MidiMessage::programChange(1, 5));
+            const bool runtimeAllowedPcWhenOff = engine.isPlaying();
+
+            // Mit startStopCcOnly = true startet CC weiterhin sofort mit 1 Klick
+            engine.stopPlayback();
+            dsCtrl.resetStopArmState();
+            ccCfg.toggleTrigger = { stage::MidiTriggerType::ControlChange, 1, 64, 127, -1 };
+            ccCfg.startStopCcOnly = true;
+            dsCtrl.applyConfig(ccCfg);
+            dsCtrl.setTestClockMs(44000.0);
+            dsCtrl.processIncomingMidi(juce::MidiMessage::controllerEvent(1, 64, 127));
+            const bool runtimeCcOneClick = engine.isPlaying();
+            engine.stopPlayback();
+
+            expectTrue(runtimeBlockedNote && runtimeBlockedPc
+                       && runtimeAllowedNoteWhenOff && runtimeAllowedPcWhenOff
+                       && runtimeCcOneClick,
+                       "startStopCcOnly filtert Note/PC im Live-Betrieb für Start/Stopp 1 & 2, CC startet weiterhin mit 1 Klick");
+
+            // K) AppConfig Persistenz von startStopCcOnly (lokal & portabel)
+            const auto ccCfgFile = tempRoot.getChildFile("cc_only_local_cfg.json");
+            const auto ccPortRoot = tempRoot.getChildFile("cc_only_portable");
+            ccPortRoot.createDirectory();
+            stage::AppConfig ccSave(ccCfgFile);
+            ccSave.data.midiRemote.startStopCcOnly = true;
+            expectTrue(ccSave.save() && ccSave.savePortableLibrary(ccPortRoot),
+                       "AppConfig speichert midiRemote.startStopCcOnly lokal und portabel");
+            stage::AppConfig ccLoadLocal(ccCfgFile);
+            stage::AppConfig ccLoadPort(tempRoot.getChildFile("cc_only_dummy.json"));
+            expectTrue(ccLoadLocal.load() && ccLoadLocal.data.midiRemote.startStopCcOnly
+                       && ccLoadPort.loadPortableLibrary(ccPortRoot) && ccLoadPort.data.midiRemote.startStopCcOnly,
+                       "AppConfig lädt midiRemote.startStopCcOnly verlustfrei lokal und portabel");
+
+            // L) Web-App HTML enthält Doppel-Start-Schutz im Live-Lock (2,6 s)
+            const juce::String webHtmlStart(stage::getStageWebAppHtml());
+            expectTrue(webHtmlStart.contains("startArmedUntil")
+                       && webHtmlStart.contains("TIPPE ZUM STARTEN!")
+                       && webHtmlStart.contains("btn-start armed")
+                       && webHtmlStart.contains("state.liveLock")
+                       && webHtmlStart.contains("2600"),
+                       "Web-App HTML enthält Live-Lock Doppel-Start-Schutz mit 2,6s-Fenster");
+
+            // M) Show-Log Transport-Quellangaben (StageEngine, MidiRemoteController & StageWebServer)
+            engine.stopPlayback();
+            engine.consumeLastTransportCommandSource(true);
+            engine.consumeLastTransportCommandSource(false);
+
+            engine.startPlayback("App (START-Button)");
+            const juce::String srcStart = engine.consumeLastTransportCommandSource(true);
+            const juce::String srcStartCleared = engine.consumeLastTransportCommandSource(true);
+            engine.stopPlayback("Tastatur (Esc)");
+            const juce::String srcStop = engine.consumeLastTransportCommandSource(false);
+            expectTrue(srcStart == "App (START-Button)"
+                       && srcStartCleared.isEmpty()
+                       && srcStop == "Tastatur (Esc)",
+                       "StageEngine speichert und verbraucht Start/Stopp-Quellangaben korrekt");
+
+            // MIDI-Rohbefehl & Portname landen in der Start-/Stopp-Quelle
+            dsCtrl.resetStopArmState();
+            stage::MidiRemoteConfig srcMidiCfg;
+            srcMidiCfg.midiInputPortId = "";
+            srcMidiCfg.toggleTrigger = { stage::MidiTriggerType::ControlChange, 1, 64, 127, -1 };
+            dsCtrl.applyConfig(srcMidiCfg);
+            dsCtrl.setTestClockMs(50000.0);
+            dsCtrl.processIncomingMidi(juce::MidiMessage::controllerEvent(1, 64, 127));
+            const juce::String midiStartSrc = engine.consumeLastTransportCommandSource(true);
+            dsCtrl.setTestClockMs(51000.0);
+            dsCtrl.processIncomingMidi(juce::MidiMessage::controllerEvent(1, 64, 127));
+            dsCtrl.setTestClockMs(51500.0);
+            dsCtrl.processIncomingMidi(juce::MidiMessage::controllerEvent(1, 64, 127));
+            const juce::String midiStopSrc = engine.consumeLastTransportCommandSource(false);
+            expectTrue(engine.isPlaying() == false
+                       && midiStartSrc.contains("MIDI (")
+                       && midiStartSrc.contains("CC #64")
+                       && midiStopSrc.contains("MIDI (")
+                       && midiStopSrc.contains(stage::utf8("2× bestätigt")),
+                       "MidiRemoteController übermittelt Port, Rohbefehl und Doppel-Stopp-Hinweis ans Show-Log");
+
+            // Doppel-Start markiert [2× bestätigt]
+            dsCtrl.setTestClockMs(55000.0);
+            dsCtrl.triggerDoubleStartOnly("App (START-Button)");
+            dsCtrl.setTestClockMs(55400.0);
+            dsCtrl.triggerDoubleStartOnly("App (START-Button)");
+            const juce::String dblStartSrc = engine.consumeLastTransportCommandSource(true);
+            engine.stopPlayback();
+            engine.consumeLastTransportCommandSource(false);
+            expectTrue(dblStartSrc.contains("App (START-Button)")
+                       && dblStartSrc.contains(stage::utf8("2× bestätigt")),
+                       "triggerDoubleStartOnly markiert bestätigten Start im Show-Log");
+
+            // Web-Client Beschreibung (User-Agent + IPv4-mapped IPv6 bereinigen)
+            const auto ipadLabel = stage::StageWebServer::describeWebClient(
+                "::ffff:192.168.1.42",
+                "Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15");
+            const auto androidLabel = stage::StageWebServer::describeWebClient(
+                "10.0.0.12",
+                "Mozilla/5.0 (Linux; Android 14; Pixel 8)");
+            expectTrue(ipadLabel == "Web-Remote (iPad / 192.168.1.42)"
+                       && androidLabel == "Web-Remote (Android / 10.0.0.12)",
+                       "StageWebServer::describeWebClient erkennt Gerätetyp und bereinigt IP-Adresse");
         }
     }
 

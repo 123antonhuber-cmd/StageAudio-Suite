@@ -85,6 +85,12 @@ MidiControlContent::MidiControlContent(MidiRemoteController& controllerRef,
         addAndMakeVisible(r.clearBtn);
     }
 
+    startStopCcOnlyToggle.setColour(juce::ToggleButton::textColourId, StageColours::textPrimary);
+    startStopCcOnlyToggle.setColour(juce::ToggleButton::tickColourId, StageColours::accentCyan);
+    startStopCcOnlyToggle.setTooltip(utf8("Wenn aktiv, akzeptieren Start/Stopp 1 & 2 sowohl beim MIDI Learn als auch im Live-Betrieb ausschließlich MIDI Control Change (CC)-Befehle. Noten und Program Changes werden ignoriert."));
+    startStopCcOnlyToggle.onClick = [this]() { if (!suppressCallbacks) pushUiSettingsToController(); };
+    addAndMakeVisible(startStopCcOnlyToggle);
+
     // Globales >128-Song-Auswahl-Schema ohne Kanalwechsel
     songModeBox.addItem(utf8("MIDI CC + Bank-CC (>128 Songs auf 1 Kanal)"),   1 + static_cast<int>(GlobalSongSelectMode::CcWithBank));
     songModeBox.addItem(utf8("MIDI Note + Bank-CC (>128 Songs auf 1 Kanal)"), 1 + static_cast<int>(GlobalSongSelectMode::NoteWithBank));
@@ -118,7 +124,7 @@ MidiControlContent::MidiControlContent(MidiRemoteController& controllerRef,
     refreshFromState();
 
     startTimerHz(25);
-    setSize(790, 600);
+    setSize(790, 634);
 }
 
 MidiControlContent::~MidiControlContent()
@@ -225,6 +231,7 @@ void MidiControlContent::pushUiSettingsToController()
     cfg.bankSelectCcNumber = juce::jlimit(0, 127, bankCcBox.getSelectedId() - 1);
     cfg.songSelectCcNumber = juce::jlimit(0, 127, songCcBox.getSelectedId() - 1);
     cfg.songSelectTargetsActivePlaylist = (targetListBox.getSelectedId() == 2);
+    cfg.startStopCcOnly = startStopCcOnlyToggle.getToggleState();
 
     controller.applyConfig(cfg);
     refreshFromState();
@@ -256,19 +263,35 @@ void MidiControlContent::refreshFromState()
     {
         auto& r = learnRows[i];
         const bool isArmed = (armed == r.target);
+        const bool isStartStopRow = (r.target == MidiLearnTarget::StartStopToggle
+                                  || r.target == MidiLearnTarget::StartStopToggle2);
 
         if (isArmed)
         {
-            r.valueLabel.setText(utf8("Warte auf eingehenden MIDI-Befehl..."), juce::dontSendNotification);
+            r.valueLabel.setText(
+                (isStartStopRow && cfg.startStopCcOnly)
+                    ? utf8("Warte auf eingehenden MIDI CC-Befehl...")
+                    : utf8("Warte auf eingehenden MIDI-Befehl..."),
+                juce::dontSendNotification);
             r.valueLabel.setColour(juce::Label::textColourId, StageColours::warningAmber);
             r.learnBtn.setButtonText("Abbrechen");
             r.learnBtn.setColour(juce::TextButton::buttonColourId, StageColours::warningAmber.darker(0.25f));
         }
         else
         {
-            r.valueLabel.setText(bindings[i].toDisplayString(), juce::dontSendNotification);
+            const bool blockedByCcOnly = isStartStopRow
+                                      && cfg.startStopCcOnly
+                                      && bindings[i].isValid()
+                                      && bindings[i].type != MidiTriggerType::ControlChange;
+            r.valueLabel.setText(
+                blockedByCcOnly
+                    ? (bindings[i].toDisplayString() + utf8(" [inaktiv: nur CC]"))
+                    : bindings[i].toDisplayString(),
+                juce::dontSendNotification);
             r.valueLabel.setColour(juce::Label::textColourId,
-                                   bindings[i].isValid() ? StageColours::accentCyan : StageColours::textMuted);
+                                   blockedByCcOnly
+                                       ? StageColours::warningAmber
+                                       : (bindings[i].isValid() ? StageColours::accentCyan : StageColours::textMuted));
             r.learnBtn.setButtonText("MIDI Learn");
             r.learnBtn.setColour(juce::TextButton::buttonColourId, StageColours::bgCardHover);
         }
@@ -277,6 +300,8 @@ void MidiControlContent::refreshFromState()
         if (r.target == MidiLearnTarget::CurrentSongTrigger && currentSongFolder.isEmpty())
             r.learnBtn.setEnabled(false);
     }
+
+    startStopCcOnlyToggle.setToggleState(cfg.startStopCcOnly, juce::dontSendNotification);
 
     songModeBox.setSelectedId(1 + static_cast<int>(cfg.songSelectMode), juce::dontSendNotification);
     songChannelBox.setSelectedId(cfg.songSelectChannel + 1, juce::dontSendNotification);
@@ -318,9 +343,11 @@ void MidiControlContent::resized()
 
     area.removeFromTop(14);
 
-    // 2. MIDI-Learn Tabelle (6 Zeilen + Bühnen-Schutz-Hinweis)
+    // 2. MIDI-Learn Tabelle (6 Zeilen + Bühnen-Schutz-Hinweis + CC-only Option)
     area.removeFromTop(22);
     area.removeFromTop(32); // Info-Banner für 5s-Doppeltrigger-Schutz
+    area.removeFromTop(6);
+    startStopCcOnlyToggle.setBounds(area.removeFromTop(26));
     area.removeFromTop(8);
     for (auto& r : learnRows)
     {
@@ -398,7 +425,7 @@ void MidiControlContent::paint(juce::Graphics& g)
     g.setFont(juce::Font(juce::FontOptions(12.2f).withStyle("Bold")));
     g.drawText(utf8("Bühnen-Schutz aktiv: 1× Trigger = Start  •  Im Lauf: 2× innerhalb von 5 Sek. = Stopp (250 ms Prellschutz)"),
                infoBanner.reduced(10.0f, 0.0f), juce::Justification::centredLeft, true);
-    area.removeFromTop(8);
+    area.removeFromTop(6 + 26 + 8); // Abstand + CC-only Toggle + Abstand
 
     for (const auto& r : learnRows)
     {
@@ -449,7 +476,7 @@ void MidiControlDialog::show(juce::Component* parentComponent,
     opts.componentToCentreAround = parentComponent;
 
     if (auto* window = opts.launchAsync())
-        window->setResizeLimits(700, 550, 1040, 860);
+        window->setResizeLimits(700, 584, 1040, 890);
 }
 
 } // namespace stage

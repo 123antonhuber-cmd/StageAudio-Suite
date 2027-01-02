@@ -2,6 +2,7 @@
 
 #include <juce_core/juce_core.h>
 #include <array>
+#include <map>
 
 namespace wavedeck
 {
@@ -50,6 +51,7 @@ struct WaveDeckConfig
     bool showPlaylistBrowser = true;
     bool showLeftBrowser = true;
     bool showRightBrowser = true;
+    std::map<juce::String, juce::String> usbAliases; // stickId -> Tanzgruppen-Name
 
     // Touch-Dock configuration
     bool dockShowRemainingTime = true;

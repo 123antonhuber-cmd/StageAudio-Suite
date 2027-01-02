@@ -10,6 +10,7 @@
 #include <atomic>
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <vector>
 
 namespace stage
@@ -52,6 +53,11 @@ public:
     void startPlayback() noexcept;
     void stopPlayback() noexcept;
     void toggleStartStop() noexcept;
+    void startPlayback(const juce::String& sourceLabel);
+    void stopPlayback(const juce::String& sourceLabel);
+    void toggleStartStop(const juce::String& sourceLabel);
+    void setLastTransportCommandSource(bool isStart, const juce::String& sourceLabel);
+    juce::String consumeLastTransportCommandSource(bool isStart);
     void seekToSeconds(double seconds) noexcept;
 
     bool isPlaying() const noexcept { return playingStateAtom.load(std::memory_order_acquire); }
@@ -293,6 +299,11 @@ private:
     int64_t rtPrevCallbackStartTicks { 0 };
     uint32_t rtWarmupCallbacks { 0 };
     float rtSmoothedCpuPct { 0.0f };
+
+    // Nur außerhalb des Audio-Threads genutzt (für Show-Log-Quellangabe)
+    mutable std::mutex transportSourceMutex;
+    juce::String lastStartSourceLabel;
+    juce::String lastStopSourceLabel;
 };
 
 } // namespace stage

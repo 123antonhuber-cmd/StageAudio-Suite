@@ -29,7 +29,7 @@ bool isTruthyBandHelperFlag(const juce::var& v) noexcept
     if (v.isBool())
         return static_cast<bool>(v);
     if (v.isInt() || v.isInt64())
-        return static_cast<int64_t>(v) != 0;
+        return static_cast<juce::int64>(v) != 0;
     const juce::String s = v.toString().trim();
     return s == "1" || s.equalsIgnoreCase("true");
 }

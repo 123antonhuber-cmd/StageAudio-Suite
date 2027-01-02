@@ -35,6 +35,8 @@ struct WebServerCallbacks
 {
     std::function<void()> onStart;
     std::function<void()> onStop;
+    std::function<void(const juce::String& clientLabel)> onStartFromClient;
+    std::function<void(const juce::String& clientLabel)> onStopFromClient;
     std::function<void()> onPanic;
     std::function<void(int delta)> onStepSong;
     std::function<void(const juce::String& folderName)> onSelectLibrarySong;
@@ -101,6 +103,7 @@ public:
      * Berechnet den RFC 6455 Sec-WebSocket-Accept-Header für einen Client-Key.
      */
     static juce::String computeWebSocketAcceptKey(const juce::String& clientKey);
+    static juce::String describeWebClient(const juce::String& peerIp, const juce::String& userAgent);
 
 private:
     struct ClientSession
@@ -109,6 +112,7 @@ private:
         std::unique_ptr<juce::StreamingSocket> socket;
         std::atomic<bool> finished { false };
         std::atomic<bool> isWebSocket { false };
+        juce::String clientLabel { "Web-Remote" };
 
         // Ausgehende Nachrichten-Queue (nur von broadcastLoop/sendNotice befüllt,
         // nur vom eigenen worker-Thread geleert)
@@ -125,7 +129,7 @@ private:
     void handleClientSession(std::shared_ptr<ClientSession> session);
     void handleWebSocketLoop(const std::shared_ptr<ClientSession>& session);
     bool flushPendingOutgoingFrames(const std::shared_ptr<ClientSession>& session);
-    void handleIncomingCommandJson(const std::string& jsonText);
+    void handleIncomingCommandJson(const std::string& jsonText, const juce::String& clientLabel);
 
     static bool sendAll(juce::StreamingSocket& sock, const void* data, size_t numBytes);
     static bool sendHttpResponse(juce::StreamingSocket& sock,

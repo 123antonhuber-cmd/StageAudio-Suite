@@ -37,8 +37,9 @@
             <RowDefinition x:Name="TransportSplitterRow" Height="6"/>       <!-- 3: Splitter to resize Transport Bar -->
             <RowDefinition x:Name="MiddleRow" Height="1*" MinHeight="120"/> <!-- 4: Playlist + Playlist-Browser + Collapsible Mixer -->
             <RowDefinition x:Name="MidBrowserSplitterRow" Height="6"/>      <!-- 5: Splitter -->
-            <RowDefinition x:Name="BrowserRow" Height="1*" MinHeight="120"/><!-- 6: 2 Audio-Browser Panes -->
-            <RowDefinition Height="Auto"/>                                  <!-- 7: Footer Status Bar -->
+            <RowDefinition Height="Auto"/>                                  <!-- 6: USB-Stick Schnellzugriff-Leiste -->
+            <RowDefinition x:Name="BrowserRow" Height="1*" MinHeight="120"/><!-- 7: 2 Audio-Browser Panes -->
+            <RowDefinition Height="Auto"/>                                  <!-- 8: Footer Status Bar -->
         </Grid.RowDefinitions>
 
         <!-- ==================== ROW 0: HEADER / SOUNDCARD / CHANNEL ROUTING / DESIGN / VU / VOLUME ==================== -->
@@ -859,8 +860,11 @@
         <!-- ROW 5: Horizontal Splitter between Middle Row and Bottom File Browsers -->
         <GridSplitter x:Name="MidBrowserSplitter" Grid.Row="5" Height="6" HorizontalAlignment="Stretch" VerticalAlignment="Center" Background="Transparent"/>
 
-        <!-- ==================== ROW 6: 2 AUDIO FILE BROWSER PANES ==================== -->
-        <Grid x:Name="BrowserAreaGrid" Grid.Row="6">
+        <!-- ==================== ROW 6: USB-STICK QUICK ACCESS BAR ==================== -->
+        <controls:UsbStickBarControl x:Name="UsbStickBar" Grid.Row="6" Margin="0,0,0,5"/>
+
+        <!-- ==================== ROW 7: 2 AUDIO FILE BROWSER PANES ==================== -->
+        <Grid x:Name="BrowserAreaGrid" Grid.Row="7">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="ColLeftBrowser" Width="*" MinWidth="180"/>
                 <ColumnDefinition x:Name="ColSplit1" Width="6"/>
@@ -872,8 +876,8 @@
             <controls:FileBrowserPane x:Name="RightBrowser" Grid.Column="2" PaneTitle="Dateifenster 2"/>
         </Grid>
 
-        <!-- ==================== ROW 7: STATUS BAR, UI ZOOM & PANEL TOGGLES ==================== -->
-        <Border Grid.Row="7" Margin="0,6,0,0" Padding="4,2" UseLayoutRounding="True" SnapsToDevicePixels="True">
+        <!-- ==================== ROW 8: STATUS BAR, UI ZOOM & PANEL TOGGLES ==================== -->
+        <Border Grid.Row="8" Margin="0,6,0,0" Padding="4,2" UseLayoutRounding="True" SnapsToDevicePixels="True">
             <DockPanel>
                 <WrapPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                     <ToggleButton x:Name="RemoteLanToggle" Content="📶 Tablet" IsChecked="True" Padding="7,2" Margin="0,1,4,1" FontSize="10.5"

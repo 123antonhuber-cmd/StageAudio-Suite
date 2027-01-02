@@ -1,4 +1,4 @@
-# StagePlayer Pro v2.4.0 — Multi-Track Live Audio, MIDI, OSC, Licht & WING Player
+# StagePlayer Pro v2.5.0 — Multi-Track Live Audio, MIDI, OSC, Licht & WING Player
 
 Bühnentaugliche Live-Zentrale für **Windows, Linux und macOS** (C++20 / JUCE 8.0.6) für sample-genaues Mehrspur-Audio, Mehrspur-MIDI, **BandHelper OSC-Fernsteuerung (`UDP :9000`)**, integrierte **StageLight DMX-Bridge**, **StageRec ASIO-Bridge**, automatische **Click-Beat-Analyse** und direkte **Behringer WING Rack OSC-Steuerung** — inklusive Tablet-Web-Remote (`:8080`) und Master/Backup-Redundanz (`:45454`).
 

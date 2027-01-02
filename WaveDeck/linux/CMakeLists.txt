@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(WaveDeck VERSION 1.4.0 LANGUAGES C CXX)
+project(WaveDeck VERSION 1.5.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -31,6 +31,8 @@ set(WAVEDECK_CORE_SOURCES
     src/Core/WaveDeckConfig.cpp
     src/Core/PlaylistModel.h
     src/Core/PlaylistModel.cpp
+    src/Core/UsbDriveService.h
+    src/Core/UsbDriveService.cpp
     src/Core/StageLightClient.h
     src/Core/StageLightClient.cpp
     src/Net/RemoteServer.h
@@ -52,6 +54,10 @@ set(WAVEDECK_UI_SOURCES
     src/UI/MixerPanelComponent.cpp
     src/UI/FileBrowserPane.h
     src/UI/FileBrowserPane.cpp
+    src/UI/UsbStickBarComponent.h
+    src/UI/UsbStickBarComponent.cpp
+    src/UI/PlaylistComponent.h
+    src/UI/PlaylistComponent.cpp
     src/UI/QrDialogComponent.h
     src/UI/TransportDockWindow.h
     src/UI/TransportDockWindow.cpp

@@ -18,6 +18,7 @@ public:
     void setQueuedSongInfo(const juce::String& queuedDisplayText);
     void setMidiStopArmedRemainingSeconds(double remainingSeconds);
     void setStopArmedState(double remainingSeconds, int sourceKind = 0);
+    void setStartArmedState(double remainingSeconds);
     void applyThemeColours();
     void refreshFromEngine();
     void setLiveLockEnabled(bool locked);
@@ -32,6 +33,7 @@ public:
     std::function<void(PlaybackSwitchMode modeToApplyAll)> onApplySwitchModeToAllSongs;
     std::function<void()> onCancelQueuedSong;
     std::function<void(juce::Component* targetButton)> onOpenSongMixPopup;
+    std::function<void()> onStartRequested;
     std::function<void()> onStopRequested;
 
     void paint(juce::Graphics& g) override;
@@ -41,6 +43,7 @@ public:
 private:
     static juce::String formatTimeMmSs(double seconds, bool withMinusPrefix = false);
     static juce::String formatCueTime(double seconds);
+    void updateStartButtonAppearance();
     void updateStopButtonAppearance();
     void updateSongMixButtonAppearance();
 
@@ -70,6 +73,7 @@ private:
     double cachedPositionSec { 0.0 };
     double cachedEffectiveEndSec { 0.0 };
     double cachedSpeed { 1.0 };
+    double cachedStartArmRemainingSec { 0.0 };
     double cachedStopArmRemainingSec { 0.0 };
     int cachedStopArmSource { 0 };
     bool cachedPlaying { false };

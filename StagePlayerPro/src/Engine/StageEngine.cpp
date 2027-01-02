@@ -286,6 +286,44 @@ void StageEngine::toggleStartStop() noexcept
         startPlayback();
 }
 
+void StageEngine::setLastTransportCommandSource(bool isStart, const juce::String& sourceLabel)
+{
+    const std::lock_guard<std::mutex> lock(transportSourceMutex);
+    if (isStart)
+        lastStartSourceLabel = sourceLabel;
+    else
+        lastStopSourceLabel = sourceLabel;
+}
+
+juce::String StageEngine::consumeLastTransportCommandSource(bool isStart)
+{
+    const std::lock_guard<std::mutex> lock(transportSourceMutex);
+    juce::String& slot = isStart ? lastStartSourceLabel : lastStopSourceLabel;
+    juce::String out = std::move(slot);
+    slot.clear();
+    return out;
+}
+
+void StageEngine::startPlayback(const juce::String& sourceLabel)
+{
+    setLastTransportCommandSource(true, sourceLabel);
+    startPlayback();
+}
+
+void StageEngine::stopPlayback(const juce::String& sourceLabel)
+{
+    setLastTransportCommandSource(false, sourceLabel);
+    stopPlayback();
+}
+
+void StageEngine::toggleStartStop(const juce::String& sourceLabel)
+{
+    if (isPlaying())
+        stopPlayback(sourceLabel);
+    else
+        startPlayback(sourceLabel);
+}
+
 void StageEngine::seekToSeconds(double seconds) noexcept
 {
     const double total = getTotalDurationSeconds();

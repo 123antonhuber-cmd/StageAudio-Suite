@@ -1,13 +1,13 @@
-# Schnellstart-Anleitung — StagePlayer Pro (v2.4.0)
+# Schnellstart-Anleitung — StagePlayer Pro (v2.5.0)
 
 **StagePlayer Pro** erweitert die Audio-/MIDI-Engine von StagePlayer für **Windows, Linux und macOS** um **BandHelper Setlisten-Import (`.json`) & OSC-Fernsteuerung (`UDP :9000`)**, integrierte **Lichtsteuerung (StageLight-Bridge)**, **StageRec ASIO-Bridge** und direkte **Behringer WING Rack OSC-Steuerung** (inkl. Mikrofon Ansage-Boost).
 
 ---
 
 ## 1. Installation
-- **Windows-Installer:** `StagePlayerPro_Setup_v2.4.0.exe` ausführen.
+- **Windows-Installer:** `StagePlayerPro_Setup_v2.5.0.exe` ausführen.
 - **SmartScreen-Hinweis:** Bei *„Unbekannter Herausgeber“* auf **Weitere Informationen → Trotzdem ausführen** klicken.
-- **Portable-Version:** `StagePlayerPro_v2.4.0_Windows_Portable.zip` in einen beliebigen Ordner entpacken und `StagePlayerPro.exe` starten.
+- **Portable-Version:** `StagePlayerPro_v2.5.0_Windows_Portable.zip` in einen beliebigen Ordner entpacken und `StagePlayerPro.exe` starten.
 - **Linux / macOS:** Über die Release-Archive (`.tar.gz` bzw. `StagePlayerPro.app` im `.zip`) oder `scripts/build_macos.sh` starten.
 
 ---

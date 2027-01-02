@@ -2,6 +2,7 @@
 #include "Core/QrCode.h"
 #include "Core/StageLightClient.h"
 #include "Core/ThemePalette.h"
+#include "Core/UsbDriveService.h"
 #include "Core/WaveDeckConfig.h"
 #include "Net/RemoteServer.h"
 
@@ -208,12 +209,195 @@ void testRemoteServerWebUiAndPauseEnd()
           "Linux RemoteStatusSnapshot serializes StageLight & Cue fields");
 }
 
+void testPlaylistReorderAndInsert()
+{
+    auto makeTrack = [](const juce::String& name)
+    {
+        wavedeck::TrackItem t;
+        t.title = name;
+        t.filePath = "/tmp/" + name + ".wav";
+        return t;
+    };
+
+    // 1. Single & Multi moveIndicesToIndex + currentIndex tracking
+    {
+        wavedeck::PlaylistModel pm;
+        for (const char* name : { "A", "B", "C", "D", "E" })
+            pm.addTrack(makeTrack(name));
+
+        // Nicht zusammenhängend {0(A), 3(D)} vor Index 2(C) -> {B, A, D, C, E}
+        auto r1 = pm.moveIndicesToIndex({ 0, 3 }, 2, 2); // current=C(2) -> 3
+        check(r1.changed && r1.newStartIndex == 1 && r1.movedCount == 2 && r1.newCurrentIndex == 3
+                  && pm.get(0)->title == "B" && pm.get(1)->title == "A"
+                  && pm.get(2)->title == "D" && pm.get(3)->title == "C" && pm.get(4)->title == "E",
+              "moveIndicesToIndex moves non-contiguous multi-selection and tracks currentIndex");
+
+        // No-op check
+        auto rNoOp = pm.moveIndicesToIndex({ 1, 2 }, 3, 3);
+        check(!rNoOp.changed && rNoOp.newStartIndex == 1,
+              "moveIndicesToIndex detects no-op move");
+
+        // moveIndicesByOffset up & boundary clamp
+        auto rUp = pm.moveIndicesByOffset({ 0, 2 }, -1, 3); // B(0) clamped, D(2)->1
+        check(rUp.changed && rUp.newCurrentIndex == 3
+                  && pm.get(0)->title == "B" && pm.get(1)->title == "D" && pm.get(2)->title == "A",
+              "moveIndicesByOffset moves up and clamps at top boundary");
+
+        // moveIndicesByOffset down
+        auto rDown = pm.moveIndicesByOffset({ 1, 3 }, +1, 3); // {D(1), C(3)} -> {2, 4}
+        check(rDown.changed && rDown.newCurrentIndex == 4
+                  && pm.get(2)->title == "D" && pm.get(4)->title == "C",
+              "moveIndicesByOffset moves non-contiguous selection down and tracks currentIndex");
+
+        // moveIndicesToTop & moveIndicesToBottom
+        auto rTop = pm.moveIndicesToTop({ 4 }, 4); // C -> 0
+        check(rTop.changed && rTop.newStartIndex == 0 && rTop.newCurrentIndex == 0 && pm.get(0)->title == "C",
+              "moveIndicesToTop moves track to index 0");
+        auto rBot = pm.moveIndicesToBottom({ 0 }, 0); // C -> 4
+        check(rBot.changed && rBot.newStartIndex == 4 && rBot.newCurrentIndex == 4 && pm.get(4)->title == "C",
+              "moveIndicesToBottom moves track to end");
+
+        // moveIndicesAfterReference (Als Nächstes einreihen)
+        auto rNext = pm.moveIndicesAfterReference({ 3 }, 0, 0);
+        check(rNext.changed && rNext.newStartIndex == 1 && rNext.newCurrentIndex == 0,
+              "moveIndicesAfterReference queues selection right after current track");
+
+        // removeIndices
+        int cur = 2;
+        const int rem = pm.removeIndices({ 0, 2 }, cur);
+        check(rem == 2 && cur == -1 && pm.size() == 3,
+              "removeIndices removes multiple items and resets removed currentIndex");
+        cur = 2;
+        const int rem2 = pm.removeIndices({ 0 }, cur);
+        check(rem2 == 1 && cur == 1 && pm.size() == 2,
+              "removeIndices shifts currentIndex down when earlier track removed");
+    }
+
+    // 2. insertFilesAt (Audio-Datei, Ordner, M3U an exakter Drop-Position)
+    {
+        const auto tmp = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                             .getChildFile("wavedeck_dnd_test_" + juce::String(juce::Random::getSystemRandom().nextInt(999999)));
+        tmp.deleteRecursively();
+        tmp.createDirectory();
+        const auto subDir = tmp.getChildFile("sub");
+        subDir.createDirectory();
+        const auto f1 = tmp.getChildFile("Alpha.wav"); f1.replaceWithText("x");
+        const auto f2 = subDir.getChildFile("Beta.flac"); f2.replaceWithText("x");
+        const auto f3 = tmp.getChildFile("Gamma.mp3"); f3.replaceWithText("x");
+        const auto m3u = tmp.getChildFile("extra.m3u");
+        m3u.replaceWithText("#EXTM3U\n#EXTINF:123,Artist - Gamma\nGamma.mp3\n");
+
+        wavedeck::PlaylistModel pm;
+        pm.addTrack(makeTrack("Start"));
+        pm.addTrack(makeTrack("End"));
+        int cur = 1; // "End"
+        juce::Array<juce::File> dropList;
+        dropList.add(f1);
+        dropList.add(subDir);
+        dropList.add(m3u);
+        const int inserted = pm.insertFilesAt(1, dropList, cur);
+        check(inserted == 3 && cur == 4 && pm.size() == 5
+                  && pm.get(0)->title == "Start"
+                  && pm.get(1)->title == "Alpha"
+                  && pm.get(2)->title == "Beta"
+                  && pm.get(3)->title == "Gamma"
+                  && pm.get(3)->artist == "Artist"
+                  && pm.get(4)->title == "End",
+              "insertFilesAt inserts audio files, directory contents, and m3u tracks at exact drop index");
+        tmp.deleteRecursively();
+    }
+}
+
+void testUsbDriveServiceAndAliases()
+{
+    // 1. /proc/mounts Parsing inkl. Oktal-Escaping & Filterung
+    const std::string fakeMounts =
+        "/dev/sda1 / ext4 rw 0 0\n"
+        "tmpfs /media/tmp tmpfs rw 0 0\n"
+        "/dev/sdc1 /media/anton/Prinzengarde\\0402027 vfat rw 0 0\n"
+        "/dev/sdd1 /run/media/anton/INTENSO exfat rw 0 0\n"
+        "/dev/sdd1 /run/media/anton/INTENSO exfat rw 0 0\n";
+    const auto parsed = wavedeck::UsbDriveService::parseProcMountsText(fakeMounts, false);
+    check(parsed.size() == 2
+              && parsed[0].mountPath == "/media/anton/Prinzengarde 2027"
+              && parsed[0].deviceNode == "/dev/sdc1"
+              && parsed[1].mountPath == "/run/media/anton/INTENSO",
+          "UsbDriveService parses /proc/mounts with octal unescaping, filters tmpfs/root and deduplicates");
+
+    // 2. udev \xHH Unescaping & DisplayName
+    check(wavedeck::UsbDriveService::unescapeUdevHex("Garde\\x20Show\\x21") == "Garde Show!",
+          "UsbDriveService unescapes udev hex labels");
+
+    wavedeck::UsbDriveInfo d;
+    d.mountPath = "/media/anton/INTENSO";
+    d.volumeLabel = "INTENSO";
+    check(d.getDisplayName() == "INTENSO", "UsbDriveInfo uses volumeLabel when no alias set");
+    d.alias = "Funkenmariechen";
+    check(d.getDisplayName() == "Funkenmariechen", "UsbDriveInfo prefers alias over volumeLabel");
+
+    // 3. WaveDeckConfig usbAliases round-trip
+    wavedeck::WaveDeckConfig cfg;
+    cfg.usbAliases["uuid:1234-ABCD"] = "Prinzengarde";
+    cfg.usbAliases["uuid:5678-EF01"] = "Elferrat";
+    const auto loaded = wavedeck::WaveDeckConfig::fromVar(cfg.toVar(), 1);
+    check(loaded.usbAliases.size() == 2
+              && loaded.usbAliases.at("uuid:1234-ABCD") == "Prinzengarde"
+              && loaded.usbAliases.at("uuid:5678-EF01") == "Elferrat",
+          "WaveDeckConfig round-trips usbAliases");
+
+    // 4. Media scan, findAffectedPlaylistIndices & copyStickTracksToCache
+    const auto tmp = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                         .getChildFile("wavedeck_usb_test_" + juce::String(juce::Random::getSystemRandom().nextInt(999999)));
+    tmp.deleteRecursively();
+    const auto stickDir = tmp.getChildFile("stick");
+    const auto cacheDir = tmp.getChildFile("cache");
+    const auto subDir = stickDir.getChildFile("Einmarsch");
+    const auto trashDir = stickDir.getChildFile(".Trash-1000");
+    subDir.createDirectory();
+    trashDir.createDirectory();
+    const auto a1 = stickDir.getChildFile("01_Walzer.mp3"); a1.replaceWithText("mp3data1");
+    const auto a2 = subDir.getChildFile("02_Show.wav"); a2.replaceWithText("wavdata2");
+    const auto plFile = stickDir.getChildFile("show.m3u"); plFile.replaceWithText("#EXTM3U\n");
+    trashDir.getChildFile("deleted.mp3").replaceWithText("trash");
+
+    int audioCnt = 0;
+    int plCnt = 0;
+    wavedeck::UsbDriveService::scanDriveMediaCounts(stickDir, audioCnt, plCnt, nullptr);
+    check(audioCnt == 2 && plCnt == 1,
+          "scanDriveMediaCounts counts audio/playlists recursively and ignores .Trash dirs");
+
+    wavedeck::PlaylistModel pm;
+    pm.addFile(a1);
+    pm.addFile(juce::File("/home/user/other.wav"));
+    pm.addFile(a2);
+    const auto affected = wavedeck::UsbDriveService::findAffectedPlaylistIndices(pm, stickDir.getFullPathName());
+    check(affected.size() == 2 && affected[0] == 0 && affected[1] == 2,
+          "findAffectedPlaylistIndices detects playlist tracks residing on USB mount");
+
+    wavedeck::UsbDriveInfo copyInfo;
+    copyInfo.id = "uuid:TEST";
+    copyInfo.mountPath = stickDir.getFullPathName();
+    copyInfo.alias = "Garde Mix";
+    const auto copyRes = wavedeck::UsbDriveService::copyStickTracksToCache(copyInfo, cacheDir);
+    check(copyRes.ok
+              && copyRes.copiedAudioFiles.size() == 2
+              && copyRes.originalToCachedPath.count(a1.getFullPathName()) == 1
+              && copyRes.originalToCachedPath.count(a2.getFullPathName()) == 1
+              && juce::File(copyRes.originalToCachedPath.at(a1.getFullPathName())).existsAsFile()
+              && juce::File(copyRes.originalToCachedPath.at(a2.getFullPathName())).existsAsFile(),
+          "copyStickTracksToCache copies audio files and maps original paths to cached copies");
+
+    tmp.deleteRecursively();
+}
+
 } // namespace
 
 int main()
 {
     testConfigRoundtrip();
     testPlaylistM3uPlsAndCues();
+    testPlaylistReorderAndInsert();
+    testUsbDriveServiceAndAliases();
     testThemesAndQrAndUtf8();
     testStageLightMockHttp();
     testRemoteServerWebUiAndPauseEnd();

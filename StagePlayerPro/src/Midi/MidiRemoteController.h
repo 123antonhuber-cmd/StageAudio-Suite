@@ -30,8 +30,9 @@ class MidiRemoteController : public juce::MidiInputCallback,
                              private juce::AsyncUpdater
 {
 public:
-    static constexpr double kStopDoubleTriggerWindowMs = 5000.0;
-    static constexpr double kTriggerDebounceMs         = 250.0;
+    static constexpr double kStartDoubleTriggerWindowMs = 5000.0;
+    static constexpr double kStopDoubleTriggerWindowMs  = 5000.0;
+    static constexpr double kTriggerDebounceMs          = 250.0;
 
     struct InputPortOption
     {
@@ -54,6 +55,11 @@ public:
         Keyboard = 2,
         Osc = 3
     };
+
+    double getStartArmedRemainingSeconds() const noexcept;
+    bool isStartArmed() const noexcept { return getStartArmedRemainingSeconds() > 0.0; }
+    void resetStartArmState() noexcept;
+    void triggerDoubleStartOnly(const juce::String& sourceLabel);
 
     double getStopArmedRemainingSeconds() const noexcept;
     bool isStopArmed() const noexcept { return getStopArmedRemainingSeconds() > 0.0; }
@@ -162,7 +168,9 @@ private:
     std::atomic<int> havarieTrackIndexAtom { static_cast<int>(BuiltInAudioTrack::Havarie) };
     std::atomic<MidiLearnTarget> armedTargetAtom { MidiLearnTarget::None };
 
-    // 5-Sekunden-Doppeltrigger-Stopp & 250-ms-Prellschutz (lock-frei)
+    // 5-Sekunden-Doppeltrigger-Start/Stopp & 250-ms-Prellschutz (lock-frei)
+    std::atomic<double> startArmedUntilMsAtom { 0.0 };
+    std::atomic<double> startDebounceUntilMsAtom { 0.0 };
     std::atomic<double> stopArmedUntilMsAtom { 0.0 };
     std::atomic<uint64_t> stopArmedStartGenAtom { 0 };
     std::atomic<StopArmSource> stopArmSourceAtom { StopArmSource::Midi };

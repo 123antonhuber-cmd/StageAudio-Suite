@@ -93,6 +93,14 @@ juce::var WaveDeckConfig::toVar() const
     obj->setProperty("ShowLeftBrowser", showLeftBrowser);
     obj->setProperty("ShowRightBrowser", showRightBrowser);
 
+    auto* usbObj = new juce::DynamicObject();
+    for (const auto& [k, val] : usbAliases)
+    {
+        if (k.trim().isNotEmpty() && val.trim().isNotEmpty())
+            usbObj->setProperty(k.trim(), val.trim());
+    }
+    obj->setProperty("UsbAliases", juce::var(usbObj));
+
     obj->setProperty("DockShowRemainingTime", dockShowRemainingTime);
     obj->setProperty("DockShowCurrentTrack", dockShowCurrentTrack);
     obj->setProperty("DockShowNextTrack", dockShowNextTrack);
@@ -163,6 +171,17 @@ WaveDeckConfig WaveDeckConfig::fromVar(const juce::var& v, int instanceNumber)
         cfg.showPlaylistBrowser = b("ShowPlaylistBrowser", cfg.showPlaylistBrowser);
         cfg.showLeftBrowser = b("ShowLeftBrowser", cfg.showLeftBrowser);
         cfg.showRightBrowser = b("ShowRightBrowser", cfg.showRightBrowser);
+
+        if (auto* usbObj = obj->getProperty("UsbAliases").getDynamicObject())
+        {
+            for (const auto& prop : usbObj->getProperties())
+            {
+                const juce::String k = prop.name.toString().trim();
+                const juce::String val = prop.value.toString().trim();
+                if (k.isNotEmpty() && val.isNotEmpty())
+                    cfg.usbAliases[k] = val;
+            }
+        }
 
         cfg.dockShowRemainingTime = b("DockShowRemainingTime", cfg.dockShowRemainingTime);
         cfg.dockShowCurrentTrack = b("DockShowCurrentTrack", cfg.dockShowCurrentTrack);
